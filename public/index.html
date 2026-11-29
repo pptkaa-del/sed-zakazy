@@ -1346,7 +1346,7 @@ body.snauto-on{overflow:hidden}
 .snax{position:fixed;top:10px;left:10px;width:46px;height:46px;border-radius:50%!important;border:2px solid #fff;background:rgba(0,0,0,.35);color:#fff;font-size:22px;cursor:pointer;z-index:5001}.snax:hover{background:#c62828}
 .snapanel{background:var(--sheet);color:var(--ink);border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.4);padding:22px 24px;width:min(620px,100%);display:flex;flex-direction:column;gap:12px}
 .snapanel h2{margin:0;font-size:24px}.snahd{display:flex;gap:6px 12px;flex-wrap:wrap;align-items:center;font-size:13px}
-.snain{font-size:22px;padding:12px 14px;width:100%}.snaerr{color:var(--bad);margin:0}.snast{margin:0;text-align:center;color:var(--ink-2);word-break:break-all}
+.snain{font-size:22px;padding:12px 14px;width:100%}.snaerr{color:var(--bad);margin:0}.snaok{margin:0;padding:8px 10px;border-radius:8px;background:var(--ok-soft);color:var(--ink);font-size:14px}.snast{margin:0;text-align:center;color:var(--ink-2);word-break:break-all}
 .snaspin{width:64px;height:64px;border-radius:50%!important;border:6px solid var(--rule);border-top-color:var(--accent,#2f5bea);animation:snaspin 1s linear infinite;align-self:center;margin:10px 0}
 @keyframes snaspin{to{transform:rotate(360deg)}}
 :root[data-theme="w98"] .snauto .snaspin,:root[data-theme="w98"] .snauto .snax{border-radius:50%!important}
@@ -6096,7 +6096,7 @@ function snaPanel(){
   const warn = !snSerialOk() ? '<p class="snaerr">COM-порт работает только в Chrome или Edge по HTTPS.</p>'
     : !port ? `<p class="snaerr">COM-порт модема не выбран. <button class="btn sm" data-sna="pick">🔌 Выбрать COM-порт…</button></p>`
     : !SNCFG ? '<p class="dim">Загружаем конфигурации…</p>' : !cfg ? `<p class="snaerr">Конфигурация «${esc(v)}» не загружена — её загружает руководитель или администратор в «⚙ Прошить модем».</p>` : '';
-  if (A.step === 'sim') return head + `<h2>Введите сим</h2><p class="dim">Отсканируйте сим-карту (ICCID) и нажмите Enter.</p><input class="in mono snain" id="sna-in" autocomplete="off" inputmode="numeric" placeholder="897019925050990299">${A.msg ? `<p class="snaerr">${esc(A.msg)}</p>` : ''}${warn}`;
+  if (A.step === 'sim') return head + (A.last ? `<p class="snaok">✓ Строка № ${esc(String(A.last.no))} записана (IMEI ${esc(A.last.row.imei)}, IP ${esc(A.last.row.ip)}), этикетка отправлена на печать. <button class="linkish" data-sna="reprint">🖨 Напечатать ещё раз</button></p>` : '') + `<h2>Введите сим</h2><p class="dim">Отсканируйте сим-карту (ICCID) и нажмите Enter.</p><input class="in mono snain" id="sna-in" autocomplete="off" inputmode="numeric" placeholder="897019925050990299">${A.msg ? `<p class="snaerr">${esc(A.msg)}</p>` : ''}${warn}`;
   if (A.step === 'qr') return head + `<h2>Введите QR модема</h2><p class="dim">Отсканируйте QR-код модема (IMEI и SN) и нажмите Enter.</p><input class="in mono snain" id="sna-in" autocomplete="off" placeholder="IMEI:868191051428009,SN:00501824112600015503">${A.msg ? `<p class="snaerr">${esc(A.msg)}</p>` : ''}
     <div class="row-g"><button class="btn" data-sna="restart">← Начать заново</button></div>${warn}`;
   if (A.step === 'work') return head + `<h2>${A.phase === 'check' ? 'Проверка модема' : A.phase === 'flash' ? `Прошивка модема · ${esc(cfg?.name || v)}` : A.phase === 'save' ? 'Запись строки' : 'Ожидание IP-адреса'}</h2>
@@ -6160,7 +6160,8 @@ async function snaRun(){
     // 4. the row
     snaSet({ phase: 'save', msg: `IP-адрес ${ip} получен — записываем строку…` });
     const r = await api('POST', '/api/snmap', { imei: A.qr.imei, sn: A.qr.sn, iccid: A.sim, ip }); SNMAP.push(r.item); snRedraw();
-    if (!live()) return; snaSet({ step: 'label', row: r.item, no: SNMAP.length });
+    if (!live()) return; snaSet({ step: 'sim', sim: '', qr: null, msg: '', last: { row: r.item, no: SNMAP.length } });
+    snLblPrint(r.item, () => { const i = $('sna-in'); if (i) { i.focus(); i.select(); } });
   } catch(e) { if (live()) snaSet({ step: 'err', title: 'Не получилось', err: (e && e.message || String(e)).replace(/^Failed to open serial port.*/, 'COM-порт занят другой программой или отключён'), retry: true }); snmLogAdd('✕ ' + (e && e.message || e)); }
   finally { snmBusy = false; }
 }
@@ -6184,6 +6185,7 @@ document.addEventListener('click', async e => { const b = e.target.closest('[dat
   if (k === 'qr') return snaSet({ step: 'qr', qr: null, msg: '', err: '', retry: null, again: false });
   if (k === 'retry') { snaSet({ err: '', retry: null, again: false }); if (SNA.qr) return snaRun(); return snaSet({ step: 'sim' }); }
   if (k === 'pick') { try { await navigator.serial.requestPort(); await snPortsLoad(); SNM.port = Math.max(0, SN_PORTS.length - 1); snmSave(); snaDraw(); } catch(err) {} return; }
+  if (k === 'reprint') { if (SNA.last) snLblPrint(SNA.last.row, () => $('sna-in')?.focus()); return; }
   if (k === 'print' || k === 'skip') { if (k === 'print') snLblPrint(SNA.row); return snaSet({ step: 'sim', sim: '', qr: null, row: null, msg: '', tok: SNA.tok + 1 }); }
 });
 document.addEventListener('change', e => { const t = e.target; if (!t) return;
@@ -6295,10 +6297,12 @@ document.addEventListener('change', e => { const t = e.target; if (!t || !t.id) 
   else if (t.id === 'sn-cmds' || t.id === 'sn-after') { SNM[t.id === 'sn-cmds' ? 'cmds' : 'after'] = t.value; snmSave(); }
   else if (t.id === 'sn-wait') { SNM.wait = Math.min(180, Math.max(3, +t.value || 30)); snmSave(); } });
 // printing the label: a hidden frame with the picture only (no pop-up window to be blocked); the page has no margins — the size of the label is set in the printer
-function snLblPrint(x){
+function snLblPrint(x, after){
   const url = snLabel(x).toDataURL('image/png'), f = document.createElement('iframe'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f);
   const d = f.contentDocument; d.open(); d.write(`<!doctype html><html><head><meta charset="utf-8"><title>Этикетка ${esc(x.imei || '')}</title><style>@page{margin:0}html,body{margin:0;padding:0}img{display:block;width:100%;max-height:100vh;object-fit:contain}</style></head><body><img src="${url}"></body></html>`); d.close();
-  const go = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch(e) { toast('Не удалось открыть печать'); } window.focus(); $('sn-scan')?.focus(); setTimeout(() => f.remove(), 60000); };
+  // print() waits until the print window is closed; then the cursor goes where the next modem is entered
+  const back = () => { window.focus(); if (after) after(); else $('sn-scan')?.focus(); };
+  const go = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch(e) { toast('Не удалось открыть печать'); } back(); setTimeout(back, 300); setTimeout(() => f.remove(), 60000); };
   const im = d.querySelector('img'); if (im.complete) setTimeout(go, 50); else im.onload = () => setTimeout(go, 50);
 }
 // the window after the IP has come from the modem: the label of the new row with «Печать этикетки» (Enter) — the button gets the focus
