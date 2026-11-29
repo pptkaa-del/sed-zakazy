@@ -1519,6 +1519,8 @@ body.snauto-on{overflow:hidden}
    buttons at its bottom («Удалить точку») stay reachable; then the map is moved once to show all of it */
 /* a phone: a finger is wide — the points of the canvas maps catch a tap 12 px around them */
 const ptMob = () => !!(window.matchMedia && matchMedia('(pointer: coarse)').matches) || innerWidth <= 900;
+// no «Leaflet | © OpenStreetMap» line in the corner of the maps
+if (window.L && L.Map) L.Map.mergeOptions({ attributionControl: false });
 if (window.L && L.Map) L.Map.addInitHook(function(){ if (ptMob() && this.options.preferCanvas && !this.options.renderer) this.options.renderer = L.canvas({ tolerance: 12, padding: .1 }); });
 const popFit = (map, pp) => { const n = pp && pp._contentNode; if (!n || !map._container) return; const h = map.getSize().y, o = pp.options || {}, pad = L.point(o.autoPanPadding || [5, 5]).y;
   n.style.maxHeight = Math.max(120, h - 24 - 22 - Math.abs((o.offset && L.point(o.offset).y) || 0) - pad * 2 - 30) + 'px'; try { pp._updateLayout(); pp._updatePosition(); pp._adjustPan(); } catch(err) {} };
