@@ -1346,7 +1346,7 @@ body.snauto-on{overflow:hidden}
 .snax{position:fixed;top:10px;left:10px;width:46px;height:46px;border-radius:50%!important;border:2px solid #fff;background:rgba(0,0,0,.35);color:#fff;font-size:22px;cursor:pointer;z-index:5001}.snax:hover{background:#c62828}
 .snapanel{background:var(--sheet);color:var(--ink);border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.4);padding:22px 24px;width:min(620px,100%);display:flex;flex-direction:column;gap:12px}
 .snapanel h2{margin:0;font-size:24px}.snahd{display:flex;gap:6px 12px;flex-wrap:wrap;align-items:center;font-size:13px}
-.snain{font-size:22px;padding:12px 14px;width:100%}.snaerr{color:var(--bad);margin:0}.snaok{margin:0;padding:8px 10px;border-radius:8px;background:var(--ok-soft);color:var(--ink);font-size:14px}.snast{margin:0;text-align:center;color:var(--ink-2);word-break:break-all}
+.snain{font-size:22px;padding:12px 14px;width:100%}.snaerr{color:var(--bad);margin:0}.snfwc{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}.snfw{background:var(--rule-2);color:var(--ink)}.snfw-wt{background:#DDEBFF;color:#123E8C}.snfw-rtms{background:#E3F6E6;color:#1E6B2E}.snaok{margin:0;padding:8px 10px;border-radius:8px;background:var(--ok-soft);color:var(--ink);font-size:14px}.snast{margin:0;text-align:center;color:var(--ink-2);word-break:break-all}
 .snaspin{width:64px;height:64px;border-radius:50%!important;border:6px solid var(--rule);border-top-color:var(--accent,#2f5bea);animation:snaspin 1s linear infinite;align-self:center;margin:10px 0}
 @keyframes snaspin{to{transform:rotate(360deg)}}
 :root[data-theme="w98"] .snauto .snaspin,:root[data-theme="w98"] .snauto .snax{border-radius:50%!important}
@@ -1729,7 +1729,7 @@ document.addEventListener('dblclick', e => {
     if (!save || v === old.trim()) { inp.blur(); render(); if (ui.drawer) renderDrawer(); return; }
     if (!v && ['title', 'name', 'text'].includes(field)) { toast('Поле не может быть пустым'); render(); if (ui.drawer) renderDrawer(); return; }
     try {
-      if (col === 'snmap') { const r = await api('PUT', '/api/snmap/' + id, { [field]: field === 'ip' ? snIp(v) : v }); const i = SNMAP.findIndex(x => x.id === id); if (i >= 0) SNMAP[i] = r.item; }
+      if (col === 'snmap') { const r = await api('PUT', '/api/snmap/' + id, { [field]: field === 'ip' ? snIp(v) : field === 'fw' ? String(v).trim().toUpperCase() : v }); const i = SNMAP.findIndex(x => x.id === id); if (i >= 0) SNMAP[i] = r.item; }
       else if (col === 'notes') { const r = await api('PATCH', '/api/notes/' + id, { [field]: v }); const n = NOTES.find(x => x.id === id); if (n) Object.assign(n, r.note); }
       else if (m === 'date' && v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) { toast('Неверная дата'); }
       else if (m === 'num' && v !== '' && !(Number(v) >= 0)) { toast('Нужно число не меньше 0'); }
@@ -5882,7 +5882,7 @@ function vSnmap(){
         <label><small>Октет 4</small><input class="in mono" id="sn-ip4" autocomplete="off" inputmode="numeric" maxlength="3" data-ph-keep placeholder="0–255" value="${esc(ui.snIp4 || '')}" ${P && P.iccid && ui.snIp4On ? '' : 'disabled'}></label></div></div></div>
     <small class="dim">Отсканируйте код устройства и нажмите Enter — появятся IMEI и SN, курсор перейдёт к сим-карте. Отсканируйте сим-карту и нажмите Enter — курсор перейдёт к октету 3 IP-адреса (октеты 1 и 2 постоянные — ${SN_IP1}.${SN_IP2}). Введите октет 3 и нажмите Enter (или точку) — курсор перейдёт к октету 4. Введите октет 4 и нажмите Enter — строка с полным IP-адресом запишется в таблицу, этикетка скопируется в буфер обмена, поля очистятся, курсор вернётся в поле 1. Esc — начать заново. Каждый IMEI, SN, ICCID и IP-адрес можно записать только один раз.</small></section>
     <div id="sn-modem">${snModemHtml()}</div></div>
-    <div class="toolbar" style="margin-top:14px"><b>Записано: <span id="sn-cnt">${SNMAP.length}</span></b><span data-keep style="display:contents"><input class="in" id="snq" type="search" placeholder="Поиск по IMEI, SN, ICCID, IP" aria-label="Поиск" value="${esc(ui.snq || '')}" style="flex:1 1 200px;max-width:320px"></span>
+    <div class="toolbar" style="margin-top:14px"><b>Записано: <span id="sn-cnt">${SNMAP.length}</span></b><span id="sn-fwc" class="snfwc">${snFwCount()}</span><span data-keep style="display:contents"><input class="in" id="snq" type="search" placeholder="Поиск по IMEI, SN, ICCID, IP" aria-label="Поиск" value="${esc(ui.snq || '')}" style="flex:1 1 200px;max-width:320px"></span>
       <button class="btn" data-act="snXlsx">⬇ Скачать Excel</button><button class="btn" data-act="snJson" title="Все записи в формате JSON">⬇ Скачать JSON</button></div>
     ${isHead() ? `<details class="card snapi" ${ui.snApiOpen ? 'open' : ''}><summary data-act="snApiToggle">🔌 Доступ для другого сервера (JSON по ссылке с ключом)</summary><div id="sn-api">${snApiHtml()}</div></details>` : ''}
     ${isHead() ? `<details class="card snapi" ${ui.snGuestOpen ? 'open' : ''}><summary data-act="snGuestToggle">👁 Гостевая страница — просмотр таблицы по логину и паролю</summary><div id="sn-guest">${snGuestHtml()}</div></details>` : ''}
@@ -5921,14 +5921,21 @@ function snJson(){
   const d = { organization: me?.org?.name || '', generatedAt: new Date().toISOString(), count: SNMAP.length, items: SNMAP.map(x => ({ imei: x.imei, sn: x.sn, iccid: x.iccid, ip: x.ip || '', at: x.at, updatedAt: x.updatedAt || x.at })) };
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' })); a.download = `Этикетки для модемов — ${today()}.json`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
+// how many modems are flashed with each firmware: in all and today
+function snFwCount(){
+  const t = today(), all = {}, day = {}; let none = 0;
+  SNMAP.forEach(x => { const f = (x.fw || '').toUpperCase(); if (!f) { none++; return; } all[f] = (all[f] || 0) + 1; if (localDay(x.at) === t) day[f] = (day[f] || 0) + 1; });
+  const K = [...new Set(['WT', 'RTMS', ...Object.keys(all)])];
+  return K.map(k => `<span class="chip snfw snfw-${esc(k.toLowerCase())}" title="Сегодня: ${day[k] || 0}">${esc(k)}: <b>${all[k] || 0}</b>${day[k] ? ` <small>(сегодня ${day[k]})</small>` : ''}</span>`).join('') + (none ? `<span class="dim" title="Записаны вручную, без автоматической прошивки">без прошивки: ${none}</span>` : '');
+}
 function snTable(){
   const q = (ui.snq || '').replace(/\s+/g, '').toUpperCase(), all = SNMAP.map((x, i) => ({ ...x, no: i + 1 })).reverse();
-  const L = q ? all.filter(x => [x.imei, x.sn, x.iccid, x.ip].some(v => String(v).includes(q))) : all, lim = ui.snAll ? L.length : 300;
+  const L = q ? all.filter(x => [x.imei, x.sn, x.iccid, x.ip, x.fw].some(v => String(v || '').includes(q))) : all, lim = ui.snAll ? L.length : 300;
   if (!SNMAP.length) return '<div class="empty">Пока ничего не записано</div>';
   if (!L.length) return '<div class="empty">Ничего не найдено</div>';
   const cell = (x, k) => `<td><span class="mono${x[k] ? '' : ' dim'}" ${`data-ed="snmap|${esc(x.id)}|${k}" title="Дважды щёлкните, чтобы ${x[k] ? 'изменить' : 'вписать'}"`}>${x[k] ? esc(x[k]) : '—'}</span>${x[k] ? ` <button class="linkish" data-act="snCopy" data-id="${x.id}|${k}" title="Скопировать">📋</button>` : ''}</td>`;
-  return `<div class="tblwrap card" style="padding:0"><table class="comp sntbl"><thead><tr><th>№</th>${SN_F.map(([, l]) => `<th>${l}</th>`).join('')}<th>Записал</th><th></th></tr></thead><tbody>
-    ${L.slice(0, lim).map(x => `<tr class="${ui.snQr === x.id ? 'sel' : ''}"><td class="dim">${x.no}</td>${SN_F.map(([k]) => cell(x, k)).join('')}<td class="dim" style="white-space:nowrap">${esc(who(x.by))}<br><small>${fmtDT(x.at)}</small></td>
+  return `<div class="tblwrap card" style="padding:0"><table class="comp sntbl"><thead><tr><th>№</th>${SN_F.map(([, l]) => `<th>${l}</th>`).join('')}<th>Прошивка</th><th>Записано</th><th></th></tr></thead><tbody>
+    ${L.slice(0, lim).map(x => `<tr class="${ui.snQr === x.id ? 'sel' : ''}"><td class="dim">${x.no}</td>${SN_F.map(([k]) => cell(x, k)).join('')}<td><span class="${x.fw ? 'chip snfw snfw-' + esc(x.fw.toLowerCase()) : 'dim'}" data-ed="snmap|${esc(x.id)}|fw" title="Дважды щёлкните, чтобы ${x.fw ? 'изменить' : 'вписать'} (WT или RTMS)">${x.fw ? esc(x.fw) : '—'}</span></td><td class="dim" style="white-space:nowrap"><small>${fmtDT(x.at)}</small></td>
       <td style="white-space:nowrap"><button class="btn sm" data-act="snQr" data-id="${x.id}" title="Сгенерировать QR-код и скопировать его в буфер обмена">QR-код</button> <button class="btn sm" data-act="snLblPng" data-id="${x.id}" title="Скачать этикетку устройства (PNG)">⬇ Этикетка</button> <button class="btn sm" data-act="snLblCopy" data-id="${x.id}" title="Скопировать этикетку в буфер обмена">📋 Этикетка</button> <button class="btn sm" data-act="snLblPrint" data-id="${x.id}" title="Напечатать этикетку">🖨 Печать</button>${isHead() || x.by === me.id ? ' ' + armBtn('snd:' + x.id, '✕', 'snDel', x.id, 'btn sm ghost') : ''}</td></tr>`).join('')}</tbody></table></div>
     ${L.length > lim ? `<p class="dim">Показаны последние ${lim} из ${L.length}. <button class="linkish" data-act="snAll">Показать все</button></p>` : ''}`;
 }
@@ -5940,7 +5947,7 @@ function snQrHtml(){
     <div class="row-g" style="margin-top:8px"><button class="btn sm primary" data-act="snQrCopy" data-id="${x.id}">📋 Скопировать QR-код</button><button class="btn sm" data-act="snQrPng" data-id="${x.id}">⬇ Скачать PNG</button><button class="btn sm ghost" data-act="snQrClose">Закрыть</button></div>
     ${sec ? '' : `<div class="snqrwarn">Программа открыта по <b>http://</b> — браузер не даёт сайту класть картинку в буфер обмена, кнопка копирует её только для Word и Excel. Для других программ: <b>щёлкните по QR-коду правой кнопкой мыши → «Копировать картинку»</b>.<br>Чтобы кнопка копировала всегда: откройте программу по HTTPS или в Chrome/Edge откройте <span class="mono">chrome://flags/#unsafely-treat-insecure-origin-as-secure</span> (в Edge — <span class="mono">edge://flags/…</span>), впишите <span class="mono">${esc(host)}</span> <button class="linkish" data-act="snCopyHost" title="Скопировать адрес">📋</button>, выберите «Enabled» и нажмите «Relaunch».</div>`}</div></div>`;
 }
-const snRedraw = () => { const n = $('sn-cnt'); if (n) n.textContent = SNMAP.length; const t = $('sn-tbl'); if (t) t.innerHTML = snTable(); const q = $('sn-qr'); if (q) q.innerHTML = snQrHtml(); };
+const snRedraw = () => { const n = $('sn-cnt'); if (n) n.textContent = SNMAP.length; const fc = $('sn-fwc'); if (fc) fc.innerHTML = snFwCount(); const t = $('sn-tbl'); if (t) t.innerHTML = snTable(); const q = $('sn-qr'); if (q) q.innerHTML = snQrHtml(); };
 function snCanvas(text, px = 8){
   const q = window.qrcode(0, 'M'); q.addData(String(text), 'Byte'); q.make(); const N = q.getModuleCount(), B = 4, c = document.createElement('canvas'); c.width = c.height = (N + B * 2) * px;
   const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000';
@@ -6159,7 +6166,7 @@ async function snaRun(){
     const d = snDup('ip', ip); if (d) throw new Error(`IP-адрес ${ip} уже записан (строка № ${SNMAP.indexOf(d) + 1})`);
     // 4. the row
     snaSet({ phase: 'save', msg: `IP-адрес ${ip} получен — записываем строку…` });
-    const r = await api('POST', '/api/snmap', { imei: A.qr.imei, sn: A.qr.sn, iccid: A.sim, ip }); SNMAP.push(r.item); snRedraw();
+    const r = await api('POST', '/api/snmap', { imei: A.qr.imei, sn: A.qr.sn, iccid: A.sim, ip, fw: cfg.name }); SNMAP.push(r.item); snRedraw();
     if (!live()) return; snaSet({ step: 'sim', sim: '', qr: null, msg: '', last: { row: r.item, no: SNMAP.length } });
     snLblPrint(r.item, () => { const i = $('sna-in'); if (i) { i.focus(); i.select(); } });
   } catch(e) { if (live()) snaSet({ step: 'err', title: 'Не получилось', err: (e && e.message || String(e)).replace(/^Failed to open serial port.*/, 'COM-порт занят другой программой или отключён'), retry: true }); snmLogAdd('✕ ' + (e && e.message || e)); }
@@ -6355,7 +6362,7 @@ async function snKey(e){
 document.addEventListener('keydown', e => { if (e.target && (e.target.id === 'sn-scan' || e.target.id === 'sn-sim' || e.target.id === 'sn-ip3' || e.target.id === 'sn-ip4')) snKey(e); });
 async function snXlsx(){
   if (!SNMAP.length) return toast('Таблица пустая');
-  const X = await loadSheetJS(), wb = X.utils.book_new(), a = [['IMEI', 'SN', 'ICCID', 'IP-адрес'], ...SNMAP.map(x => [x.imei, x.sn, x.iccid, x.ip || ''])];
+  const X = await loadSheetJS(), wb = X.utils.book_new(), a = [['IMEI', 'SN', 'ICCID', 'IP-адрес', 'Прошивка'], ...SNMAP.map(x => [x.imei, x.sn, x.iccid, x.ip || '', x.fw || ''])];
   const ws = X.utils.aoa_to_sheet(a); ws['!cols'] = [{ wch: 20 }, { wch: 26 }, { wch: 24 }, { wch: 18 }];
   // the numbers are text — otherwise Excel shows 8.97E+17 and drops the leading zeros
   for (let r = 1; r < a.length; r++) for (let c = 0; c < 4; c++) { const ref = X.utils.encode_cell({ r, c }); if (ws[ref]) { ws[ref].t = 's'; ws[ref].z = '@'; } }
