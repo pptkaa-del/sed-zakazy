@@ -738,7 +738,7 @@ function readBody(req, limit) {
 }
 async function readJsonBody(req) {
   const buf = await readBody(req, MAX_JSON);
-  try { const v = JSON.parse(buf.toString('utf8') || '{}'); if (v && typeof v === 'object' && !Array.isArray(v)) return v; } catch {}
+  try { const v = JSON.parse(buf.toString('utf8') || '{}'); if (v && typeof v === 'object' && !Array.isArray(v)) { req._json = v; return v; } } catch {}
   throw Object.assign(new Error('Некорректный JSON'), { status: 400 });
 }
 const newId = () => crypto.randomBytes(9).toString('base64url');
@@ -753,7 +753,45 @@ const MIME = {
 const INLINE = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'text/plain', 'text/csv']);
 
 /* ---------- API ---------- */
+/* «История изменений» (the administrator): every successful change made through the API — who, when, in which section,
+   what (added / changed / deleted / an action) and the fields; secrets (passwords, keys, the vault) are never written */
+const AUDIT_SKIP = new Set(['login', 'logout', 'rev', 'setup', 'trial', 'msgs', 'chat', 'prefs', 'sn-guest', 'audit', 'act-as', 'acting']);
+const AUDIT_SEC = { jobs: 'Работы', orders: 'Заказы', invoices: 'Счета', tasks: 'План-график', counterparties: 'Контрагенты', points: 'Точки', stock: 'Склад', products: 'Продукция', projects: 'Проекты',
+  receipts: 'Приходы', users: 'Пользователи', files: 'Файлы', notes: 'Мои задачи', etasks: 'Задачи сотрудникам', est: 'Быстрая смета', snmap: 'Этикетки для модемов', dt: 'Карта объектов', vehicles: 'Транспорт',
+  parts: 'Запчасти', checks: 'Чеки', trips: 'Путевые листы', refs: 'Справочники', labels: 'Печать этикеток', netshare: 'Сетевая папка', ssh: 'SSH-консоль', devs: 'Разработки', jobgroups: 'Группы работ',
+  cal: 'Мой календарь', overtime: 'Ненорм. день', vault: 'Личное хранилище', orgs: 'Организации', password: 'Пароль', requests: 'Заявки', reqEquip: 'Оборудование', staffMarks: 'Отметки сотрудников', workCal: 'График работы', tor: 'Заказы транспорта' };
+const AUDIT_SUB = { done: 'отметил выполнение', move: 'скорректировал местоположение', income: 'оприходовал', moves: 'движение по складу', reqs: 'требования', writeoff: 'список списания', comment: 'комментарий', guest: 'гостевая страница', 'api-key': 'ключ доступа', cfg: 'конфигурация модема', read: 'прочитано' };
+const AUDIT_SECRET = /pass|secret|token|key|hash|salt|pin|cred/i;
+const auditLabel = o => { if (!o || typeof o !== 'object') return ''; for (const k of ['title', 'name', 'number', 'label', 'login', 'imei', 'no', 'text']) if (o[k] != null && o[k] !== '' && typeof o[k] !== 'object') return String(o[k]).slice(0, 120); return ''; };
+function auditPre(p) {
+  try { const c = db[p[1]]; if (c && typeof c === 'object' && p[2]) { const o = Array.isArray(c) ? c.find(x => x && x.id === p[2]) : c[p[2]]; if (o) {
+    if (p[3] === 'places' && p[4]) { const pl = (o.places || []).find(x => x.id === p[4]); return [auditLabel(o), pl ? 'точка «' + (pl.label || pl.id) + '»' : ''].filter(Boolean).join(' · '); }
+    return auditLabel(o); } } if (p[1] === 'users' && p[2]) { const u = users.find(x => x.id === p[2]); if (u) return u.name + ' (' + u.login + ')'; } } catch {}
+  return '';
+}
+const auditVal = v => v == null ? '' : typeof v === 'object' ? (Array.isArray(v) ? `[${v.length}]` : '{…}') : String(v).replace(/\s+/g, ' ').slice(0, 80);
+let auditT = null;
+function auditLog(req, res, p, m, pre) {
+  if (res.statusCode >= 400 || AUDIT_SKIP.has(p[1])) return;
+  if (p[1] === 'est' && p[2] === 'sheets' && m === 'PATCH') return;   // the estimate saves itself at every key — only creation and deletion are written
+  const u = sessionUser(req); if (!u || ['orgs', 'server', 'trials', 'backups', 'restore'].includes(p[1])) return;
+  const b = req._json || {}, sec = AUDIT_SEC[p[1]] || p[1], sub = p.slice(3).find(x => AUDIT_SUB[x]) || (p[2] && AUDIT_SUB[p[2]] ? p[2] : '');
+  const act = sub ? (m === 'DELETE' ? 'Удалил: ' : '') + AUDIT_SUB[sub] : m === 'DELETE' ? 'Удалил' : m === 'POST' && (p.length <= 2 || ['works', 'mats', 'sheets'].includes(p[2]) && p.length === 3) ? 'Добавил' : m === 'POST' ? 'Действие' : 'Изменил';
+  const hide = ['vault', 'password', 'ssh', 'netshare'].includes(p[1]) || (p[1] === 'snmap' && p[2] === 'cfg');
+  const fields = hide ? [] : Object.keys(b).filter(k => !AUDIT_SECRET.test(k)).slice(0, 25).map(k => [k, auditVal(b[k])]);
+  const obj = pre || (hide ? '' : auditLabel(b)) || '';
+  const A = db.audit = Array.isArray(db.audit) ? db.audit : [];
+  A.push({ at: new Date().toISOString(), by: u.id, name: u.name, role: u.role, act, sec, obj, path: '/' + p.slice(1).join('/'), m, fields, ip: clientIp(req) });
+  if (A.length > 30000) A.splice(0, A.length - 30000);
+  // written a little later in one go (the change itself is already saved by its handler)
+  const e = ctx(); clearTimeout(auditT); auditT = setTimeout(() => { try { writeJSON(e.file, e.db); e.stamp = stamp(e.file); } catch {} }, 1500);
+}
 async function api(req, res, url) {
+  const m = req.method; if (m === 'GET' || m === 'HEAD' || m === 'OPTIONS') return apiInner(req, res, url);
+  const p = url.pathname.split('/').filter(Boolean), pre = auditPre(p);
+  try { return await apiInner(req, res, url); } finally { try { auditLog(req, res, p, m, pre); } catch (e) {} }
+}
+async function apiInner(req, res, url) {
   const p = url.pathname.split('/').filter(Boolean); // ['api', ...]
   const m = req.method;
 
@@ -896,6 +934,17 @@ async function api(req, res, url) {
       return send(res, 200, { ok: true });
     }
     return fail(res, 405, 'Метод не поддерживается');
+  }
+  if (p[1] === 'audit' && m === 'GET') {
+    if (user.role !== 'admin') return fail(res, 403, 'Историю изменений видит администратор');
+    const q = String(url.searchParams.get('q') || '').toLowerCase(), by = url.searchParams.get('by') || '', sec = url.searchParams.get('sec') || '', from = url.searchParams.get('from') || '', to = url.searchParams.get('to') || '', act = url.searchParams.get('act') || '';
+    const A = Array.isArray(db.audit) ? db.audit : [], out = [];
+    for (let i = A.length - 1; i >= 0 && out.length < 2000; i--) { const x = A[i];
+      if (by && x.by !== by) continue; if (sec && x.sec !== sec) continue; if (from && x.at.slice(0, 10) < from) continue; if (to && x.at.slice(0, 10) > to) continue;
+      if (act && !(act === 'add' ? x.act === 'Добавил' : act === 'del' ? x.act.startsWith('Удалил') : act === 'edit' ? x.act === 'Изменил' : !['Добавил', 'Изменил'].includes(x.act) && !x.act.startsWith('Удалил'))) continue;
+      if (q && ![x.name, x.sec, x.obj, x.act, x.path, ...(x.fields || []).map(f => f.join(' '))].join(' ').toLowerCase().includes(q)) continue;
+      out.push(x); }
+    return send(res, 200, { list: out, total: A.length, secs: [...new Set(A.map(x => x.sec))].sort() });
   }
   if (p[1] === 'rev' && m === 'GET') return send(res, 200, { rev: db.rev, version: APP_VERSION, chat: chatUnread(user), msgs: user.sys ? 0 : msgUnread(user), msgsLast: user.sys ? '' : msgLast(user), ...(user.sys ? { trials: trialsNew() } : {}) });
   // «Запросы доступа»: the system administrator sees the requests, marks them (new / done / rejected), writes a note, deletes
