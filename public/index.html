@@ -1339,6 +1339,18 @@ body.no-edit .g-task .g-lab,body.no-edit .bar,body.no-edit .tlist li{pointer-eve
 .etform{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px 12px;align-items:end;border-top:1px dashed var(--rule);padding-top:8px}.etform label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--ink-2)}
 .etform .wide,.etform .row-g,.etform .etwarn{grid-column:1/-1}.etwarn{margin:0;color:var(--warn);font-size:13px}.etact{flex-wrap:wrap}
 .etmy{margin-bottom:12px}.etmyrow{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;border-top:1px solid var(--rule-2);padding:8px 0}.etmyrow:first-of-type{border-top:0}
+.snabar{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;margin-bottom:12px;padding:10px 14px}.snachk{display:flex;gap:8px;align-items:center;font-size:16px;cursor:pointer}.snachk input{width:20px;height:20px}
+.snavars{display:flex;gap:14px}.snavars label{display:flex;gap:6px;align-items:center;font-weight:600;cursor:pointer}
+.snauto{position:fixed;inset:0;z-index:5000;background:rgba(12,18,28,.72);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
+body.snauto-on{overflow:hidden}
+.snax{position:fixed;top:10px;left:10px;width:46px;height:46px;border-radius:50%!important;border:2px solid #fff;background:rgba(0,0,0,.35);color:#fff;font-size:22px;cursor:pointer;z-index:5001}.snax:hover{background:#c62828}
+.snapanel{background:var(--sheet);color:var(--ink);border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.4);padding:22px 24px;width:min(620px,100%);display:flex;flex-direction:column;gap:12px}
+.snapanel h2{margin:0;font-size:24px}.snahd{display:flex;gap:6px 12px;flex-wrap:wrap;align-items:center;font-size:13px}
+.snain{font-size:22px;padding:12px 14px;width:100%}.snaerr{color:var(--bad);margin:0}.snast{margin:0;text-align:center;color:var(--ink-2);word-break:break-all}
+.snaspin{width:64px;height:64px;border-radius:50%!important;border:6px solid var(--rule);border-top-color:var(--accent,#2f5bea);animation:snaspin 1s linear infinite;align-self:center;margin:10px 0}
+@keyframes snaspin{to{transform:rotate(360deg)}}
+:root[data-theme="w98"] .snauto .snaspin,:root[data-theme="w98"] .snauto .snax{border-radius:50%!important}
+.snaimg{max-width:100%;max-height:45vh;object-fit:contain;align-self:center;border:1px solid var(--rule);border-radius:8px}
 </style>
 </head>
 <body>
@@ -5790,7 +5802,7 @@ function vSnmap(){
   if (!SNMAP) { loadSnmap(); return '<div class="empty">Загружаем…</div>'; }
   if (SNMAP.err) return `<div class="empty"><h3>Раздел недоступен</h3>${esc(SNMAP.err)}</div>`;
   const P = ui.snPend;
-  return `<div class="snrow"><section class="card snbox"><h3 style="margin:0 0 10px">Этикетки для модемов</h3>
+  return snaBar() + `<div class="snrow"><section class="card snbox"><h3 style="margin:0 0 10px">Этикетки для модемов</h3>
     <div class="snin"><label><span class="flab">1. Ввод со сканера</span><span data-keep style="display:contents"><input class="in mono" id="sn-scan" autocomplete="off" placeholder="IMEI:868191051428009,SN:00501824112600015503" value="${esc(ui.snScan || '')}" ${P ? 'disabled' : ''}></span></label>
       <div class="snpend" id="sn-pend">${snPendHtml()}</div>
       <label><span class="flab">2. Сим-карта (ICCID)</span><span data-keep style="display:contents"><input class="in mono" id="sn-sim" autocomplete="off" inputmode="numeric" placeholder="897019925050990299" value="${esc(ui.snSim || '')}" ${P && !P.iccid ? '' : 'disabled'}></span></label>
@@ -5928,12 +5940,13 @@ function snModemHtml(){
       <div class="snin" style="margin-top:8px"><label><span class="flab">Вход в режим AT-команд (отправляется без переноса строки, затем «a» → «+ok»)</span><input class="in mono" id="sn-enter" data-ph-keep value="${esc(SNM.enter)}"></label>
         <label><span class="flab">Команды получения IP (по одной в строке, пробуются по очереди)</span><textarea class="in mono" id="sn-cmds" rows="3" data-ph-keep>${esc(SNM.cmds)}</textarea></label>
         <label><span class="flab">Команды после получения IP (выход из режима AT и перезагрузка, по очереди)</span><textarea class="in mono" id="sn-after" rows="2" data-ph-keep>${esc(SNM.after)}</textarea></label>
+        <label><span class="flab">Автоматический режим: команды проверки модема — IMEI и SN (по одной в строке, ответ «+IMEI:…», «+SN:…»)</span><textarea class="in mono" id="sn-idcmds" rows="2" data-ph-keep>${esc(SNM.idCmds || 'AT+IMEI\nAT+SN')}</textarea></label>
         <label><span class="flab">Прошивка: команды сохранения и перезагрузки после записи конфигурации</span><input class="in mono" id="sn-save" data-ph-keep value="${esc(SNM.save || 'AT+S')}"></label>
         <label style="max-width:260px"><span class="flab">Ждать IP от модема, секунд</span><input class="in" id="sn-wait" type="number" min="3" max="180" value="${+SNM.wait || 30}"></label>
         <button class="btn sm ghost" data-act="snmDefaults" style="justify-self:start">Вернуть команды по умолчанию</button></div>
       <pre class="snlog" id="sn-log">${esc(snmLog.join('\n')) || 'Журнал пуст'}</pre></details></details>`;
 }
-const snmRedraw = () => { const m = $('sn-modem'); if (!m) return; const f = document.activeElement; if (f && m.contains(f) && /^(sn-enter|sn-cmds|sn-after|sn-wait|sn-save)$/.test(f.id)) return; m.innerHTML = snModemHtml(); };
+const snmRedraw = () => { const m = $('sn-modem'); if (!m) return; const f = document.activeElement; if (f && m.contains(f) && /^(sn-enter|sn-cmds|sn-after|sn-wait|sn-save|sn-idcmds)$/.test(f.id)) return; m.innerHTML = snModemHtml(); };
 const snmStatus = (t, c = '') => { snmSt = { t, c }; const e = $('sn-mst'); if (e) { e.textContent = t; e.className = 'snmst ' + c; } };
 const snmLogAdd = l => { snmLog.push(new Date().toTimeString().slice(0, 8) + ' ' + l); snmLog = snmLog.slice(-80); const e = $('sn-log'); if (e) { e.textContent = snmLog.join('\n'); e.scrollTop = e.scrollHeight; } };
 const snmLines = t => String(t || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
@@ -5988,6 +6001,130 @@ async function snModemIp(port, baud){
    the sections by the work mode (WKMOD): NET — Socket, Heart, Reg; HTTPD — HTTPD, Heart, Reg; MQTT — MQTT; always WKMOD and Base;
    [System] and [OpenUart] are the settings of the utility itself, «delayTime» — the pause between the commands (ms) */
 const SNF_SECT = { NET: ['Socket', 'Heart', 'Reg'], HTTPD: ['HTTPD', 'Heart', 'Reg'], MQTT: ['MQTT'] }, SNF_SKIP = new Set(['DELAYTIME', 'SIGNINAT']);
+/* ===== «Автоматический режим» of «Этикетки для модемов»: the page is closed by a window over it; the steps one after another —
+   the sim-card (ICCID) → the QR of the modem (IMEI and SN) → the modem is asked its IMEI / SN and compared with the QR →
+   the configuration WT or RTMS is written → the program waits for the IP address → the row is written → the label is printed → again from the start ===== */
+const SNA_VARS = ['WT', 'RTMS'];
+let SNA = null;   // { step: 'sim'|'qr'|'work'|'err'|'label', sim, qr, phase, n, of, msg, err, row, tok }
+const snaCfg = () => { const v = (SNM.autoVar || 'WT').toUpperCase(); return (SNCFG || []).find(c => c.name.toUpperCase() === v) || (SNCFG || []).find(c => c.name.toUpperCase().includes(v)) || null; };
+function snaOn(){
+  if (SNA) return; SNA = { step: 'sim', tok: 1 }; if (!SNCFG) snfLoad().then(() => { if (SNA && SNA.step === 'sim') snaDraw(); });
+  const o = document.createElement('div'); o.id = 'snAuto'; o.className = 'snauto'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true');
+  [...document.body.children].forEach(c => { if (c !== o && c.tagName !== 'SCRIPT' && !c.inert) { c.inert = true; c.dataset.snaInert = '1'; } });
+  document.body.appendChild(o); document.body.classList.add('snauto-on'); snaDraw();
+}
+function snaOff(){
+  if (!SNA) return; SNA.tok++; SNA = null; document.getElementById('snAuto')?.remove(); document.body.classList.remove('snauto-on');
+  document.querySelectorAll('[data-sna-inert]').forEach(c => { c.inert = false; delete c.dataset.snaInert; });
+  const c = $('sna-chk'); if (c) c.checked = false; snRedraw(); setTimeout(() => $('sn-scan')?.focus(), 50);
+}
+const snaSet = (patch) => { if (!SNA) return; Object.assign(SNA, patch); snaDraw(); };
+function snaPanel(){
+  const A = SNA, cfg = snaCfg(), port = SN_PORTS[SNM.port], v = (SNM.autoVar || 'WT').toUpperCase();
+  const head = `<div class="snahd"><span class="chip c-info">Автоматический режим · ${esc(v)}</span>${A.sim ? `<span class="mono">ICCID ${esc(A.sim)}</span>` : ''}${A.qr ? `<span class="mono">IMEI ${esc(A.qr.imei)} · SN ${esc(A.qr.sn)}</span>` : ''}</div>`;
+  const warn = !snSerialOk() ? '<p class="snaerr">COM-порт работает только в Chrome или Edge по HTTPS.</p>'
+    : !port ? `<p class="snaerr">COM-порт модема не выбран. <button class="btn sm" data-sna="pick">🔌 Выбрать COM-порт…</button></p>`
+    : !SNCFG ? '<p class="dim">Загружаем конфигурации…</p>' : !cfg ? `<p class="snaerr">Конфигурация «${esc(v)}» не загружена — её загружает руководитель или администратор в «⚙ Прошить модем».</p>` : '';
+  if (A.step === 'sim') return head + `<h2>Введите сим</h2><p class="dim">Отсканируйте сим-карту (ICCID) и нажмите Enter.</p><input class="in mono snain" id="sna-in" autocomplete="off" inputmode="numeric" placeholder="897019925050990299">${A.msg ? `<p class="snaerr">${esc(A.msg)}</p>` : ''}${warn}`;
+  if (A.step === 'qr') return head + `<h2>Введите QR модема</h2><p class="dim">Отсканируйте QR-код модема (IMEI и SN) и нажмите Enter.</p><input class="in mono snain" id="sna-in" autocomplete="off" placeholder="IMEI:868191051428009,SN:00501824112600015503">${A.msg ? `<p class="snaerr">${esc(A.msg)}</p>` : ''}
+    <div class="row-g"><button class="btn" data-sna="restart">← Начать заново</button></div>${warn}`;
+  if (A.step === 'work') return head + `<h2>${A.phase === 'check' ? 'Проверка модема' : A.phase === 'flash' ? `Прошивка модема · ${esc(cfg?.name || v)}` : A.phase === 'save' ? 'Запись строки' : 'Ожидание IP-адреса'}</h2>
+    ${A.phase === 'flash' ? `<div class="snfbar"><div style="width:${A.of ? Math.round(A.n / A.of * 100) : 0}%"></div></div><p class="mono snast">${A.of ? `Команда ${A.n} из ${A.of}` : ''}</p>` : '<div class="snaspin" aria-hidden="true"></div>'}
+    <p class="snast">${esc(A.msg || '')}</p>`;
+  if (A.step === 'err') return head + `<h2 class="bad-t">${esc(A.title || 'Ошибка')}</h2><p class="snaerr">${esc(A.err || '')}</p>
+    <div class="row-g">${A.retry ? `<button class="btn primary" data-sna="retry" id="sna-retry">${esc(A.retryLabel || 'Повторить')}</button>` : ''}${A.again ? `<button class="btn" data-sna="qr">Сканировать QR заново</button>` : ''}<button class="btn" data-sna="restart">Начать заново</button></div>
+    <details><summary class="dim" style="cursor:pointer">Журнал обмена с модемом</summary><pre class="snlog">${esc(snmLog.slice(-30).join('\n'))}</pre></details>`;
+  if (A.step === 'label') return head + `<h2>Строка № ${esc(String(A.no || ''))} записана</h2><div class="dim mono">IP ${esc(A.row.ip)}</div><img class="snaimg" src="${snLabel(A.row).toDataURL('image/png')}" alt="Этикетка">
+    <div class="row-g" style="justify-content:flex-end"><button class="btn" data-sna="skip">Без печати — дальше</button><button class="btn primary" data-sna="print" id="sna-print">🖨 Печать этикетки</button></div>`;
+  return '';
+}
+function snaDraw(){
+  const o = document.getElementById('snAuto'); if (!o || !SNA) return;
+  o.innerHTML = `<button class="snax" data-sna="exit" title="Выйти из автоматического режима" aria-label="Выйти из автоматического режима">✕</button><div class="snapanel">${snaPanel()}</div>`;
+  const f = $('sna-in') || $('sna-print') || $('sna-retry'); if (f) setTimeout(() => f.focus(), 30);
+}
+// the answers of the modem: «+IMEI:868…» / «+SN:0050…»
+const snaVal = (r, cmd) => { const k = cmd.replace(/^AT\+/i, '').split(/[=?]/)[0].toUpperCase(), m = String(r).match(new RegExp('\\+' + k + '\\s*[:=]\\s*"?([0-9A-Za-z]+)', 'i')); return m ? m[1].toUpperCase() : ''; };
+async function snaRun(){
+  const A = SNA; if (!A) return; const tok = A.tok, live = () => SNA && SNA.tok === tok;
+  const port = SN_PORTS[SNM.port], cfg = snaCfg();
+  if (!snSerialOk() || !port) return snaSet({ step: 'err', title: 'Нет COM-порта', err: 'Выберите COM-порт модема и повторите.', retry: true, retryLabel: 'Повторить' });
+  if (!cfg) return snaSet({ step: 'err', title: 'Нет конфигурации', err: `Конфигурация «${SNM.autoVar || 'WT'}» не загружена.`, retry: true });
+  const P = snfParse(cfg.text), save = snmLines(SNM.save || 'AT+S');
+  if (!P.cmds.length) return snaSet({ step: 'err', title: 'Пустая конфигурация', err: `В конфигурации «${cfg.name}» нет параметров.` });
+  snmBusy = true; snmLogAdd(`— Авто: ICCID ${A.sim}, IMEI ${A.qr.imei}, SN ${A.qr.sn}, конфигурация «${cfg.name}»`);
+  try {
+    // 1. the modem says who it is; 2. the same session writes the configuration and saves it (the modem restarts)
+    snaSet({ step: 'work', phase: 'check', msg: `Подключаемся к модему (${snPortName(port, SNM.port)}), подбираем скорость…` });
+    let mismatch = null;
+    await snModemSession(port, SNM.baud, async ({ at, sleep }) => {
+      if (!live()) return; snaSet({ msg: 'Запрашиваем у модема IMEI и SN…' });
+      const got = {}; for (const c of snmLines(SNM.idCmds || 'AT+IMEI\nAT+SN')) { const v = snaVal(await at(c, 2500), c); if (v) got[/IMEI/i.test(c) ? 'imei' : /SN/i.test(c) ? 'sn' : c] = v; }
+      if (!got.imei && !got.sn) throw new Error('Модем не сообщил ни IMEI, ни SN — ответы в журнале обмена');
+      const ok = (got.imei && got.imei === String(A.qr.imei).toUpperCase()) || (got.sn && got.sn === String(A.qr.sn).toUpperCase());
+      if (!ok) { mismatch = got; for (const c of snmLines(SNM.after).filter(c => /ENTM/i.test(c))) await at(c, 2000); return; }
+      snmLogAdd(`— Модем совпадает с QR: ${got.imei ? 'IMEI ' + got.imei : ''} ${got.sn ? 'SN ' + got.sn : ''}`);
+      if (!live()) return;
+      SNA.phase = 'flash'; SNA.n = 0; SNA.of = P.cmds.length + save.length; let silent = 0, errs = 0;
+      for (const c of P.cmds) { if (!live()) return; SNA.n++; snaSet({ msg: c }); const r = await at(c, 3000);
+        if (!snmAnsOk(r)) { errs++; if (!/\S/.test(r.replace(c, ''))) silent++; else silent = 0; if (silent >= 3) throw new Error('Модем перестал отвечать во время прошивки'); } else silent = 0;
+        await sleep(P.delay); }
+      for (const c of save) { SNA.n++; snaSet({ msg: 'Сохранение и перезагрузка: ' + c }); await at(c, 3000); }
+      SNA.flashErrs = errs;
+    });
+    if (!live()) return;
+    if (mismatch) return snaSet({ step: 'err', title: 'QR не от подключённого модема', err: `В QR: IMEI ${A.qr.imei}, SN ${A.qr.sn}. Модем сообщил: ${[mismatch.imei && 'IMEI ' + mismatch.imei, mismatch.sn && 'SN ' + mismatch.sn].filter(Boolean).join(', ')}. Отсканируйте QR этого модема или подключите модем от этого QR.`, again: true, retry: true, retryLabel: 'Проверить ещё раз' });
+    { const u = +(P.info.find(([k]) => k.startsWith('Порт модема'))?.[1] || '').split(',')[0]; if (SN_BAUDS.includes(u)) { SNM.baud = u; snmSave(); } }
+    // 3. the modem restarts and registers in the network: the IP is asked until it comes
+    snaSet({ phase: 'ip', msg: 'Модем перезагружается после прошивки…' }); await new Promise(r => setTimeout(r, 8000));
+    const end = Date.now() + 180000; let ip = '', last = '';
+    while (live() && !ip && Date.now() < end) {
+      snaSet({ msg: 'Ждём, пока модем зарегистрируется в сети и получит IP-адрес…' });
+      try { ip = await snModemIp(port, SNM.baud); } catch(e) { last = e && e.message || String(e); if (/Failed to open|занят/i.test(last)) throw e; await new Promise(r => setTimeout(r, 3000)); }
+    }
+    if (!live()) return;
+    if (!ip) throw new Error('Модем не получил IP-адрес за 3 минуты' + (last ? ': ' + last : ''));
+    const o = ip.split('.'); if (+o[0] !== SN_IP1 || +o[1] !== SN_IP2) throw new Error(`Модем сообщил IP ${ip} — он не из сети ${SN_IP1}.${SN_IP2}.x.x`);
+    const d = snDup('ip', ip); if (d) throw new Error(`IP-адрес ${ip} уже записан (строка № ${SNMAP.indexOf(d) + 1})`);
+    // 4. the row
+    snaSet({ phase: 'save', msg: `IP-адрес ${ip} получен — записываем строку…` });
+    const r = await api('POST', '/api/snmap', { imei: A.qr.imei, sn: A.qr.sn, iccid: A.sim, ip }); SNMAP.push(r.item); snRedraw();
+    if (!live()) return; snaSet({ step: 'label', row: r.item, no: SNMAP.length });
+  } catch(e) { if (live()) snaSet({ step: 'err', title: 'Не получилось', err: (e && e.message || String(e)).replace(/^Failed to open serial port.*/, 'COM-порт занят другой программой или отключён'), retry: true }); snmLogAdd('✕ ' + (e && e.message || e)); }
+  finally { snmBusy = false; }
+}
+function snaEnter(v){
+  const A = SNA; if (!A) return;
+  if (A.step === 'sim') { const iccid = snIccid(v);
+    if (!/^[0-9A-F]{10,22}$/.test(iccid)) return snaSet({ msg: 'ICCID — от 10 до 22 цифр, отсканируйте сим-карту ещё раз' });
+    const d = snDup('iccid', iccid); if (d) return snaSet({ msg: `ICCID ${iccid} уже записан (строка № ${SNMAP.indexOf(d) + 1})` });
+    return snaSet({ step: 'qr', sim: iccid, msg: '' }); }
+  if (A.step === 'qr') { const q = snParse(v); if (!q) return snaSet({ msg: 'Не найдены IMEI и SN — отсканируйте QR модема ещё раз' });
+    const d = snDup('imei', q.imei) ? ['IMEI', q.imei, snDup('imei', q.imei)] : snDup('sn', q.sn) ? ['SN', q.sn, snDup('sn', q.sn)] : null;
+    if (d) return snaSet({ msg: `${d[0]} ${d[1]} уже записан (строка № ${SNMAP.indexOf(d[2]) + 1})` });
+    SNA.qr = q; SNA.msg = ''; snaRun(); }
+}
+document.addEventListener('keydown', e => { if (!SNA) return;
+  if (e.key === 'Escape') { e.preventDefault(); return; }   // only «✕» leaves the mode
+  if (e.target.id === 'sna-in' && e.key === 'Enter') { e.preventDefault(); snaEnter(e.target.value); } });
+document.addEventListener('click', async e => { const b = e.target.closest('[data-sna]'); if (!b || !SNA) return; e.preventDefault(); const k = b.dataset.sna;
+  if (k === 'exit') { if (SNA.step === 'work' && SNA.phase === 'flash' && !(await askDel('Идёт прошивка модема. Выйти из автоматического режима? Прошивка будет прервана.', 'Выйти'))) return; return snaOff(); }
+  if (k === 'restart') return snaSet({ step: 'sim', sim: '', qr: null, msg: '', err: '', retry: null, again: false, tok: SNA.tok + 1 });
+  if (k === 'qr') return snaSet({ step: 'qr', qr: null, msg: '', err: '', retry: null, again: false });
+  if (k === 'retry') { snaSet({ err: '', retry: null, again: false }); if (SNA.qr) return snaRun(); return snaSet({ step: 'sim' }); }
+  if (k === 'pick') { try { await navigator.serial.requestPort(); await snPortsLoad(); SNM.port = Math.max(0, SN_PORTS.length - 1); snmSave(); snaDraw(); } catch(err) {} return; }
+  if (k === 'print' || k === 'skip') { if (k === 'print') snLblPrint(SNA.row); return snaSet({ step: 'sim', sim: '', qr: null, row: null, msg: '', tok: SNA.tok + 1 }); }
+});
+document.addEventListener('change', e => { const t = e.target; if (!t) return;
+  if (t.name === 'sna-var') { SNM.autoVar = t.value; snmSave(); const b = $('sna-v'); if (b) b.textContent = t.value; }
+  if (t.id === 'sna-chk') { if (t.checked) snaOn(); else snaOff(); } });
+// the bar on top of «Этикетки для модемов»
+function snaBar(){
+  const v = (SNM.autoVar || 'WT').toUpperCase();
+  return `<section class="card snabar"><label class="snachk"><input type="checkbox" id="sna-chk" ${SNA ? 'checked' : ''} ${snSerialOk() ? '' : 'disabled title="Нужен Chrome или Edge и HTTPS"'}> <b>Автоматический режим</b></label>
+    <span class="snavars">${SNA_VARS.map(x => `<label><input type="radio" name="sna-var" value="${x}" ${v === x ? 'checked' : ''}> ${x}</label>`).join('')}</span>
+    <small class="dim">Сим → QR модема → проверка модема → прошивка <b id="sna-v">${esc(v)}</b> → IP → запись → печать этикетки${snSerialOk() ? '' : ' · только в Chrome/Edge по HTTPS'}</small></section>`;
+}
 function snfParse(text){
   const S = {}; let cur = '';
   String(text || '').split(/\r?\n/).forEach(l => { l = l.replace(/^﻿/, '').trim(); if (!l || /^[;#]/.test(l)) return; const h = l.match(/^\[(.+)\]$/); if (h) { cur = h[1].trim(); S[cur] = S[cur] || []; return; }
@@ -6082,6 +6219,7 @@ document.addEventListener('change', e => { const t = e.target; if (!t || !t.id) 
   if (t.id === 'sn-auto') { SNM.auto = t.checked; snmSave(); snmStatus(''); snmRedraw(); if (SNM.auto && !SN_PORTS.length) snmStatus('Выберите COM-порт модема', 'err'); else if (SNM.auto && ui.snPend?.iccid && !ui.snIp4On) snAutoIp(); }
   else if (t.id === 'sn-port') { SNM.port = +t.value || 0; snmSave(); }
   else if (t.id === 'sn-save') { SNM.save = t.value.trim() || 'AT+S'; snmSave(); }
+  else if (t.id === 'sn-idcmds') { SNM.idCmds = t.value.trim() || 'AT+IMEI\nAT+SN'; snmSave(); }
   else if (t.id === 'sn-enter') { SNM.enter = t.value.trim() || '+++'; snmSave(); }
   else if (t.id === 'sn-cmds' || t.id === 'sn-after') { SNM[t.id === 'sn-cmds' ? 'cmds' : 'after'] = t.value; snmSave(); }
   else if (t.id === 'sn-wait') { SNM.wait = Math.min(180, Math.max(3, +t.value || 30)); snmSave(); } });
