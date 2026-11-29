@@ -1351,7 +1351,7 @@ body.snauto-on{overflow:hidden}
 @keyframes snaspin{to{transform:rotate(360deg)}}
 :root[data-theme="w98"] .snauto .snaspin,:root[data-theme="w98"] .snauto .snax{border-radius:50%!important}
 .snaimg{max-width:100%;max-height:45vh;object-fit:contain;align-self:center;border:1px solid var(--rule);border-radius:8px}
-.wtools:empty{display:none}.wtbar{display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center;margin:0 0 8px}.wtbar.wmove{background:var(--warn-soft);border-radius:10px;padding:8px 10px}.wtbar.wmove .row-g{flex-wrap:wrap;gap:6px;width:100%}.wtbar.wmove .in{flex:1;min-width:180px}
+.wtools:empty{display:none}.wtask{display:flex;flex-direction:column;gap:3px;align-items:flex-start;text-decoration:none;color:inherit;border-left:3px solid var(--accent,#2f5bea)}.wtask.late{border-left-color:var(--bad)}.wtask .btn{margin-top:4px}.wtnote{white-space:pre-wrap}.wtbar{display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center;margin:0 0 8px}.wtbar.wmove{background:var(--warn-soft);border-radius:10px;padding:8px 10px}.wtbar.wmove .row-g{flex-wrap:wrap;gap:6px;width:100%}.wtbar.wmove .in{flex:1;min-width:180px}
 </style>
 </head>
 <body>
@@ -4506,7 +4506,8 @@ function wToolsDraw(){
     T.innerHTML = `<div class="wtbar wmove"><b>📍 Скорректировать «${esc(pl?.label || 'точка')}»</b><span class="dim">Нажмите на карте, где на самом деле точка, перетащите метку или нажмите «Я здесь»</span>
       <span class="mono" id="wMvXY">${mv.lat.toFixed(6)}, ${mv.lng.toFixed(6)}${mv.how === 'gps' && mv.acc ? ` (±${Math.round(mv.acc)} м)` : ''}</span>
       <div class="row-g"><button class="btn sm" data-act="wMvHere">📍 Я здесь</button><input class="in" id="wMvNote" placeholder="Комментарий: почему перенесена точка" value="${esc(mv.note || '')}" maxlength="1000"><button class="btn sm primary" data-act="wMvSave">Сохранить</button><button class="btn sm" data-act="wMvCancel">Отмена</button></div></div>`; return; }
-  T.innerHTML = `<div class="wtbar"><button class="btn sm" data-act="wMe" ${wGeo && !wGeo.denied ? '' : navigator.geolocation ? '' : 'disabled'}>◎ Где я</button>
+  const tn = done ? 0 : wTaskN();
+  T.innerHTML = `<div class="wtbar">${tn ? `<button class="btn sm primary" data-act="wTasks" title="Задачи, назначенные вам">📋 Мои задачи: ${tn}</button>` : ''}<button class="btn sm" data-act="wMe" ${wGeo && !wGeo.denied ? '' : navigator.geolocation ? '' : 'disabled'}>◎ Где я</button>
     ${done ? '' : `<button class="btn sm ${sel ? 'primary' : ''}" data-act="wSel" title="Нажимайте на точки на карте, чтобы добавить их в маршрут">🧭 ${sel ? 'Выбор точек включён' : 'Выбрать точки для маршрута'}</button>`}
     ${R.length ? `<b>В маршруте: ${R.length}</b><button class="btn sm ok" data-act="wRouteGo">🗺 Построить маршрут</button><button class="btn sm" data-act="wRouteClr">Очистить</button>` : sel ? '<span class="dim">Нажимайте на точки на карте</span>' : ''}
     ${wGeo?.denied ? '<span class="dim">Местоположение не разрешено в браузере</span>' : ''}</div>`;
@@ -4539,6 +4540,20 @@ function wPopup(j, pl){
 const photoBtns = (id, slot, label, multi) => `<span class="upl2"><label class="btn sm ${multi ? '' : 'primary'}">📷 ${label}<input type="file" accept="image/*" capture="environment" data-up="placePhoto" data-id="${esc(id)}" data-slot="${esc(slot)}" ${multi ? 'multiple' : ''} hidden></label><label class="btn sm">🖼 Загрузить фото<input type="file" accept="image/*" data-up="placePhoto" data-id="${esc(id)}" data-slot="${esc(slot)}" ${multi ? 'multiple' : ''} hidden></label></span>`;
 function wFitMap(){ const m = $('wmap'); if (!m || $('wView').hidden) return; if (phoneLayout()) { const Z = curZoom(), top = m.getBoundingClientRect().top + scrollY; document.documentElement.style.setProperty('--wmap-h', Math.max(300, (innerHeight - top) / Z - 8) + 'px'); } wMap && wMap.invalidateSize(); }
 addEventListener('resize', () => { if (!$('wView').hidden) wFitMap(); });
+// the tasks assigned to the employee — on top of the list of «В работе» (next to the map)
+const wSharedMine = () => NOTES.filter(n => n.type === 'shared' && n.assignee === me?.id && !n.done);
+const wTaskN = () => etMine().length + wSharedMine().length;
+function wTasksHtml(){
+  const E = etMine().sort((a, b) => (a.start || '9').localeCompare(b.start || '9')), N = wSharedMine(); if (!E.length && !N.length) return '';
+  const t = today();
+  return `<h3>Мои задачи · ${E.length + N.length}</h3>
+    ${E.map(x => { const now = x.start && x.start <= t && (x.end || x.start) >= t, late = x.end && x.end < t; return `<div class="witem wtask ${late ? 'late' : ''}"><b>${esc(x.title)}</b>
+      <small>${etDates(x) ? '📅 ' + etDates(x) : ''}${now ? ' · <span class="ok-t">сегодня</span>' : late ? ' · <span class="bad-t">просрочено</span>' : ''} · ${x.vehicle === 'self' ? '🚶' : '🚗'} ${esc(etVeh(x) || '—')}</small>
+      ${x.note ? `<small class="dim wtnote">${esc(x.note)}</small>` : ''}<small class="dim">поставил ${esc(who(x.assignedBy || x.by))}</small>
+      <button class="btn sm ok" data-etact="done" data-id="${x.id}">✓ Выполнено</button></div>`; }).join('')}
+    ${N.map(n => `<a class="witem wtask ${shLate(n) ? 'late' : ''}" href="#mytasks"><b>${esc(n.text.slice(0, 120))}</b><small>общая задача${n.due ? ' · срок ' + esc(dueTxt(n)) + (shLate(n) ? ' — <span class="bad-t">просрочено</span>' : '') : ''} · поставил ${esc(who(n.by))}</small></a>`).join('')}
+    <h3 style="margin-top:14px">Работы</h3>`;
+}
 function renderW(){
   const done = ui.view === 'wdone', all = wPoints(done);
   const jobs = wJobs().filter(j => done ? (j.places || []).some(x => x.doneAt) : j.status !== 'done')
@@ -4546,7 +4561,8 @@ function renderW(){
   if (ui.wJob && !jobs.some(j => j.id === ui.wJob)) ui.wJob = null;
   const shown = all.filter(x => !ui.wJob || x.j.id === ui.wJob);
   const cnt = j => (j.places || []).filter(x => !!x.doneAt === done).length;
-  $('wlist').innerHTML = `<h3>${done ? 'Выполненные точки' : 'Работы'}</h3>
+  const wt = done ? '' : wTasksHtml();
+  $('wlist').innerHTML = (wt || `<h3>${done ? 'Выполненные точки' : 'Работы'}</h3>`) + `
     ${jobs.length ? `<button class="witem ${!ui.wJob ? 'on' : ''}" data-act="wJob" data-id=""><b>Все работы</b><small>${all.length} ${done ? 'закрыто' : 'точек осталось'}</small></button>
     ${jobs.map(j => { const n = cnt(j), tot = (j.places || []).length; return `<button class="witem ${ui.wJob === j.id ? 'on' : ''} ${overdue(j) && !done ? 'late' : ''}" data-act="wJob" data-id="${j.id}">
       <b>№ ${jobNo(j)} · ${esc(j.title)}</b><small>${done ? `закрыто ${n} из ${tot}` : `осталось ${n} из ${tot}`}${j.due ? ` · срок ${fmtD(j.due)}${overdue(j) && !done ? ' — просрочено' : ''}` : ''}</small>
@@ -4557,7 +4573,7 @@ function renderW(){
     ${!done && shown.length ? `<h3 style="margin-top:14px">Точки · ${shown.length}</h3><p class="dim" style="font-size:12px;margin:0 4px 4px">Нажмите на точку на карте или здесь → «Выполнить».</p>${shown.slice(0, 200).map(({ j, pl }) => { const r = placeDone(j, pl); return `<button class="witem pt" data-act="wFly" data-id="${j.id}|${pl.id}"><b>${esc(pl.label || 'Точка')}</b>${DT_NEED[pl.need] ? `<span class="wneed" style="--c:${needColor(pl.need)}">${esc(DT_NEED[pl.need])}</span>` : ''}<small>${ui.wJob ? '' : esc(j.title) + ' · '}${r.need ? `фото ${r.got} из ${r.need}` : 'фото не требуются'}</small></button>`; }).join('')}` : ''}`;
   { const btn = $('wListBtn'), open = !!ui.wListOpen; $('wgrid').classList.toggle('open', open); btn.setAttribute('aria-expanded', open);
     const j = ui.wJob && jobOf(ui.wJob);
-    btn.innerHTML = `<span>☰ ${j ? esc(j.title) + ' · ' : ''}${done ? 'выполнено' : 'точек'}: ${shown.length}</span><span class="arr" aria-hidden="true">▾</span>`; }
+    btn.innerHTML = `<span>☰ ${j ? esc(j.title) + ' · ' : ''}${done ? 'выполнено' : 'точек'}: ${shown.length}${!done && wTaskN() ? ` · задач: ${wTaskN()}` : ''}</span><span class="arr" aria-hidden="true">▾</span>`; }
   ensureWMap(); if (!wMap) return;
   wLayer.clearLayers();
   shown.forEach(({ j, pl }) => {
@@ -9697,6 +9713,7 @@ async function act(el){
       return;
     }
     case 'wList': ui.wListOpen = !ui.wListOpen; return renderW();
+    case 'wTasks': { ui.wListOpen = true; renderW(); $('wlist')?.scrollTo?.({ top: 0 }); if (!phoneLayout()) $('wlist')?.scrollIntoView({ block: 'nearest' }); return; }
     case 'wMe': { try { const g = wGeo && !wGeo.denied && Date.now() - wGeo.at < 30000 ? wGeo : await wHere(); wMap && wMap.setView([g.lat, g.lng], Math.max(wMap.getZoom(), 16)); } catch(e) { toast(e.message); } return; }
     case 'wSel': ui.wSel = !ui.wSel; if (ui.wSel) { wMap && wMap.closePopup(); toast('Нажимайте на точки на карте — они добавляются в маршрут'); } return renderW();
     case 'wRouteAdd': { const R = wRoute(), i = R.indexOf(id); if (i >= 0) R.splice(i, 1); else R.push(id); wMap && wMap.closePopup(); renderW(); return toast(i >= 0 ? 'Точка убрана из маршрута' : `Точка добавлена в маршрут (${R.length})`); }
