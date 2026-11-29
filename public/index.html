@@ -1346,7 +1346,7 @@ body.snauto-on{overflow:hidden}
 .snax{position:fixed;top:10px;left:10px;width:46px;height:46px;border-radius:50%!important;border:2px solid #fff;background:rgba(0,0,0,.35);color:#fff;font-size:22px;cursor:pointer;z-index:5001}.snax:hover{background:#c62828}
 .snapanel{background:var(--sheet);color:var(--ink);border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.4);padding:22px 24px;width:min(620px,100%);display:flex;flex-direction:column;gap:12px}
 .snapanel h2{margin:0;font-size:24px}.snahd{display:flex;gap:6px 12px;flex-wrap:wrap;align-items:center;font-size:13px}
-.snain{font-size:22px;padding:12px 14px;width:100%}.snaerr{color:var(--bad);margin:0}.snfwc{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}.snfw{background:var(--rule-2);color:var(--ink)}.snfw-wt{background:#DDEBFF;color:#123E8C}.snfw-rtms{background:#E3F6E6;color:#1E6B2E}.snaok{margin:0;padding:8px 10px;border-radius:8px;background:var(--ok-soft);color:var(--ink);font-size:14px}.snast{margin:0;text-align:center;color:var(--ink-2);word-break:break-all}
+.snain{font-size:22px;padding:12px 14px;width:100%}.snaerr{color:var(--bad);margin:0}.snfind{margin-top:14px;padding:10px 14px}.snfindl{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.snfindl input{flex:1 1 320px;font-size:17px;padding:9px 12px}.snfres{margin-top:10px;padding:10px 12px;border-radius:8px;display:flex;flex-direction:column;gap:6px}.snfres.ok{background:var(--ok-soft)}.snfres.bad{background:var(--bad-soft);color:var(--bad)}.snfres .vkv{margin:0}.snfwc{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}.snfw{background:var(--rule-2);color:var(--ink)}.snfw-wt{background:#DDEBFF;color:#123E8C}.snfw-rtms{background:#E3F6E6;color:#1E6B2E}.snaok{margin:0;padding:8px 10px;border-radius:8px;background:var(--ok-soft);color:var(--ink);font-size:14px}.snast{margin:0;text-align:center;color:var(--ink-2);word-break:break-all}
 .snaspin{width:64px;height:64px;border-radius:50%!important;border:6px solid var(--rule);border-top-color:var(--accent,#2f5bea);animation:snaspin 1s linear infinite;align-self:center;margin:10px 0}
 @keyframes snaspin{to{transform:rotate(360deg)}}
 :root[data-theme="w98"] .snauto .snaspin,:root[data-theme="w98"] .snauto .snax{border-radius:50%!important}
@@ -5882,7 +5882,9 @@ function vSnmap(){
         <label><small>Октет 4</small><input class="in mono" id="sn-ip4" autocomplete="off" inputmode="numeric" maxlength="3" data-ph-keep placeholder="0–255" value="${esc(ui.snIp4 || '')}" ${P && P.iccid && ui.snIp4On ? '' : 'disabled'}></label></div></div></div>
     <small class="dim">Отсканируйте код устройства и нажмите Enter — появятся IMEI и SN, курсор перейдёт к сим-карте. Отсканируйте сим-карту и нажмите Enter — курсор перейдёт к октету 3 IP-адреса (октеты 1 и 2 постоянные — ${SN_IP1}.${SN_IP2}). Введите октет 3 и нажмите Enter (или точку) — курсор перейдёт к октету 4. Введите октет 4 и нажмите Enter — строка с полным IP-адресом запишется в таблицу, этикетка скопируется в буфер обмена, поля очистятся, курсор вернётся в поле 1. Esc — начать заново. Каждый IMEI, SN, ICCID и IP-адрес можно записать только один раз.</small></section>
     <div id="sn-modem">${snModemHtml()}</div></div>
-    <div class="toolbar" style="margin-top:14px"><b>Записано: <span id="sn-cnt">${SNMAP.length}</span></b><span id="sn-fwc" class="snfwc">${snFwCount()}</span><span data-keep style="display:contents"><input class="in" id="snq" type="search" placeholder="Поиск по IMEI, SN, ICCID, IP" aria-label="Поиск" value="${esc(ui.snq || '')}" style="flex:1 1 200px;max-width:320px"></span>
+    <section class="card snfind"><label class="snfindl"><b>🔍 Найти модем</b><span data-keep style="display:contents"><input class="in mono" id="sn-find-in" autocomplete="off" placeholder="Отсканируйте QR модема (или введите IMEI / SN) и нажмите Enter"></span></label>
+      <div id="sn-find">${snFindHtml()}</div></section>
+    <div class="toolbar" style="margin-top:14px"><b>Записано: <span id="sn-cnt">${SNMAP.length}</span></b><span id="sn-fwc" class="snfwc">${snFwCount()}</span><span data-keep style="display:contents"><input class="in" id="snq" type="search" placeholder="Поиск по IMEI, SN, ICCID, IP или QR модема" aria-label="Поиск" value="${esc(ui.snq || '')}" style="flex:1 1 200px;max-width:320px"></span>
       <button class="btn" data-act="snXlsx">⬇ Скачать Excel</button><button class="btn" data-act="snJson" title="Все записи в формате JSON">⬇ Скачать JSON</button></div>
     ${isHead() ? `<details class="card snapi" ${ui.snApiOpen ? 'open' : ''}><summary data-act="snApiToggle">🔌 Доступ для другого сервера (JSON по ссылке с ключом)</summary><div id="sn-api">${snApiHtml()}</div></details>` : ''}
     ${isHead() ? `<details class="card snapi" ${ui.snGuestOpen ? 'open' : ''}><summary data-act="snGuestToggle">👁 Гостевая страница — просмотр таблицы по логину и паролю</summary><div id="sn-guest">${snGuestHtml()}</div></details>` : ''}
@@ -5928,14 +5930,40 @@ function snFwCount(){
   const K = [...new Set(['WT', 'RTMS', ...Object.keys(all)])];
   return K.map(k => `<span class="chip snfw snfw-${esc(k.toLowerCase())}" title="Сегодня: ${day[k] || 0}">${esc(k)}: <b>${all[k] || 0}</b>${day[k] ? ` <small>(сегодня ${day[k]})</small>` : ''}</span>`).join('') + (none ? `<span class="dim" title="Записаны вручную, без автоматической прошивки">без прошивки: ${none}</span>` : '');
 }
+/* «Найти модем»: the QR of a modem (IMEI and SN) or one number — the row of the table with it */
+const snQrQuery = v => /(I?MEI|ШЬУШ|ЬУШ|\bSN\b|ЫТ)/i.test(String(v || '')) ? snParse(v) : null;
+function snFindRun(raw){
+  const v = String(raw || '').trim(); if (!v) return;
+  const q = snParse(v), one = v.replace(/\s+/g, '').toUpperCase();
+  const byImei = q ? SNMAP.find(x => x.imei === q.imei) : null, bySn = q ? SNMAP.find(x => x.sn === q.sn) : null;
+  const hit = byImei || bySn || (!q ? SNMAP.find(x => [x.imei, x.sn, x.iccid, x.ip].includes(one)) : null);
+  ui.snFind = { q: q || { one }, hit: hit ? hit.id : null, split: byImei && bySn && byImei !== bySn ? [byImei.id, bySn.id] : null, at: Date.now() };
+  ui.snHit = hit ? hit.id : null; ui.snq = ''; const sq = $('snq'); if (sq) sq.value = '';
+  snRedraw(); const f = $('sn-find'); if (f) f.innerHTML = snFindHtml();
+  if (hit) setTimeout(() => document.querySelector(`[data-snrow="${hit.id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50);
+  const i = $('sn-find-in'); if (i) { i.value = ''; i.focus(); }
+}
+function snFindHtml(){
+  const F = ui.snFind; if (!F) return '';
+  const what = F.q.imei ? `IMEI ${esc(F.q.imei)} · SN ${esc(F.q.sn)}` : esc(F.q.one);
+  const x = F.hit && SNMAP.find(e => e.id === F.hit);
+  if (!x) return `<div class="snfres bad"><b>Модем не найден в таблице</b><div class="mono dim">${what}</div></div>`;
+  const no = SNMAP.indexOf(x) + 1, part = F.q.imei && (x.imei !== F.q.imei || x.sn !== F.q.sn);
+  const other = F.split && SNMAP.find(e => e.id === F.split[1]);
+  return `<div class="snfres ok"><div><b>Найден: строка № ${no}</b>${x.fw ? ` <span class="chip snfw snfw-${esc(x.fw.toLowerCase())}">${esc(x.fw)}</span>` : ''} <small class="dim">записан ${fmtDT(x.at)}</small></div>
+    <dl class="vkv snkv"><dt>IMEI</dt><dd class="mono">${esc(x.imei)}</dd><dt>SN</dt><dd class="mono">${esc(x.sn)}</dd><dt>ICCID</dt><dd class="mono">${esc(x.iccid)}</dd><dt>IP-адрес</dt><dd class="mono">${esc(x.ip || '—')}</dd></dl>
+    ${part ? `<p class="snaerr" style="margin:4px 0">⚠ В QR: ${what} — в таблице совпадает только ${x.imei === F.q.imei ? 'IMEI' : 'SN'}${other ? ` (SN из QR — у строки № ${SNMAP.indexOf(other) + 1})` : ''}</p>` : ''}
+    <div class="row-g"><button class="btn sm" data-act="snLblPrint" data-id="${x.id}">🖨 Печать этикетки</button><button class="btn sm" data-act="snLblPng" data-id="${x.id}">⬇ Этикетка</button><button class="btn sm" data-act="snQr" data-id="${x.id}">QR-код</button><button class="btn sm" data-act="snFindClr">Скрыть</button></div></div>`;
+}
+document.addEventListener('keydown', e => { if (e.target?.id === 'sn-find-in' && e.key === 'Enter') { e.preventDefault(); snFindRun(e.target.value); } });
 function snTable(){
   const q = (ui.snq || '').replace(/\s+/g, '').toUpperCase(), all = SNMAP.map((x, i) => ({ ...x, no: i + 1 })).reverse();
-  const L = q ? all.filter(x => [x.imei, x.sn, x.iccid, x.ip, x.fw].some(v => String(v || '').includes(q))) : all, lim = ui.snAll ? L.length : 300;
+  const qq = snQrQuery(ui.snq), L = qq ? all.filter(x => x.imei === qq.imei || x.sn === qq.sn) : q ? all.filter(x => [x.imei, x.sn, x.iccid, x.ip, x.fw].some(v => String(v || '').includes(q))) : all, lim = ui.snAll ? L.length : 300;
   if (!SNMAP.length) return '<div class="empty">Пока ничего не записано</div>';
   if (!L.length) return '<div class="empty">Ничего не найдено</div>';
   const cell = (x, k) => `<td><span class="mono${x[k] ? '' : ' dim'}" ${`data-ed="snmap|${esc(x.id)}|${k}" title="Дважды щёлкните, чтобы ${x[k] ? 'изменить' : 'вписать'}"`}>${x[k] ? esc(x[k]) : '—'}</span>${x[k] ? ` <button class="linkish" data-act="snCopy" data-id="${x.id}|${k}" title="Скопировать">📋</button>` : ''}</td>`;
   return `<div class="tblwrap card" style="padding:0"><table class="comp sntbl"><thead><tr><th>№</th>${SN_F.map(([, l]) => `<th>${l}</th>`).join('')}<th>Прошивка</th><th>Записано</th><th></th></tr></thead><tbody>
-    ${L.slice(0, lim).map(x => `<tr class="${ui.snQr === x.id ? 'sel' : ''}"><td class="dim">${x.no}</td>${SN_F.map(([k]) => cell(x, k)).join('')}<td><span class="${x.fw ? 'chip snfw snfw-' + esc(x.fw.toLowerCase()) : 'dim'}" data-ed="snmap|${esc(x.id)}|fw" title="Дважды щёлкните, чтобы ${x.fw ? 'изменить' : 'вписать'} (WT или RTMS)">${x.fw ? esc(x.fw) : '—'}</span></td><td class="dim" style="white-space:nowrap"><small>${fmtDT(x.at)}</small></td>
+    ${L.slice(0, lim).map(x => `<tr data-snrow="${esc(x.id)}" class="${ui.snQr === x.id || ui.snHit === x.id ? 'sel' : ''}"><td class="dim">${x.no}</td>${SN_F.map(([k]) => cell(x, k)).join('')}<td><span class="${x.fw ? 'chip snfw snfw-' + esc(x.fw.toLowerCase()) : 'dim'}" data-ed="snmap|${esc(x.id)}|fw" title="Дважды щёлкните, чтобы ${x.fw ? 'изменить' : 'вписать'} (WT или RTMS)">${x.fw ? esc(x.fw) : '—'}</span></td><td class="dim" style="white-space:nowrap"><small>${fmtDT(x.at)}</small></td>
       <td style="white-space:nowrap"><button class="btn sm" data-act="snQr" data-id="${x.id}" title="Сгенерировать QR-код и скопировать его в буфер обмена">QR-код</button> <button class="btn sm" data-act="snLblPng" data-id="${x.id}" title="Скачать этикетку устройства (PNG)">⬇ Этикетка</button> <button class="btn sm" data-act="snLblCopy" data-id="${x.id}" title="Скопировать этикетку в буфер обмена">📋 Этикетка</button> <button class="btn sm" data-act="snLblPrint" data-id="${x.id}" title="Напечатать этикетку">🖨 Печать</button>${isHead() || x.by === me.id ? ' ' + armBtn('snd:' + x.id, '✕', 'snDel', x.id, 'btn sm ghost') : ''}</td></tr>`).join('')}</tbody></table></div>
     ${L.length > lim ? `<p class="dim">Показаны последние ${lim} из ${L.length}. <button class="linkish" data-act="snAll">Показать все</button></p>` : ''}`;
 }
@@ -9486,6 +9514,7 @@ async function act(el){
     case 'vTab': ui.vtab = id; return render();
     case 'snCopy': { const [i, k] = id.split('|'), x = SNMAP.find(e => e.id === i); if (x) toast(await snCopyTxt(x[k]) ? `${({ imei: 'IMEI', sn: 'SN', iccid: 'ICCID', ip: 'IP-адрес' })[k]} скопирован` : 'Не удалось скопировать — выделите и скопируйте вручную'); return; }
     case 'snQr': ui.snQr = id; snRedraw(); return snQrCopy(id);
+    case 'snFindClr': { ui.snFind = null; ui.snHit = null; const f = $('sn-find'); if (f) f.innerHTML = ''; snRedraw(); $('sn-find-in')?.focus(); return; }
     case 'snQrCopy': return snQrCopy(id);
     case 'mtClear': MT.hist = []; mtSet('matchHist', '[]'); render(); return;
     case 'mtListClear': if (!(await askDel('Очистить список номеров?', 'Очистить'))) return; MT.text = ''; mtSet('matchList', ''); render(); return;
