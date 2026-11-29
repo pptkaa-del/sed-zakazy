@@ -1346,7 +1346,7 @@ body.snauto-on{overflow:hidden}
 .snax{position:fixed;top:10px;left:10px;width:46px;height:46px;border-radius:50%!important;border:2px solid #fff;background:rgba(0,0,0,.35);color:#fff;font-size:22px;cursor:pointer;z-index:5001}.snax:hover{background:#c62828}
 .snapanel{background:var(--sheet);color:var(--ink);border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.4);padding:22px 24px;width:min(620px,100%);display:flex;flex-direction:column;gap:12px}
 .snapanel h2{margin:0;font-size:24px}.snahd{display:flex;gap:6px 12px;flex-wrap:wrap;align-items:center;font-size:13px}
-.snain{font-size:22px;padding:12px 14px;width:100%}.snaerr{color:var(--bad);margin:0}.snfind{margin-top:14px;padding:10px 14px}.snfindl{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.snfindl input{flex:1 1 320px;font-size:17px;padding:9px 12px}.snfres{margin-top:10px;padding:10px 12px;border-radius:8px;display:flex;flex-direction:column;gap:6px}.snfres.ok{background:var(--ok-soft)}.snfres.bad{background:var(--bad-soft);color:var(--bad)}.snfres .vkv{margin:0}.snfwc{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}.snfw{background:var(--rule-2);color:var(--ink)}.snfw-wt{background:#DDEBFF;color:#123E8C}.snfw-rtms{background:#E3F6E6;color:#1E6B2E}.snaok{margin:0;padding:8px 10px;border-radius:8px;background:var(--ok-soft);color:var(--ink);font-size:14px}.snast{margin:0;text-align:center;color:var(--ink-2);word-break:break-all}
+.snain{font-size:22px;padding:12px 14px;width:100%}.snaerr{color:var(--bad);margin:0}.sharetxt{background:var(--paper);border:1px solid var(--rule);border-radius:8px;padding:10px 12px;margin:10px 0;white-space:pre-wrap}.audt td{vertical-align:top}.audf{display:inline-block;margin-right:8px}.snfind{margin-top:14px;padding:10px 14px}.snfindl{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.snfindl input{flex:1 1 320px;font-size:17px;padding:9px 12px}.snfres{margin-top:10px;padding:10px 12px;border-radius:8px;display:flex;flex-direction:column;gap:6px}.snfres.ok{background:var(--ok-soft)}.snfres.bad{background:var(--bad-soft);color:var(--bad)}.snfres .vkv{margin:0}.snfwc{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}.snfw{background:var(--rule-2);color:var(--ink)}.snfw-wt{background:#DDEBFF;color:#123E8C}.snfw-rtms{background:#E3F6E6;color:#1E6B2E}.snaok{margin:0;padding:8px 10px;border-radius:8px;background:var(--ok-soft);color:var(--ink);font-size:14px}.snast{margin:0;text-align:center;color:var(--ink-2);word-break:break-all}
 .snaspin{width:64px;height:64px;border-radius:50%!important;border:6px solid var(--rule);border-top-color:var(--accent,#2f5bea);animation:snaspin 1s linear infinite;align-self:center;margin:10px 0}
 @keyframes snaspin{to{transform:rotate(360deg)}}
 :root[data-theme="w98"] .snauto .snaspin,:root[data-theme="w98"] .snauto .snax{border-radius:50%!important}
@@ -1844,9 +1844,9 @@ const inStockGroup = v => STOCK_VIEWS.includes(v) || (['checks', 'trips', 'cps']
 const planTabsList = () => [['plan', 'План-график', can('plan')], ['staffp', 'По проектам', isHead() && can('staffp')], ['staff', 'Сотрудники', isHead() && can('staff')]].filter(x => x[2]);
 const planTabs = () => `<nav class="seg stabs" aria-label="Планирование и аналитика">${planTabsList().map(([k, l]) => `<a href="#${k}" class="${ui.view === k ? 'on' : ''}" ${ui.view === k ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
 /* «Администрирование» (the administrator): users, the initial balances from 1C, the files of the organization */
-const ADMIN_VIEWS = ['users', 'admInit', 'admFiles'];
+const ADMIN_VIEWS = ['users', 'admInit', 'admFiles', 'audit'];
 function adminTabs(){
-  const T = [['users', 'Пользователи'], ...(reqMode() || ipMode() ? [] : [['admInit', 'Начальные остатки']]), ['admFiles', 'Файлы']];
+  const T = [['users', 'Пользователи'], ...(reqMode() || ipMode() ? [] : [['admInit', 'Начальные остатки']]), ['admFiles', 'Файлы'], ['audit', '🕘 История изменений']];
   return `<nav class="seg stabs" aria-label="Разделы администрирования">${T.map(([k, l]) => `<a href="#${k}" class="${ui.view === k ? 'on' : ''}" ${ui.view === k ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
 }
 function vAdmInit(){
@@ -1860,6 +1860,57 @@ function vAdmInit(){
   </section>`;
 }
 async function loadAdmFiles(){ try { ui.admFiles = await api('GET', '/api/admin-files'); } catch(e) { toast(errText(e)); ui.admFiles = []; } if (ui.view === 'admFiles') render(); }
+/* the tabs and sub-tabs a new user sees by his role (the administrator may change the ticks) */
+const ROLE_HIDE = {
+  admin: [], head: [],
+  office: ['staff', 'staffp', 'transport', 'refs:ssh'],
+  accountant: ['works', 'prodscr', 'staff', 'staffp', 'plan', 'dt', 'devs', 'etasks', 'transport', 'refs:draw', 'refs:labels', 'refs:netshare', 'refs:ssh', 'refs:mods'],
+  worker: ['works', 'stock:stock', 'stock:inc', 'stock:wo', 'stock:pay', 'cps', 'staff', 'staffp', 'plan', 'dt', 'etasks', 'transport', 'refs:labels', 'refs:ssh'],
+  contractor: ['works', 'prodscr', 'stock', 'cps', 'staff', 'staffp', 'plan', 'dt', 'devs', 'etasks', 'transport', 'refs:draw', 'refs:vault', 'refs:labels', 'refs:netshare', 'refs:ssh', 'refs:est', 'refs:mods'],
+};
+const roleHide = r => (ROLE_HIDE[r] || []).slice();
+/* «Поделиться»: the address, the login and the password — to a messenger (the share menu of the phone, Telegram, WhatsApp, Viber) or to the clipboard */
+const shareText = (login, pass) => `${location.origin}\nЛогин: ${login}\nПароль: ${pass || ''}`;
+function shareDlg(text, title){
+  document.getElementById('shareDlg')?.remove();
+  const d = document.createElement('dialog'); d.id = 'shareDlg'; d.className = 'snlbl';
+  const e = encodeURIComponent(text);
+  d.innerHTML = `<h3>${esc(title || 'Поделиться входом')}</h3><pre class="sharetxt mono">${esc(text)}</pre>
+    <div class="row-g" style="flex-wrap:wrap;gap:8px">${navigator.share ? '<button class="btn primary" data-sh="native">📤 Отправить…</button>' : ''}
+      <a class="btn" target="_blank" rel="noopener" href="https://t.me/share/url?url=${encodeURIComponent(location.origin)}&text=${encodeURIComponent(text.split('\n').slice(1).join('\n'))}">✈ Telegram</a>
+      <a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${e}">🟢 WhatsApp</a>
+      <a class="btn" href="viber://forward?text=${e}">🟣 Viber</a>
+      <button class="btn" data-sh="copy">📋 Скопировать</button><button class="btn ghost" data-sh="close">Закрыть</button></div>
+    <small class="dim">Пароль виден в сообщении — отправляйте его только самому сотруднику.</small>`;
+  document.body.appendChild(d);
+  d.addEventListener('click', async ev => { const b = ev.target.closest('[data-sh]'); if (!b) { if (ev.target === d) d.close(); return; }
+    if (b.dataset.sh === 'close') d.close();
+    else if (b.dataset.sh === 'copy') toast((await snCopyTxt(text)) ? 'Скопировано — вставьте в мессенджер' : 'Не удалось скопировать');
+    else if (b.dataset.sh === 'native') { try { await navigator.share({ text }); } catch(e) {} } });
+  d.addEventListener('close', () => d.remove()); d.showModal();
+}
+/* «История изменений» (the administrator): who added, changed or deleted what, where and when */
+let AUDIT = null;
+async function auditLoad(){
+  const f = ui.audF || {}, qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
+  try { AUDIT = await api('GET', '/api/audit' + (qs ? '?' + qs : '')); } catch(e) { AUDIT = { err: errText(e), list: [] }; } if (ui.view === 'audit') render();
+}
+const AUD_C = a => a === 'Добавил' ? 'c-ok' : a.startsWith('Удалил') ? 'c-bad' : a === 'Изменил' ? 'c-info' : 'c-warn';
+function vAudit(){
+  if (!AUDIT) { auditLoad(); return '<p class="dim">Загружаем историю…</p>'; }
+  const f = ui.audF || {}, L = AUDIT.list || [], people = STAFF.slice().sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  const sel = (k, opts, l) => `<select class="f" data-audf="${k}" aria-label="${l}"><option value="">${l}</option>${opts.map(([v, t]) => `<option value="${esc(v)}" ${f[k] === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+  return `<div class="toolbar">${sel('by', people.map(u => [u.id, u.name]), 'Все сотрудники')}${sel('sec', (AUDIT.secs || []).map(x => [x, x]), 'Все разделы')}${sel('act', [['add', 'Добавил'], ['edit', 'Изменил'], ['del', 'Удалил'], ['other', 'Другие действия']], 'Все действия')}
+      <label class="dim" style="display:flex;gap:4px;align-items:center">с <input class="f" type="date" data-audf="from" value="${esc(f.from || '')}"></label><label class="dim" style="display:flex;gap:4px;align-items:center">по <input class="f" type="date" data-audf="to" value="${esc(f.to || '')}"></label>
+      <input class="in" type="search" data-audf="q" placeholder="Поиск: что, где, значение" value="${esc(f.q || '')}" style="flex:1 1 200px;max-width:300px"><button class="btn sm" data-act="audReload">↻ Обновить</button></div>
+    ${AUDIT.err ? `<p class="err">${esc(AUDIT.err)}</p>` : ''}
+    <p class="dim" style="margin:6px 0">Показано: ${L.length}${L.length >= 2000 ? ' (последние 2000 — уточните фильтр)' : ''} · всего записей в истории: ${AUDIT.total || 0}. История ведётся с момента обновления программы.</p>
+    ${L.length ? `<div class="tblwrap card" style="padding:0"><table class="comp audt"><thead><tr><th>Когда</th><th>Кто</th><th>Действие</th><th>Раздел</th><th>Что</th><th>Подробности</th></tr></thead><tbody>
+      ${L.map(x => `<tr><td class="dim" style="white-space:nowrap">${fmtDT(x.at)}</td><td>${esc(x.name || who(x.by))}<br><small class="dim">${esc(ROLE_NAMES[x.role] || '')}</small></td><td><span class="chip ${AUD_C(x.act)}">${esc(x.act)}</span></td><td>${esc(x.sec)}</td><td>${esc(x.obj || '—')}</td>
+        <td><small class="dim">${(x.fields || []).map(([k, v]) => `<span class="audf"><b>${esc(k)}</b>${v !== '' ? ': ' + esc(v) : ''}</span>`).join(' ') || ''}</small><br><small class="dim mono">${esc(x.m)} ${esc(x.path)}${x.ip ? ' · ' + esc(x.ip) : ''}</small></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty"><h3>Записей нет</h3>Изменения появятся здесь, как только пользователи начнут добавлять, менять или удалять данные.</div>'}`;
+}
+document.addEventListener('change', e => { const k = e.target?.dataset?.audf; if (!k || ui.view !== 'audit') return; ui.audF = { ...(ui.audF || {}), [k]: e.target.value }; auditLoad(); });
+document.addEventListener('keydown', e => { if (e.target?.dataset?.audf === 'q' && e.key === 'Enter') { e.preventDefault(); ui.audF = { ...(ui.audF || {}), q: e.target.value }; e.target.blur(); auditLoad(); } });
 function vAdmFiles(){
   const L = ui.admFiles; if (!L) { loadAdmFiles(); return '<div class="empty"><h3>Загружаем список файлов…</h3></div>'; }
   const q = (ui.afq || '').trim().toLowerCase(), F = ui.afF || 'all';
@@ -1923,7 +1974,7 @@ function render(){
   if (onMap) { V.innerHTML = ''; if (changed) animateView($('mapView')); return renderMap(); }
   if (onDt) { V.innerHTML = ''; if (changed) animateView($('dtView')); return renderDt(); }
   if (onW) { V.innerHTML = ''; if (changed) { animateView($('wView')); wFitted = false; } return renderW(); }
-  V.innerHTML = IP_VIEWS.includes(ui.view) ? vIp(ui.view) : (inStockGroup(ui.view) ? stockTabs() : PLAN_VIEWS.includes(ui.view) && !isWorker() ? planTabs() : ui.view === 'devs' && !isWorker() ? notesTabsBar('devs') : ADMIN_VIEWS.includes(ui.view) ? adminTabs() : TR_VIEWS.includes(ui.view) ? trTabs() : REF_VIEWS.includes(ui.view) ? refTabs() : '') + (ui.view === 'draw' ? vDraw() : ui.view === 'vault' ? vVault() : ui.view === 'netshare' ? vNetshare() : ui.view === 'ssh' ? vSsh() : ui.view === 'snmap' ? modsBar('snmap') + vSnmap() : ui.view === 'match' ? modsBar('match') + vMatch() : ui.view === 'mods' ? vMods() : ui.view === 'admInit' ? vAdmInit() : ui.view === 'reqeq' ? vReqEq() : ui.view === 'tor' ? vTor() : ui.view === 'disp' ? vDisp() : ui.view === 'trep' ? vTrep() : ui.view === 'tmine' ? vTmine() : ui.view === 'trips' ? vTrips() : ui.view === 'refs' ? vRefs() : ui.view === 'checks' ? vChecks() : ui.view === 'transport' ? vTransport() : ui.view === 'tparts' ? vParts() : ui.view === 'wover' ? vWOver() : ui.view === 'reqdocs' ? vReqDocs() : ui.view === 'mytasks' ? vWorkerMy() : ui.view === 'msgs' ? vMsgs() : ui.view === 'etasks' ? vETasks() : ui.view === 'est' ? vEst() : ui.view === 'calc' ? vCalc() : ui.view === 'prodscr' ? vProdScr() : ui.view === 'admFiles' ? vAdmFiles() : ui.view === 'pay' ? vPay() : ui.view === 'plan' ? vPlan() : ui.view === 'users' ? vUsers() : ui.view === 'cps' ? vCps() : ui.view === 'works' ? vWorkList() : ui.view === 'stock' ? vStock() : ui.view === 'orgs' ? vOrgs() : ui.view === 'trials' ? vTrials() : ui.view === 'server' ? vServer() : ui.view === 'notes' ? vNotes() : ui.view === 'wo' ? vWoList() : ui.view === 'staff' ? vStaff() : ui.view === 'staffp' ? vStaffProj() : ui.view === 'req' ? vReq() : ui.view === 'labels' ? vLabels() : ui.view === 'devs' ? vDevs() : ui.view === 'inc' ? vIncView() : vOrders());
+  V.innerHTML = IP_VIEWS.includes(ui.view) ? vIp(ui.view) : (inStockGroup(ui.view) ? stockTabs() : PLAN_VIEWS.includes(ui.view) && !isWorker() ? planTabs() : ui.view === 'devs' && !isWorker() ? notesTabsBar('devs') : ADMIN_VIEWS.includes(ui.view) ? adminTabs() : TR_VIEWS.includes(ui.view) ? trTabs() : REF_VIEWS.includes(ui.view) ? refTabs() : '') + (ui.view === 'draw' ? vDraw() : ui.view === 'vault' ? vVault() : ui.view === 'netshare' ? vNetshare() : ui.view === 'ssh' ? vSsh() : ui.view === 'snmap' ? modsBar('snmap') + vSnmap() : ui.view === 'match' ? modsBar('match') + vMatch() : ui.view === 'mods' ? vMods() : ui.view === 'admInit' ? vAdmInit() : ui.view === 'reqeq' ? vReqEq() : ui.view === 'tor' ? vTor() : ui.view === 'disp' ? vDisp() : ui.view === 'trep' ? vTrep() : ui.view === 'tmine' ? vTmine() : ui.view === 'trips' ? vTrips() : ui.view === 'refs' ? vRefs() : ui.view === 'checks' ? vChecks() : ui.view === 'transport' ? vTransport() : ui.view === 'tparts' ? vParts() : ui.view === 'wover' ? vWOver() : ui.view === 'reqdocs' ? vReqDocs() : ui.view === 'mytasks' ? vWorkerMy() : ui.view === 'msgs' ? vMsgs() : ui.view === 'etasks' ? vETasks() : ui.view === 'est' ? vEst() : ui.view === 'calc' ? vCalc() : ui.view === 'prodscr' ? vProdScr() : ui.view === 'admFiles' ? vAdmFiles() : ui.view === 'audit' ? vAudit() : ui.view === 'pay' ? vPay() : ui.view === 'plan' ? vPlan() : ui.view === 'users' ? vUsers() : ui.view === 'cps' ? vCps() : ui.view === 'works' ? vWorkList() : ui.view === 'stock' ? vStock() : ui.view === 'orgs' ? vOrgs() : ui.view === 'trials' ? vTrials() : ui.view === 'server' ? vServer() : ui.view === 'notes' ? vNotes() : ui.view === 'wo' ? vWoList() : ui.view === 'staff' ? vStaff() : ui.view === 'staffp' ? vStaffProj() : ui.view === 'req' ? vReq() : ui.view === 'labels' ? vLabels() : ui.view === 'devs' ? vDevs() : ui.view === 'inc' ? vIncView() : vOrders());
   if (changed) animateView(V);
   if (ui.view === 'draw') setTimeout(initDraw, 0);
   if (V.querySelector('.wtable')) wlClamp();
@@ -8842,9 +8893,9 @@ function renderDrawer(){
       <label>Логин (латиницей)<input class="in" id="uf-login" value="${pre ? esc(pre.login) : v(u,'login')}" autocomplete="off" required></label>
       <label>Роль<select class="in" id="uf-role" ${self?'disabled':''}>${opt(roleNames(), u?.role || (pre ? 'contractor' : 'worker'))}</select></label>
       <label class="wide" id="uf-until-w" ${(u?.role || (pre ? 'contractor' : 'worker')) === 'contractor' ? '' : 'hidden'}>Доступ подрядчика до (включительно)<input class="in" type="date" id="uf-until" value="${esc(u?.accessUntil || (pre ? dstr(dnum(today()) + 90) : ''))}"><small class="dim" style="font-size:12px">На следующий день вход для подрядчика закроется.</small></label>
-      <label class="wide">${u ? 'Новый пароль (оставьте пустым, чтобы не менять)' : 'Пароль, не короче 8 символов'}<span class="pwrow"><input class="in mono" id="uf-pass" autocomplete="new-password" ${u?'':'required'}><span class="pwgen"><button type="button" class="btn sm" data-act="genPass" data-id="#uf-pass" title="Создать надёжный пароль">Сгенерировать</button><button type="button" class="btn sm ghost" data-act="copyPass" data-id="#uf-pass" title="Скопировать пароль">Копировать</button></span></span></label></div>
+      <label class="wide">${u ? 'Новый пароль (оставьте пустым, чтобы не менять)' : 'Пароль, не короче 8 символов'}<span class="pwrow"><input class="in mono" id="uf-pass" autocomplete="new-password" ${u?'':'required'}><span class="pwgen"><button type="button" class="btn sm" data-act="genPass" data-id="#uf-pass" title="Создать надёжный пароль">Сгенерировать</button><button type="button" class="btn sm ghost" data-act="copyPass" data-id="#uf-pass" title="Скопировать пароль">Копировать</button><button type="button" class="btn sm" data-act="userShare" title="Отправить адрес, логин и пароль в мессенджер">📤 Поделиться</button></span></span></label></div>
       <p class="hint dim" id="uf-info" style="margin:0">${esc(roleInfo(u?.role || 'worker'))}</p>
-      ${reqMode() || transMode() ? '' : `<fieldset class="wide otype secbox" id="uf-secs"><legend>Какие вкладки и подвкладки видит пользователь</legend>${secTree(u?.hide || [], me.org?.hide || [])}<small class="dim">Показаны разделы, открытые организации. Права роли действуют как прежде: например, «Списание материалов» видят только администратор, руководитель и бухгалтер.</small></fieldset>`}
+      ${reqMode() || transMode() ? '' : `<fieldset class="wide otype secbox" id="uf-secs"><legend>Какие вкладки и подвкладки видит пользователь</legend>${secTree(u ? (u.hide || []) : roleHide(pre ? 'contractor' : 'worker'), me.org?.hide || [])}<small class="dim">Показаны разделы, открытые организации. Права роли действуют как прежде: например, «Списание материалов» видят только администратор, руководитель и бухгалтер.</small></fieldset>`}
       ${u ? '<p class="hint" style="margin:0">После смены пароля сотрудник выйдет со всех устройств.</p>' : ''}
       <div class="err" id="ferr"></div>
       <div class="row-g"><button class="btn primary" type="submit">${u?'Сохранить':'Добавить'}</button><button class="btn" type="button" data-act="close">Отмена</button></div></form>`;
@@ -9218,6 +9269,7 @@ async function onSubmit(e){
         const cpId = ui.ufPrefill?.cpId || null;
         await api('POST', '/api/users', { ...body, password:pw, ...(cpId ? { cpId } : {}) });
         toast('Пользователь добавлен' + (cpId ? ` — подрядчик «${cpOf(cpId)?.name || ''}»` : ''));
+        setTimeout(() => shareDlg(shareText(body.login, pw), `Пользователь «${body.name}» добавлен — отправьте ему вход`), 300);
       }
       ui.ufPrefill = null; closeDrawer(); await loadUsers(); if (ui.view === 'cps') render();
     }
@@ -9514,6 +9566,8 @@ async function act(el){
     case 'vTab': ui.vtab = id; return render();
     case 'snCopy': { const [i, k] = id.split('|'), x = SNMAP.find(e => e.id === i); if (x) toast(await snCopyTxt(x[k]) ? `${({ imei: 'IMEI', sn: 'SN', iccid: 'ICCID', ip: 'IP-адрес' })[k]} скопирован` : 'Не удалось скопировать — выделите и скопируйте вручную'); return; }
     case 'snQr': ui.snQr = id; snRedraw(); return snQrCopy(id);
+    case 'userShare': { const l = $('uf-login')?.value.trim(), pw = $('uf-pass')?.value || ''; if (!l) return toast('Укажите логин'); return shareDlg(shareText(l, pw), 'Поделиться входом: ' + ($('uf-name')?.value || l)); }
+    case 'audReload': AUDIT = null; return auditLoad();
     case 'snFindClr': { ui.snFind = null; ui.snHit = null; const f = $('sn-find'); if (f) f.innerHTML = ''; snRedraw(); $('sn-find-in')?.focus(); return; }
     case 'snQrCopy': return snQrCopy(id);
     case 'mtClear': MT.hist = []; mtSet('matchHist', '[]'); render(); return;
@@ -10304,7 +10358,9 @@ document.addEventListener('change', async e => {
     const F = (o.features || []).map(f => f.id === fid ? { ...f, text, editedBy:me.id, editedAt:new Date().toISOString() } : f).filter(f => f.text);
     await saveFeatures(oid, F); return render();
   }
-  if (t.id === 'uf-role') { $('uf-info').textContent = roleInfo(t.value); $('uf-until-w').hidden = t.value !== 'contractor'; return; }
+  if (t.id === 'uf-role') { $('uf-info').textContent = roleInfo(t.value); $('uf-until-w').hidden = t.value !== 'contractor';
+    const box = $('uf-secs'); if (box) { const leg = box.querySelector('legend'), sm = box.querySelector(':scope > small'), tr = box.querySelector('.sectree'); if (tr) { const n = document.createElement('div'); n.innerHTML = secTree(roleHide(t.value), me.org?.hide || []); tr.replaceWith(n.firstElementChild); } toast('Вкладки отмечены по роли «' + (ROLE_NAMES[t.value] || t.value) + '» — их можно изменить'); }
+    return; }
   if (t.id === 'f-file') { parseInvoiceFile(t.files[0]); return; }
   if (t.id === 'acct-file') {
     const file = t.files[0]; if (!file) return;
@@ -10483,7 +10539,7 @@ function route(){
     : h === 'etasks' && !ipMode() && !reqMode() && isHead() && !isWorker() && tabOpen('etasks') ? 'etasks'
     : ipMode() ? (ipNav().includes(h) ? h : 'ipc')
     : transMode() ? (transViews().includes(h) ? h : h === 'stock' && !isWorker() ? 'cps' : transViews()[0])
-    : reqMode() ? (h === 'reqdocs' || (h === 'reqeq' && isExec()) || (['users', 'admFiles'].includes(h) && me.role === 'admin') ? h : 'req')
+    : reqMode() ? (h === 'reqdocs' || (h === 'reqeq' && isExec()) || (['users', 'admFiles', 'audit'].includes(h) && me.role === 'admin') ? h : 'req')
     : isWorker() ? (['wwork', 'wdone', 'devs', 'mytasks', 'prodscr', 'wover', 'checks', 'trips', 'refs', 'draw', 'vault', 'netshare', 'est', 'calc', 'mods', 'snmap', 'match'].includes(h) && viewOk(h) ? h : REF_VIEWS.includes(h) && refTabsList().length ? refTabsList()[0][0] : 'wwork')
     : ['works','orders','stock','inc','cps','pay','plan','dt','labels','devs'].includes(h) || (ADMIN_VIEWS.includes(h) && !h.startsWith('req') && me?.role === 'admin') || (h === 'notes' && !isWorker()) || (h === 'wo' && (isHead() || me?.role === 'accountant')) || (['staff', 'staffp', 'transport', 'tparts'].includes(h) && isHead()) || (h === 'prodscr' && viewOk(h)) || h === 'checks' || h === 'trips' || REF_VIEWS.includes(h) ? h : (startViews().some(([k]) => k === PREFS.start) ? PREFS.start : 'works');
   if (!me?.sys && !reqMode() && !transMode() && !viewOk(ui.view)) {
@@ -10495,6 +10551,7 @@ function route(){
   if (ui.view === 'server') loadStats();
   if (ui.view === 'users' && !ui.usersList) loadUsers();
   if (ui.view === 'msgs') msgLoad();
+  if (ui.view === 'audit') { AUDIT = null; }
   if (ui.view === 'est') estLoad();
   if (ui.view === 'admFiles') ui.admFiles = null;
   if (ui.view === 'orgs') loadOrgs();
