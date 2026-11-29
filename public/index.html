@@ -1346,7 +1346,7 @@ body.snauto-on{overflow:hidden}
 .snax{position:fixed;top:10px;left:10px;width:46px;height:46px;border-radius:50%!important;border:2px solid #fff;background:rgba(0,0,0,.35);color:#fff;font-size:22px;cursor:pointer;z-index:5001}.snax:hover{background:#c62828}
 .snapanel{background:var(--sheet);color:var(--ink);border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.4);padding:22px 24px;width:min(620px,100%);display:flex;flex-direction:column;gap:12px}
 .snapanel h2{margin:0;font-size:24px}.snahd{display:flex;gap:6px 12px;flex-wrap:wrap;align-items:center;font-size:13px}
-.snain{font-size:22px;padding:12px 14px;width:100%}.snaerr{color:var(--bad);margin:0}.sharetxt{background:var(--paper);border:1px solid var(--rule);border-radius:8px;padding:10px 12px;margin:10px 0;white-space:pre-wrap}.audt td{vertical-align:top}.audf{display:inline-block;margin-right:8px}.snfind{margin-top:14px;padding:10px 14px}.snfindl{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.snfindl input{flex:1 1 320px;font-size:17px;padding:9px 12px}.snfres{margin-top:10px;padding:10px 12px;border-radius:8px;display:flex;flex-direction:column;gap:6px}.snfres.ok{background:var(--ok-soft)}.snfres.bad{background:var(--bad-soft);color:var(--bad)}.snfres .vkv{margin:0}.snfwc{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}.snfw{background:var(--rule-2);color:var(--ink)}.snfw-wt{background:#DDEBFF;color:#123E8C}.snfw-rtms{background:#E3F6E6;color:#1E6B2E}.snaok{margin:0;padding:8px 10px;border-radius:8px;background:var(--ok-soft);color:var(--ink);font-size:14px}.snast{margin:0;text-align:center;color:var(--ink-2);word-break:break-all}
+.snain{font-size:22px;padding:12px 14px;width:100%}.snaerr{color:var(--bad);margin:0}dialog.newdlg{width:min(600px,calc(100vw - 24px))}.newl{display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow:auto}.newi{display:flex;gap:10px;align-items:center;justify-content:space-between;border:1px solid var(--rule);border-radius:8px;padding:8px 10px}.newi>div{display:flex;flex-direction:column;gap:2px;min-width:0;align-items:flex-start}.newperm{margin:10px 0 0}.sharetxt{background:var(--paper);border:1px solid var(--rule);border-radius:8px;padding:10px 12px;margin:10px 0;white-space:pre-wrap}.audt td{vertical-align:top}.audf{display:inline-block;margin-right:8px}.snfind{margin-top:14px;padding:10px 14px}.snfindl{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.snfindl input{flex:1 1 320px;font-size:17px;padding:9px 12px}.snfres{margin-top:10px;padding:10px 12px;border-radius:8px;display:flex;flex-direction:column;gap:6px}.snfres.ok{background:var(--ok-soft)}.snfres.bad{background:var(--bad-soft);color:var(--bad)}.snfres .vkv{margin:0}.snfwc{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}.snfw{background:var(--rule-2);color:var(--ink)}.snfw-wt{background:#DDEBFF;color:#123E8C}.snfw-rtms{background:#E3F6E6;color:#1E6B2E}.snaok{margin:0;padding:8px 10px;border-radius:8px;background:var(--ok-soft);color:var(--ink);font-size:14px}.snast{margin:0;text-align:center;color:var(--ink-2);word-break:break-all}
 .snaspin{width:64px;height:64px;border-radius:50%!important;border:6px solid var(--rule);border-top-color:var(--accent,#2f5bea);animation:snaspin 1s linear infinite;align-self:center;margin:10px 0}
 @keyframes snaspin{to{transform:rotate(360deg)}}
 :root[data-theme="w98"] .snauto .snaspin,:root[data-theme="w98"] .snauto .snax{border-radius:50%!important}
@@ -1463,6 +1463,7 @@ body.snauto-on{overflow:hidden}
       <div class="upop" id="upop" role="menu" hidden>
         <div class="uinfo"><b id="uname2"></b><small id="urole"></small></div>
         <button type="button" role="menuitem" data-act="prefs">⚙ Настройки</button>
+        <button type="button" role="menuitem" data-act="notifOn" id="notifBtn">🔔 Уведомления о новых задачах</button>
         <button type="button" role="menuitem" data-act="chatMine" id="chatMineBtn" hidden>✉ <span id="chatMineLbl">Написать администратору</span> <span class="badge" id="chatMineBadge" hidden></span></button>
         <a role="menuitem" class="upop-link" id="presLink" href="/api/presentation.pdf" download="Управление предприятием — презентация.pdf" hidden title="Скачать презентацию системы файлом PDF">📊 Презентация системы (PDF)</a>
         <button type="button" role="menuitem" data-act="chatInbox" id="chatInboxBtn" hidden>📨 <span id="chatInboxLbl">Сообщения пользователей</span> <span class="badge" id="chatInboxBadge" hidden></span></button>
@@ -1773,7 +1774,7 @@ async function refresh(){
   ['projects','orders','invoices','tasks','counterparties','points','stock','jobs','products','receipts'].forEach(c => S[c] = d[c] || []);
   // the names of old points kept the reminder «(замена 2 модемов)» — it is not shown any more
   S.jobs.forEach(j => (j.places || []).forEach(x => { if (x.label && /\(замена \d+ модем/.test(x.label)) x.label = x.label.replace(/ ?\(замена \d+ модем[а-я]*\)/g, ''); }));
-  STAFF = d.staff || []; JGROUPS = d.jobGroups || []; PS_DATA = d.prodScr || null; NOTES = d.notes || []; REQS = d.requests || []; REQ_USERS = d.reqUsers || []; DEV_READ = d.devReadings || []; REQ_DOCS = d.reqDocs || []; REQ_EQ = d.reqEquip || []; LABELS = d.labels || []; LABEL_SN = d.labelSerials || {}; LABEL_SCAN = d.labelScans || {}; DEVS = d.devs || []; OVERTIME = d.overtime || []; VEHICLES = d.vehicles || []; PARTS = d.parts || []; CHECKS = d.checks || []; VEH_BRIEF = d.vehBrief || []; ETASKS = d.etasks || []; REFS = d.refs || []; TRIPS = d.trips || []; TORDERS = d.tOrders || []; STAFF_MARKS = d.staffMarks || []; STAFF_RATINGS = d.staffRatings || []; NETSHARES = d.netshares || []; if (d.workCal) WORK_CAL = d.workCal;
+  STAFF = d.staff || []; JGROUPS = d.jobGroups || []; PS_DATA = d.prodScr || null; NOTES = d.notes || []; REQS = d.requests || []; REQ_USERS = d.reqUsers || []; DEV_READ = d.devReadings || []; REQ_DOCS = d.reqDocs || []; REQ_EQ = d.reqEquip || []; LABELS = d.labels || []; LABEL_SN = d.labelSerials || {}; LABEL_SCAN = d.labelScans || {}; DEVS = d.devs || []; OVERTIME = d.overtime || []; VEHICLES = d.vehicles || []; PARTS = d.parts || []; CHECKS = d.checks || []; VEH_BRIEF = d.vehBrief || []; ETASKS = d.etasks || []; if (d.seen !== undefined) SEEN = d.seen ? { init: d.seen.init, keys: new Set(d.seen.keys) } : null; setTimeout(newCheck, 600); REFS = d.refs || []; TRIPS = d.trips || []; TORDERS = d.tOrders || []; STAFF_MARKS = d.staffMarks || []; STAFF_RATINGS = d.staffRatings || []; NETSHARES = d.netshares || []; if (d.workCal) WORK_CAL = d.workCal;
   $('devsTab').hidden = !!me?.sys || reqMode() || transMode() || !can('devs') || !isWorker() || !DEVS.length;
   if (ui.drawer?.kind === 'dev' && !ui.devEditing && !drawerBusy()) renderDrawer();
   if (ui.lblId && !ui.lblDirty) { const keep = ui.lblSel; lblPick(ui.lblId); if (keep) ui.lblSel = keep; }
@@ -3695,6 +3696,64 @@ document.addEventListener('change', e => { const t = e.target, k = t.dataset?.et
   const f = t.closest('.etform'), x = etOf(f.dataset.etform); if (!x) return; ['u', 's', 'e', 'v'].forEach(q => { ui.etA[q] = f.querySelector(`[data-eta=${q}]`).value; });
   const nf = document.createElement('div'); nf.innerHTML = etAssignForm(x); f.replaceWith(nf.firstElementChild); });
 document.addEventListener('input', e => { if (e.target.dataset?.etq == null) return; ui.etQ = e.target.value; const pos = e.target.selectionStart; e.target.blur(); render(); const n = document.querySelector('[data-etq]'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } });
+/* ===== «Новое для вас»: at the start (and when something new comes) a window lists the works and tasks assigned to the user he has not seen yet;
+   the browser notifies about new ones while the program is open (in another tab or minimized too) ===== */
+let SEEN = null; const NEWW = { shown: new Set(), notified: new Set(), first: true, busy: false };
+function myItems(){
+  if (!me || me.sys || reqMode()) return [];
+  const out = [], mine = j => (j.workers || []).includes(me.id) || (j.places || []).some(x => x.assignee === me.id) || j.leaderId === me.id;
+  (typeof ETASKS !== 'undefined' ? ETASKS : []).filter(t => t.assignee === me.id && !t.done).forEach(t => out.push({ key: 'et:' + t.id, kind: 'Задача', title: t.title, sub: [etDates(t), (t.vehicle === 'self' ? '🚶 ' : '🚗 ') + (etVeh(t) || ''), 'поставил ' + who(t.assignedBy || t.by)].filter(Boolean).join(' · '), at: t.assignedAt || t.at }));
+  S.jobs.filter(j => j.status !== 'done' && mine(j)).forEach(j => { const n = myPlaces(j).filter(x => !x.doneAt).length;
+    out.push({ key: 'job:' + j.id, kind: 'Работа', title: '№ ' + jobNo(j) + ' · ' + j.title, sub: [j.leaderId === me.id && !(j.workers || []).includes(me.id) ? 'вы руководитель' : '', n ? 'точек: ' + n : '', j.due ? 'срок ' + fmtD(j.due) : ''].filter(Boolean).join(' · '), at: j.createdAt }); });
+  NOTES.filter(n => n.type === 'shared' && n.assignee === me.id && !n.done).forEach(n => out.push({ key: 'note:' + n.id, kind: 'Общая задача', title: String(n.text || '').slice(0, 140), sub: [n.due ? 'срок ' + dueTxt(n) : '', 'поставил ' + who(n.by)].filter(Boolean).join(' · '), at: n.at }));
+  S.tasks.filter(t => !t.done && (t.staff || []).includes(me.id)).forEach(t => out.push({ key: 'task:' + t.id, kind: 'План-график', title: t.title, sub: [fmtD(t.start) + ' – ' + fmtD(t.end), jobOf(t.jobId) ? '№ ' + jobNo(jobOf(t.jobId)) + ' · ' + jobOf(t.jobId).title : ''].filter(Boolean).join(' · '), at: t.createdAt }));
+  return out;
+}
+async function seenMark(keys){ try { const r = await api('POST', '/api/seen', { keys }); SEEN = { init: r.init, keys: new Set(r.keys) }; } catch(e) {} }
+function newOpen(x){
+  const [k, id] = x.key.split(/:(.+)/);
+  if (k === 'job') { if (isWorker()) { ui.wJob = id; location.hash = '#wwork'; render(); } else openDrawer('job', id); }
+  else if (k === 'et' || k === 'note') { if (isWorker()) { location.hash = k === 'et' ? '#wwork' : '#mytasks'; if (k === 'et') { ui.wListOpen = true; } } else { ui.ntab = 'mine'; location.hash = '#notes'; render(); } }
+  else if (k === 'task') { if (isWorker()) location.hash = '#wwork'; else openDrawer('task', id); }
+}
+function newNotify(L){
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const one = L.length === 1, x = L[0];
+  try { const n = new Notification(one ? `${x.kind}: ${x.title}` : `Новое для вас: ${L.length}`, { body: one ? x.sub || 'Назначено вам' : L.slice(0, 4).map(y => `${y.kind}: ${y.title}`).join('\n'), tag: 'sed-new-' + (one ? x.key : Date.now()), icon: '/favicon.ico' });
+    n.onclick = () => { window.focus(); n.close(); if (one) newOpen(x); else newDlg(); }; } catch(e) {}
+}
+function newDlg(){
+  const fresh = myItems().filter(x => SEEN && !SEEN.keys.has(x.key)); if (!fresh.length) return;
+  document.getElementById('newDlg')?.remove();
+  fresh.forEach(x => NEWW.shown.add(x.key));
+  const d = document.createElement('dialog'); d.id = 'newDlg'; d.className = 'snlbl newdlg';
+  const perm = 'Notification' in window ? Notification.permission : 'none';
+  d.innerHTML = `<h3>🔔 Новое для вас · ${fresh.length}</h3><p class="dim" style="margin:4px 0 10px">Вам назначено, и вы это ещё не открывали:</p>
+    <div class="newl">${fresh.sort((a, b) => String(b.at || '').localeCompare(String(a.at || ''))).map((x, i) => `<div class="newi"><div><span class="chip ${x.kind === 'Работа' ? 'c-info' : x.kind === 'Задача' ? 'c-warn' : 'c-mute'}">${esc(x.kind)}</span> <b>${esc(x.title)}</b>${x.sub ? `<small class="dim">${esc(x.sub)}</small>` : ''}</div><button class="btn sm" data-nw="${i}">Открыть</button></div>`).join('')}</div>
+    ${perm === 'default' ? '<p class="newperm"><button class="btn sm" data-nw="perm">🔔 Включить уведомления браузера</button> <small class="dim">— программа сообщит о новых задачах и работах, даже когда открыта другая вкладка</small></p>' : perm === 'denied' ? '<p class="dim newperm"><small>Уведомления браузера запрещены для этого сайта — их можно разрешить в настройках браузера (значок замка у адреса).</small></p>' : ''}
+    <div class="row-g" style="justify-content:flex-end"><button class="btn primary" data-nw="ok" autofocus>Понятно</button></div>`;
+  const L = fresh.slice().sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+  document.body.appendChild(d);
+  d.addEventListener('click', async e => { const b = e.target.closest('[data-nw]'); if (!b) return; const v = b.dataset.nw;
+    if (v === 'perm') { try { const r = await Notification.requestPermission(); toast(r === 'granted' ? 'Уведомления включены' : 'Уведомления не разрешены'); b.closest('.newperm')?.remove(); } catch(err) {} return; }
+    if (v === 'ok') { d.close(); seenMark(L.map(x => x.key)); return; }
+    const x = L[+v]; if (!x) return; seenMark([x.key]); d.close(); newOpen(x); });
+  d.addEventListener('close', () => d.remove()); d.showModal();
+}
+// after every load of the data: the first time the old ones become «seen»; new ones — a notification and the window
+async function newCheck(){
+  if (NEWW.busy || !me || me.sys || reqMode()) return; NEWW.busy = true;
+  try {
+    const items = myItems();
+    if (!SEEN) { const old = items.filter(x => !x.at || Date.parse(x.at) < Date.now() - 3 * 864e5).map(x => x.key); await seenMark(old); if (!SEEN) return; }
+    const fresh = items.filter(x => !SEEN.keys.has(x.key));
+    const unnotified = fresh.filter(x => !NEWW.notified.has(x.key)); unnotified.forEach(x => NEWW.notified.add(x.key));
+    if (!NEWW.first && unnotified.length) newNotify(unnotified);
+    const unshown = fresh.filter(x => !NEWW.shown.has(x.key));
+    if (unshown.length && !document.getElementById('newDlg') && !document.querySelector('dialog[open]') && !SNA) newDlg();
+    NEWW.first = false;
+  } finally { NEWW.busy = false; }
+}
 function vProdScr(){
   const F = ui.psF || 'active', q = (ui.psq || '').trim().toLowerCase();
   const all = psJobs().filter(j => ['prod', 'both'].includes(j.kind) && psOrd(j.orderId));
@@ -9584,6 +9643,10 @@ async function act(el){
     case 'vTab': ui.vtab = id; return render();
     case 'snCopy': { const [i, k] = id.split('|'), x = SNMAP.find(e => e.id === i); if (x) toast(await snCopyTxt(x[k]) ? `${({ imei: 'IMEI', sn: 'SN', iccid: 'ICCID', ip: 'IP-адрес' })[k]} скопирован` : 'Не удалось скопировать — выделите и скопируйте вручную'); return; }
     case 'snQr': ui.snQr = id; snRedraw(); return snQrCopy(id);
+    case 'notifOn': { if (!('Notification' in window)) return toast('Этот браузер не показывает уведомления');
+      if (Notification.permission === 'granted') { try { new Notification('Уведомления включены', { body: 'Программа сообщит о новых задачах и работах, пока она открыта (в том числе в другой вкладке).' }); } catch(e) {} return toast('Уведомления уже включены'); }
+      if (Notification.permission === 'denied') return toast('Уведомления запрещены для сайта — разрешите их в настройках браузера (значок замка у адреса)');
+      const r = await Notification.requestPermission(); return toast(r === 'granted' ? 'Уведомления включены' : 'Уведомления не разрешены'); }
     // «Поделиться»: the user is saved (as by «Добавить» / «Сохранить»), the window closes and the message to send opens
     case 'userShare': { const f = el.closest('form'); if (!f) return; ui.ufShare = true; if (f.requestSubmit) f.requestSubmit(); else f.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true })); setTimeout(() => { ui.ufShare = false; }, 4000); return; }
     case 'audReload': AUDIT = null; return auditLoad();
@@ -10671,6 +10734,7 @@ async function start(u){
   document.body.classList.toggle('no-edit', !canEdit()); document.body.classList.toggle('field', isWorker());
   document.body.classList.toggle('can-invoice', canAddInvoice());
   $('usersTab').hidden = u.role !== 'admin'; $('notesTab').hidden = isWorker() || !!u.sys || reqMode();
+  { const nb = $('notifBtn'); if (nb) nb.hidden = !!u.sys; }
   $('orgsTab').hidden = !u.sys; $('trialsTab').hidden = !u.sys; ui.orgsList = null; TRIALS = null; ui.trialsN = null; if (u.sys) api('GET', '/api/trials').then(r => trialsBadge(r.list.filter(x => x.status === 'new').length)).catch(() => {}); $('presLink').hidden = !u.sys;
   $('hsub').textContent = u.org ? u.org.name : 'Заказы, контрагенты, документы, счета и план-график';
   $('happ').textContent = reqMode() ? 'Управление заявками' : transMode() ? 'Спецтехника и грузоперевозки' : 'Управление предприятием';
@@ -10703,7 +10767,8 @@ async function start(u){
   else try { await refresh(); } catch(e) { $('banner').hidden = false; $('banner').textContent = errText(e); }
   clearInterval(poll);
   poll = setInterval(async () => {
-    if (document.hidden) return;
+    // a hidden tab asks the server every 30 s — enough for the notifications about new tasks and works
+    if (document.hidden) { if (Date.now() - (ui.hidPoll || 0) < 30000) return; ui.hidPoll = Date.now(); }
     try {
       const r = await api('GET', '/api/rev');
       $('banner').hidden = true;
