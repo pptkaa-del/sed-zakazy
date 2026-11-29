@@ -1351,6 +1351,7 @@ body.snauto-on{overflow:hidden}
 @keyframes snaspin{to{transform:rotate(360deg)}}
 :root[data-theme="w98"] .snauto .snaspin,:root[data-theme="w98"] .snauto .snax{border-radius:50%!important}
 .snaimg{max-width:100%;max-height:45vh;object-fit:contain;align-self:center;border:1px solid var(--rule);border-radius:8px}
+.wtools:empty{display:none}.wtbar{display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center;margin:0 0 8px}.wtbar.wmove{background:var(--warn-soft);border-radius:10px;padding:8px 10px}.wtbar.wmove .row-g{flex-wrap:wrap;gap:6px;width:100%}.wtbar.wmove .in{flex:1;min-width:180px}
 </style>
 </head>
 <body>
@@ -1487,6 +1488,7 @@ body.snauto-on{overflow:hidden}
   </section>
   <section id="wView" hidden>
     <button class="btn wlistbtn" id="wListBtn" type="button" data-act="wList" aria-expanded="false" aria-controls="wlist"></button>
+    <div class="wtools" id="wTools"></div>
     <div class="wgrid" id="wgrid"><aside class="wlist" id="wlist"></aside><div id="wmap" role="application" aria-label="Мои точки"></div></div>
   </section>
   <section id="dtView" hidden>
@@ -4405,7 +4407,67 @@ function ensureWMap(){
   let v = null; try { v = JSON.parse(localStorage.getItem('sed-map') || 'null'); } catch(e){}
   wMap = L.map('wmap', { zoomControl:true, tap:true, preferCanvas:true }).setView(v ? [v.lat, v.lng] : [55.7512, 37.6184], v ? v.z : 10);
   tileLayerFor(wMap); wLayer = L.layerGroup().addTo(wMap);
+  // «Скорректировать»: a tap on the map puts the point there
+  wMap.on('click', e => { if (!ui.wMove || !wMoveM) return; wMoveM.setLatLng(e.latlng); Object.assign(ui.wMove, { lat: e.latlng.lat, lng: e.latlng.lng, how: 'map', acc: null }); wMvXY(); });
 }
+/* ===== the map of an employee: «где я» (the own place, followed by the phone), «Скорректировать» a point (a tap on the map,
+   dragging, or «📍 Я здесь») with a comment, and a route through the chosen points ===== */
+let wGeo = null, wGeoWatch = null, wGeoLayer = null, wMoveM = null;
+const wKey = (j, pl) => j.id + '|' + pl.id;
+const wRoute = () => (ui.wRoute = ui.wRoute || []);
+function wGeoStart(){
+  if (wGeoWatch != null || !navigator.geolocation || !wMap) return;
+  wGeoLayer = wGeoLayer || L.layerGroup().addTo(wMap);
+  wGeoWatch = navigator.geolocation.watchPosition(p => { wGeo = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, at: Date.now() }; wGeoDraw(); },
+    e => { if (e.code === 1) { wGeo = { denied: true }; if (!ui.wMove) wToolsDraw(); } }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+}
+function wGeoDraw(){
+  if (!wGeoLayer || !wGeo || wGeo.denied) return; wGeoLayer.clearLayers();
+  L.circle([wGeo.lat, wGeo.lng], { radius: Math.min(wGeo.acc || 0, 500), color: '#1A73E8', weight: 1, fillColor: '#1A73E8', fillOpacity: .12, interactive: false }).addTo(wGeoLayer);
+  L.circleMarker([wGeo.lat, wGeo.lng], { radius: ptMob() ? 10 : 8, color: '#fff', weight: 3, fillColor: '#1A73E8', fillOpacity: 1 }).bindTooltip('Вы здесь' + (wGeo.acc ? ` (±${Math.round(wGeo.acc)} м)` : '')).addTo(wGeoLayer);
+  if (!ui.wMove) wToolsDraw();   // the bar of a correction keeps the comment being typed
+}
+// «Я здесь»: a fresh place from the phone (followed all the time) is taken at once; otherwise it is asked, and on a timeout the last known place is used
+const wHere = () => new Promise((ok, no) => {
+  const last = wGeo && !wGeo.denied && wGeo.lat != null ? wGeo : null;
+  if (last && Date.now() - last.at < 15000) return ok(last);
+  if (!navigator.geolocation) return no(new Error('Телефон не даёт местоположение'));
+  navigator.geolocation.getCurrentPosition(p => { wGeo = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, at: Date.now() }; wGeoDraw(); ok(wGeo); },
+    e => { if (e.code !== 1 && wGeo && !wGeo.denied && wGeo.lat != null) return ok(wGeo);
+      no(new Error(e.code === 1 ? 'Нет разрешения на местоположение — разрешите его в настройках браузера' : 'Не удалось определить местоположение — выйдите на открытое место и повторите')); }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }); });
+// the route: from the own place (if known) to the nearest point, then to the nearest of the rest
+function wRouteOrder(){
+  const P = wRoute().map(k => { const [jid, pid] = k.split('|'), j = jobOf(jid), pl = j && (j.places || []).find(x => x.id === pid); return pl && { k, pl }; }).filter(Boolean);
+  const out = [], left = P.slice(); let cur = wGeo && !wGeo.denied ? L.latLng(wGeo.lat, wGeo.lng) : null;
+  while (left.length) { let bi = 0; if (cur) { let bd = Infinity; left.forEach((x, i) => { const d = cur.distanceTo([x.pl.lat, x.pl.lng]); if (d < bd) { bd = d; bi = i; } }); }
+    const x = left.splice(bi, 1)[0]; out.push(x); cur = L.latLng(x.pl.lat, x.pl.lng); }
+  return out;
+}
+function wRouteGo(){
+  const R = wRouteOrder(); if (!R.length) return toast('Выберите точки маршрута');
+  const pts = R.map(x => `${x.pl.lat.toFixed(6)},${x.pl.lng.toFixed(6)}`), start = wGeo && !wGeo.denied ? `${wGeo.lat.toFixed(6)},${wGeo.lng.toFixed(6)}` : '';
+  open(`https://yandex.ru/maps/?rtext=${start ? start + '~' : '~'}${pts.join('~')}&rtt=auto`, '_blank', 'noopener');
+}
+function wToolsDraw(){
+  const T = $('wTools'); if (!T) return; const done = ui.view === 'wdone', mv = ui.wMove, R = wRoute(), sel = !!ui.wSel;
+  if (mv) { const [jid, pid] = mv.k.split('|'), pl = (jobOf(jid)?.places || []).find(x => x.id === pid);
+    T.innerHTML = `<div class="wtbar wmove"><b>📍 Скорректировать «${esc(pl?.label || 'точка')}»</b><span class="dim">Нажмите на карте, где на самом деле точка, перетащите метку или нажмите «Я здесь»</span>
+      <span class="mono" id="wMvXY">${mv.lat.toFixed(6)}, ${mv.lng.toFixed(6)}${mv.how === 'gps' && mv.acc ? ` (±${Math.round(mv.acc)} м)` : ''}</span>
+      <div class="row-g"><button class="btn sm" data-act="wMvHere">📍 Я здесь</button><input class="in" id="wMvNote" placeholder="Комментарий: почему перенесена точка" value="${esc(mv.note || '')}" maxlength="1000"><button class="btn sm primary" data-act="wMvSave">Сохранить</button><button class="btn sm" data-act="wMvCancel">Отмена</button></div></div>`; return; }
+  T.innerHTML = `<div class="wtbar"><button class="btn sm" data-act="wMe" ${wGeo && !wGeo.denied ? '' : navigator.geolocation ? '' : 'disabled'}>◎ Где я</button>
+    ${done ? '' : `<button class="btn sm ${sel ? 'primary' : ''}" data-act="wSel" title="Нажимайте на точки на карте, чтобы добавить их в маршрут">🧭 ${sel ? 'Выбор точек включён' : 'Выбрать точки для маршрута'}</button>`}
+    ${R.length ? `<b>В маршруте: ${R.length}</b><button class="btn sm ok" data-act="wRouteGo">🗺 Построить маршрут</button><button class="btn sm" data-act="wRouteClr">Очистить</button>` : sel ? '<span class="dim">Нажимайте на точки на карте</span>' : ''}
+    ${wGeo?.denied ? '<span class="dim">Местоположение не разрешено в браузере</span>' : ''}</div>`;
+}
+function wMoveStart(k){
+  const [jid, pid] = k.split('|'), pl = (jobOf(jid)?.places || []).find(x => x.id === pid); if (!pl || !wMap) return;
+  wMap.closePopup(); ui.wSel = false; ui.wMove = { k, lat: pl.lat, lng: pl.lng, note: '', how: 'map' };
+  wMoveM && wMoveM.remove(); wMoveM = L.marker([pl.lat, pl.lng], { draggable: true, icon: PIN('job', '✥'), zIndexOffset: 1000 }).addTo(wMap);
+  wMoveM.on('dragend', () => { const ll = wMoveM.getLatLng(); Object.assign(ui.wMove, { lat: ll.lat, lng: ll.lng, how: 'map', acc: null }); wMvXY(); });
+  wMap.setView([pl.lat, pl.lng], Math.max(wMap.getZoom(), 17)); wToolsDraw(); wFitMap();
+}
+const wMvXY = () => { const e = $('wMvXY'), mv = ui.wMove; if (e && mv) e.textContent = `${mv.lat.toFixed(6)}, ${mv.lng.toFixed(6)}${mv.how === 'gps' && mv.acc ? ` (±${Math.round(mv.acc)} м)` : ''}`; };
+function wMoveEnd(){ ui.wMove = null; wMoveM && wMoveM.remove(); wMoveM = null; wToolsDraw(); wFitMap(); }
 function wPopup(j, pl){
   const r = placeDone(j, pl), done = !!pl.doneAt, ed = wEditable(pl);
   return `<div class="pp"><h4>${esc(pl.label || 'Точка')}</h4>
@@ -4415,8 +4477,11 @@ function wPopup(j, pl){
     ${(j.photoSpec || []).length ? `<small>Фото: ${r.got} из ${r.need}</small>` : ''}
     ${done ? `<small class="ok-t">✓ Закрыта ${esc(fmtDT(pl.doneAt))}${pl.notWorking ? ' · <span class="bad-t">не работает</span>' : ''}</small>${ed ? `<small class="dim">Изменить можно до ${esc(wUntil(pl))}</small>` : '<small class="dim">Срок изменения прошёл</small>'}` : ''}
     <small class="mono">${pl.lat.toFixed(6)}, ${pl.lng.toFixed(6)}</small>
+    ${pl.movedAt ? `<small class="dim">📍 Скорректирована ${esc(fmtDT(pl.movedAt))}${pl.moveNote ? ': ' + esc(pl.moveNote) : ''}</small>` : ''}
     <div class="row-g">${done ? `<button class="btn sm ${ed ? 'primary' : ''}" data-act="wDo" data-id="${j.id}|${pl.id}">${ed ? 'Изменить' : 'Посмотреть'}</button>` : `<button class="btn sm ok" data-act="wDo" data-id="${j.id}|${pl.id}">Выполнить</button>`}
-      <a class="btn sm" href="${routeUrl(pl)}" target="_blank" rel="noopener">Маршрут</a></div></div>`;
+      <a class="btn sm" href="${routeUrl(pl)}" target="_blank" rel="noopener">Маршрут</a>
+      ${done ? '' : `<button class="btn sm" data-act="wRouteAdd" data-id="${wKey(j, pl)}">${wRoute().includes(wKey(j, pl)) ? '− Из маршрута' : '＋ В маршрут'}</button>`}
+      ${!done || ed ? `<button class="btn sm" data-act="wMove" data-id="${wKey(j, pl)}">📍 Скорректировать</button>` : ''}</div></div>`;
 }
 /* two ways to add a photo: the camera, or a picture already on the phone (gallery, files) */
 const photoBtns = (id, slot, label, multi) => `<span class="upl2"><label class="btn sm ${multi ? '' : 'primary'}">📷 ${label}<input type="file" accept="image/*" capture="environment" data-up="placePhoto" data-id="${esc(id)}" data-slot="${esc(slot)}" ${multi ? 'multiple' : ''} hidden></label><label class="btn sm">🖼 Загрузить фото<input type="file" accept="image/*" data-up="placePhoto" data-id="${esc(id)}" data-slot="${esc(slot)}" ${multi ? 'multiple' : ''} hidden></label></span>`;
@@ -4447,10 +4512,15 @@ function renderW(){
     // open points with a mark (special vehicles, own fencing) take its colour; started ones keep an orange ring
     const c = done ? (pl.notWorking ? '#C0392B' : '#1E9E4F') : DT_NEED[pl.need] ? needColor(pl.need) : placeColor(j, pl) ? '#E08A00' : '#3B47B8';
     const ringW = !done && DT_NEED[pl.need] && placeColor(j, pl) ? '#E08A00' : '#fff';
-    mkPoint([pl.lat, pl.lng], { radius: 9, weight: ringW === '#fff' ? 2 : 3, color: ringW, fillColor: c, fillOpacity: .95 })
+    const inR = !done && wRoute().includes(wKey(j, pl));
+    const mk = mkPoint([pl.lat, pl.lng], { radius: 9, weight: inR ? 4 : ringW === '#fff' ? 2 : 3, color: inR ? '#111' : ringW, fillColor: c, fillOpacity: .95 })
       .bindPopup(() => wPopup(j, (jobOf(j.id)?.places || []).find(x => x.id === pl.id) || pl), { minWidth: 230, maxWidth: 290, autoPanPadding: [20, 20], ...popOff() })
-      .bindTooltip(pl.label || '', { direction: 'top', offset: tipOff(-8) }).addTo(wLayer);
+      .bindTooltip((inR ? '🧭 ' : '') + (pl.label || ''), { direction: 'top', offset: tipOff(-8) }).addTo(wLayer);
+    // choosing the points of the route: a tap adds or removes the point instead of its window; moving a point: the tap moves it
+    mk.off('click', mk._openPopup, mk); mk.on('click', ev => { if (ui.wMove) { L.DomEvent.stop(ev); wMap.fire('click', { latlng: ev.latlng }); return; } if (ui.wSel && !done) { const k = wKey(j, pl), R = wRoute(), i = R.indexOf(k); if (i >= 0) R.splice(i, 1); else R.push(k); renderW(); return; } mk.openPopup(ev.latlng); });
   });
+  wRoute().splice(0, wRoute().length, ...wRoute().filter(k => shown.some(x => wKey(x.j, x.pl) === k)));
+  wGeoStart(); wGeoDraw(); wToolsDraw();
   // fit only once the map has its final size (on a phone its height is set from the screen)
   setTimeout(() => { wFitMap(); if (!wFitted && shown.length) { wFitted = true; wMap.fitBounds(L.latLngBounds(shown.map(x => [x.pl.lat, x.pl.lng])).pad(0.2), { maxZoom: 16 }); } }, 0);
 }
@@ -8439,6 +8509,7 @@ function renderDrawer(){
     D.innerHTML = dh(esc(pl.label || 'Точка')) + `<div class="d-body">
       <div class="row-g"><button class="btn sm ghost" data-act="openJob" data-id="${jid}">← ${esc(j.title)}</button></div>
         <dl class="kv"><dt>Координаты</dt><dd class="mono">${pl.lat.toFixed(6)}, ${pl.lng.toFixed(6)} · <a href="${routeUrl(pl)}" target="_blank" rel="noopener">Маршрут</a></dd>
+        ${pl.movedAt ? `<dt>Скорректирована</dt><dd>${esc(who(pl.movedBy))}, ${esc(fmtDT(pl.movedAt))}${pl.moveNote ? ' — ' + esc(pl.moveNote) : ''}${pl.orig ? `<br><small class="dim mono">было: ${pl.orig.lat.toFixed(6)}, ${pl.orig.lng.toFixed(6)}${(pl.moves || []).length > 1 ? ` · исправлений: ${pl.moves.length}` : ''}</small>` : ''}</dd>` : ''}
         ${pl.assignee ? `<dt>Исполнитель</dt><dd>${esc(who(pl.assignee))}</dd>` : ''}
         ${pl.reportAt ? `<dt>Отчёт</dt><dd>${esc(who(pl.reportBy))}, ${esc(fmtDT(pl.reportAt))}</dd>` : ''}
         <dt>Статус</dt><dd>${pl.doneAt ? `<span class="chip c-ok">Закрыта</span> ${esc(fmtDT(pl.doneAt))} · ${esc(who(pl.doneBy))}${pl.notWorking ? ' · <span class="chip c-bad">Не работает</span>' : ''}${isAdmin() ? ` ${armBtn('clear:' + pid, 'Удалить выполнение', 'placeClear', jid + '|' + pid, 'btn sm')}` : ''}` : '<span class="chip c-info">Не закрыта</span>'}</dd></dl>
@@ -9531,6 +9602,16 @@ async function act(el){
       return;
     }
     case 'wList': ui.wListOpen = !ui.wListOpen; return renderW();
+    case 'wMe': { try { const g = wGeo && !wGeo.denied && Date.now() - wGeo.at < 30000 ? wGeo : await wHere(); wMap && wMap.setView([g.lat, g.lng], Math.max(wMap.getZoom(), 16)); } catch(e) { toast(e.message); } return; }
+    case 'wSel': ui.wSel = !ui.wSel; if (ui.wSel) { wMap && wMap.closePopup(); toast('Нажимайте на точки на карте — они добавляются в маршрут'); } return renderW();
+    case 'wRouteAdd': { const R = wRoute(), i = R.indexOf(id); if (i >= 0) R.splice(i, 1); else R.push(id); wMap && wMap.closePopup(); renderW(); return toast(i >= 0 ? 'Точка убрана из маршрута' : `Точка добавлена в маршрут (${R.length})`); }
+    case 'wRouteClr': ui.wRoute = []; ui.wSel = false; return renderW();
+    case 'wRouteGo': return wRouteGo();
+    case 'wMove': return wMoveStart(id);
+    case 'wMvCancel': return wMoveEnd();
+    case 'wMvHere': { const b = el; if (ui.wMove) ui.wMove.note = $('wMvNote')?.value || ''; b.disabled = true; b.textContent = '📍 Определяем…'; try { const g = await wHere(); if (!ui.wMove) return; Object.assign(ui.wMove, { lat: g.lat, lng: g.lng, how: 'gps', acc: g.acc, note: $('wMvNote')?.value || '' }); wMoveM && wMoveM.setLatLng([g.lat, g.lng]); wMap.setView([g.lat, g.lng], Math.max(wMap.getZoom(), 17)); wToolsDraw(); toast('Точка перенесена на ваше местоположение' + (g.acc ? ` (точность ±${Math.round(g.acc)} м)` : '')); } catch(e) { toast(e.message); b.disabled = false; b.textContent = '📍 Я здесь'; } return; }
+    case 'wMvSave': { const mv = ui.wMove; if (!mv) return; const [jid, pid] = mv.k.split('|'), note = ($('wMvNote')?.value || '').trim();
+      try { await api('POST', `/api/jobs/${jid}/places/${pid}/move`, { lat: mv.lat, lng: mv.lng, note, how: mv.how, acc: mv.acc }); wMoveEnd(); await refresh(); toast('Местоположение точки исправлено'); } catch(e) { toast(errText(e)); } return; }
     case 'wJob': ui.wJob = id || null; wFitted = false; return renderW();
     case 'wDo': ui.wNotWorking = null; ui.wComment = null; wMap?.closePopup(); return openDrawer('wdo', id);
     case 'wFly': { if (ui.wListOpen) { ui.wListOpen = false; renderW(); } const [jid, pid] = id.split('|'), pl = (jobOf(jid)?.places || []).find(x => x.id === pid); if (pl && wMap) { wMap.setView([pl.lat, pl.lng], Math.max(wMap.getZoom(), 16)); setTimeout(() => { wLayer.eachLayer(m => { const ll = m.getLatLng(); if (Math.abs(ll.lat - pl.lat) < 1e-7 && Math.abs(ll.lng - pl.lng) < 1e-7) m.openPopup(); }); }, 60); } return; }

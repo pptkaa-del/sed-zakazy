@@ -2774,6 +2774,19 @@ async function api(req, res, url) {
       if (HEAD(user) && pl.doneBy !== user.id) return fail(res, 403, 'Изменять и удалять выполненные точки может администратор');
       if (Date.now() - Date.parse(pl.doneAt) > 864e5) return fail(res, 409, 'Прошло больше суток после закрытия точки — изменить данные может администратор');
     }
+    // «Скорректировать»: the employee puts the point where it really is (a tap on the map or «Я здесь»), with a comment;
+    // the first place is kept in «orig», every correction — in «moves»
+    if (p[5] === 'move' && m === 'POST') {
+      const b = await readJsonBody(req) || {}, lat = Number(b.lat), lng = Number(b.lng);
+      if (!isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return fail(res, 400, 'Неверные координаты');
+      const at = new Date().toISOString(), note = String(b.note || '').trim().slice(0, 1000), acc = isFinite(Number(b.acc)) ? Math.round(Number(b.acc)) : null;
+      if (!pl.orig) pl.orig = { lat: pl.lat, lng: pl.lng };
+      pl.moves = (Array.isArray(pl.moves) ? pl.moves : []).slice(-49);
+      pl.moves.push({ at, by: user.id, from: [pl.lat, pl.lng], to: [lat, lng], note, acc, how: b.how === 'gps' ? 'gps' : 'map' });
+      Object.assign(pl, { lat: Math.round(lat * 1e7) / 1e7, lng: Math.round(lng * 1e7) / 1e7, movedAt: at, movedBy: user.id, moveNote: note });
+      j.updatedAt = at; j.updatedBy = user.id;
+      saveDb(); return send(res, 200, { ok: true, place: pl, rev: db.rev });
+    }
     if (p[5] === 'done' && m === 'POST') {
       const b = await readJsonBody(req), notWorking = !!b.notWorking;
       const missing = (j.photoSpec || []).filter(n => !pl.photos[n]);
