@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Схема работы системы — для администратора</title>
+<style>
+:root{--ink:#14213D;--ink-2:#4A5568;--paper:#FBFAF7;--sheet:#fff;--rule:#D9DEE7;--soft:#EEF1F6;--accent:#2B5C9E;
+  --c-work:#2B5C9E;--c-work-s:#E4EDFA;--c-prod:#8A4FBF;--c-prod-s:#F1E7FA;--c-map:#1E8A5A;--c-map-s:#E2F4EA;--c-money:#B26A00;--c-money-s:#FBEFDA;
+  --c-staff:#C0392B;--c-staff-s:#FBE5E2;--c-req:#0E7C86;--c-req-s:#DDF3F4;--c-gray:#5B6576;--c-gray-s:#ECEFF3}
+@media (prefers-color-scheme: dark){:root{--ink:#E8ECF3;--ink-2:#AEB8C8;--paper:#151B26;--sheet:#1B2230;--rule:#2E3747;--soft:#1E2635;--accent:#8DB4EA;
+  --c-work-s:#1D2C44;--c-prod-s:#2C2140;--c-map-s:#173327;--c-money-s:#3A2B12;--c-staff-s:#3A1E1B;--c-req-s:#123436;--c-gray-s:#242C3A;
+  --c-work:#8DB4EA;--c-prod:#C59BEB;--c-map:#6FD3A2;--c-money:#F0B65C;--c-staff:#F08A7E;--c-req:#6FD0D8;--c-gray:#AEB8C8}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+main{max-width:1040px;margin:0 auto;padding:28px 16px 64px}
+h1{font-size:28px;line-height:1.2;margin:0 0 6px}
+h2{font-size:21px;margin:40px 0 10px;padding-top:14px;border-top:1px solid var(--rule)}
+h3{font-size:17px;margin:20px 0 8px}
+p{margin:8px 0}.lead{color:var(--ink-2);font-size:17px}.dim{color:var(--ink-2)}
+nav.toc{background:var(--soft);border-radius:10px;padding:12px 16px;margin:20px 0}
+nav.toc ol{margin:6px 0 0;padding-left:22px;columns:2;column-gap:28px}nav.toc a{color:var(--accent);text-decoration:none}
+ul,ol{padding-left:22px;margin:8px 0}li{margin:4px 0}
+table{border-collapse:collapse;width:100%;margin:10px 0;font-size:15px}
+th,td{border:1px solid var(--rule);padding:7px 10px;text-align:left;vertical-align:top}th{background:var(--soft);font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:8px 14px;margin:10px 0;font-size:14px}.legend span{display:inline-flex;align-items:center;gap:6px}.legend i{width:14px;height:14px;border-radius:4px;display:inline-block}
+/* blocks and arrows */
+.flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:0;margin:12px 0}
+.flow>.b{flex:1 1 150px}
+.arr{flex:0 0 34px;display:flex;align-items:center;justify-content:center;color:var(--ink-2);font-size:22px}
+.b{border:2px solid var(--c);background:var(--cs);border-radius:12px;padding:10px 12px;min-width:0}
+.b b{display:block;color:var(--c);font-size:15px}.b small{display:block;color:var(--ink-2);font-size:13px;line-height:1.4;margin-top:3px}
+.b .tab{display:inline-block;margin-top:6px;font-size:12px;font-weight:600;background:var(--sheet);border:1px solid var(--c);color:var(--c);border-radius:999px;padding:1px 8px}
+.work{--c:var(--c-work);--cs:var(--c-work-s)}.prod{--c:var(--c-prod);--cs:var(--c-prod-s)}.map{--c:var(--c-map);--cs:var(--c-map-s)}.money{--c:var(--c-money);--cs:var(--c-money-s)}
+.staff{--c:var(--c-staff);--cs:var(--c-staff-s)}.req{--c:var(--c-req);--cs:var(--c-req-s)}.gray{--c:var(--c-gray);--cs:var(--c-gray-s)}
+.st{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}.st .s{border-radius:999px;padding:3px 12px;font-size:14px;font-weight:600;background:var(--cs);color:var(--c);border:1px solid var(--c)}.st .a{color:var(--ink-2)}
+.note{background:var(--soft);border-left:4px solid var(--accent);border-radius:6px;padding:8px 12px;margin:10px 0;font-size:15px}
+/* the big map of the system */
+.big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:14px 0;position:relative}
+.col{display:flex;flex-direction:column;gap:10px}.col>.hd{font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-2)}
+.down{text-align:center;color:var(--ink-2);font-size:18px;line-height:1;margin:-4px 0}
+.link{font-size:13px;color:var(--ink-2);margin-top:4px}
+svg.links{width:100%;height:auto;display:block;margin:12px 0}
+@media (max-width:760px){.big{grid-template-columns:1fr}.arr{flex-basis:100%;height:22px;transform:rotate(90deg)}.flow>.b{flex-basis:100%}nav.toc ol{columns:1}}
+@media print{body{background:#fff}h2{break-before:auto}.b,.big,table{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+<h1>Схема работы системы</h1>
+<p class="lead">Справочник для администратора: как создаются работы, заказы, заявки, счета и точки «Карты объектов», как они закрываются, по каким вкладкам проходят и как связаны между собой.</p>
+<div class="legend"><span><i style="background:var(--c-work)"></i>Работы</span><span><i style="background:var(--c-prod)"></i>Производство и заказы</span><span><i style="background:var(--c-map)"></i>Карта объектов и точки</span><span><i style="background:var(--c-req)"></i>Заявки (эксплуатация)</span><span><i style="background:var(--c-money)"></i>Учётка: счета, приходы, склад</span><span><i style="background:var(--c-staff)"></i>Сотрудники и задачи</span><span><i style="background:var(--c-gray)"></i>Справочное</span></div>
+
+<nav class="toc"><b>Содержание</b><ol>
+<li><a href="#all">Общая схема</a></li><li><a href="#work">Работа: создание и закрытие</a></li><li><a href="#prod">Производство и заказ</a></li><li><a href="#dt">Карта объектов (ДТ) и точки</a></li>
+<li><a href="#req">Заявки (эксплуатация)</a></li><li><a href="#money">Счета, приходы, склад, списание</a></li><li><a href="#tasks">Задачи сотрудникам и план-график</a></li><li><a href="#tabs">Где что видно — вкладки</a></li>
+<li><a href="#links">Что с чем связано</a></li><li><a href="#roles">Кто что делает</a></li></ol></nav>
+
+<h2 id="all">1. Общая схема</h2>
+<p>В центре системы — <b>работа</b> (проект). К ней привязано всё остальное: заказ на производство, точки на карте, заявки, счета, задачи план-графика, справочники, сообщения. Сотрудник видит только то, что назначено ему.</p>
+<div class="big">
+  <div class="col"><div class="hd">Откуда берётся</div>
+    <div class="b gray"><b>Контрагенты</b><small>заказчики, поставщики, подрядчики</small><span class="tab">Контрагенты</span></div><div class="down">▼</div>
+    <div class="b work"><b>Работа</b><small>тип: Монтаж · Производство · Производство и монтаж · Эксплуатация</small><span class="tab">Работы → «Добавить работу»</span></div><div class="down">▼</div>
+    <div class="b map"><b>Файл точек</b><small>Excel / CSV с объектами — загружается на карту</small><span class="tab">Карта объектов</span></div>
+  </div>
+  <div class="col"><div class="hd">Что создаётся к работе</div>
+    <div class="b prod"><b>Заказ на производство</b><small>создаётся сам у работы с производством; изделия, количество, список для списания</small><span class="tab">Экран производства</span></div>
+    <div class="b map"><b>Точки работы</b><small>из «Карты объектов» кнопкой «Сохранить точки в БД»; у каждой — исполнитель</small><span class="tab">карточка работы · Карта</span></div>
+    <div class="b req"><b>Заявки</b><small>у работы «Эксплуатация»: что сделать, адрес, срок, исполнитель, транспорт</small><span class="tab">карточка работы</span></div>
+    <div class="b staff"><b>Задачи план-графика</b><small>кто и когда занят (производство / монтаж), транспорт</small><span class="tab">Планирование → План-график</span></div>
+    <div class="b money"><b>Счета на закупку</b><small>«Закупка для»: заказ, работа или хоз. нужды, разработка, оборудование, иное</small><span class="tab">Учётка → Счета</span></div>
+  </div>
+  <div class="col"><div class="hd">Чем закрывается</div>
+    <div class="b map"><b>Выполнение точек</b><small>сотрудник: фото, комментарий, «Выполнить» → точка закрыта</small><span class="tab">у сотрудника: В работе → Выполненные</span></div><div class="down">▼</div>
+    <div class="b work"><b>Работа «Выполнена»</b><small>сама — когда закрыты все точки, или вручную; затем гарантийный срок</small><span class="tab">Работы → На гарантии → Архив</span></div><div class="down">▼</div>
+    <div class="b money"><b>Счёт «Оплачен» → Приход → Склад</b><small>бухгалтер отмечает оплату, строки счёта оприходуются на склад</small><span class="tab">Учётка</span></div>
+  </div>
+</div>
+<svg class="links" viewBox="0 0 1000 120" role="img" aria-label="Связи работы">
+  <defs><marker id="m" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+  <g fill="none" stroke="currentColor" stroke-width="2" style="color:var(--ink-2)" marker-end="url(#m)">
+    <path d="M500 60 L120 60"/><path d="M500 60 L300 20"/><path d="M500 60 L300 100"/><path d="M500 60 L700 20"/><path d="M500 60 L700 100"/><path d="M500 60 L880 60"/></g>
+  <g font-size="15" font-family="system-ui,Arial" text-anchor="middle" fill="currentColor" style="color:var(--ink)">
+    <rect x="430" y="40" width="140" height="40" rx="10" style="fill:var(--c-work-s);stroke:var(--c-work)" stroke-width="2"/><text x="500" y="65" font-weight="700" style="fill:var(--c-work)">РАБОТА</text>
+    <text x="80" y="65">Заказ</text><text x="260" y="18">Точки</text><text x="260" y="112">Заявки</text><text x="740" y="18">План-график</text><text x="740" y="112">Счета</text><text x="930" y="65">Справочники,</text><text x="930" y="85" font-size="13">сообщения</text></g>
+</svg>
+
+<h2 id="work">2. Работа: создание и закрытие</h2>
+<h3>Создание</h3>
+<div class="flow"><div class="b work"><b>Работы → «Добавить работу»</b><small>руководитель, сотрудник офиса, администратор</small></div><div class="arr">→</div>
+  <div class="b work"><b>Окно работы</b><small>тип, название, контрагент, срок окончания, количество продукции (для производства), группа, приоритет</small></div><div class="arr">→</div>
+  <div class="b staff"><b>Сотрудники и транспорт</b><small>задействованные сотрудники, руководитель работы, машины; можно сразу занести в план-график</small></div><div class="arr">→</div>
+  <div class="b work"><b>Работа № N создана</b><small>статус «В планах»; у производства — сразу заказ на производство</small></div></div>
+<h3>Статусы и закрытие</h3>
+<div class="st work"><span class="s">В планах</span><span class="a">→</span><span class="s">Ожидание старта</span><span class="a">→</span><span class="s">В работе</span><span class="a">→</span><span class="s">Выполнена</span><span class="a">→</span><span class="s">На гарантии</span><span class="a">→</span><span class="s">Архив</span></div>
+<ul>
+<li><b>«В работе»</b> — сама, когда сотрудник закрыл первую точку (или вручную).</li>
+<li><b>«Выполнена»</b> — сама, когда закрыты все точки работы; у работы без точек — вручную (статус или «Выполнено, %» = 100).</li>
+<li>При выполнении появляется окно <b>«Гарантийный срок»</b>: дата окончания и условия → работа на вкладке «На гарантии»; «Без гарантии — в архив» → «Архив». После окончания гарантии работа сама уходит в «Архив».</li>
+<li>Выполненную работу можно вернуть («Вернуть в работу»). Все изменения работы видны кнопкой <b>«🕘 Изменения»</b> в её карточке; все изменения в системе — в «Администрирование → История изменений».</li>
+</ul>
+<div class="note">Изменение срока сдачи работы сдвигает её задачи в план-графике. Статус заказа на производство следует за статусом работы.</div>
+
+<h2 id="prod">3. Производство и заказ на производство</h2>
+<div class="flow"><div class="b work"><b>Работа «Производство» или «Производство и монтаж»</b><small>количество продукции в окне работы</small></div><div class="arr">→</div>
+  <div class="b prod"><b>Заказ на производство</b><small>создаётся сам, № заказа; изделия: «в заказ» из каталога или «новое изделие»</small></div><div class="arr">→</div>
+  <div class="b prod"><b>Список для списания</b><small>по изделиям или «на весь объём»; черновик сохраняется сам</small></div><div class="arr">→</div>
+  <div class="b money"><b>Excel для 1С</b><small>«Требование-накладная»; видно в «Учётка → Списание материалов»</small></div></div>
+<div class="st prod"><span class="s">Планируется</span><span class="a">→</span><span class="s">В работе</span><span class="a">→</span><span class="s">Закрыт</span></div>
+<ul><li>Заказ открывается из работы (вкладка «Производство» в окне работы) и на «Экране производства», где одинаковая продукция группируется, а работы можно объединять в группы.</li>
+<li>Счета на материалы для заказа — в его карточке («+ Счёт»), они же в «Учётке → Счета», сгруппированные по заказам.</li></ul>
+
+<h2 id="dt">4. Карта объектов (ДТ) и точки</h2>
+<div class="flow"><div class="b map"><b>Загрузить файл точек</b><small>«Вставить размеченный файл» / «Загрузить точки без отметок»: номер, координаты, тип (дорога, МКАД, ТТК, эстакада), пометки</small></div><div class="arr">→</div>
+  <div class="b map"><b>Выделить и назначить</b><small>выделение областью или по одной; «Назначить исполнителя»; «Пометка для выделенных»; комментарии к точкам</small></div><div class="arr">→</div>
+  <div class="b work"><b>«Сохранить точки в БД»</b><small>выбранная работа получает точки (все или выделенные) — они в её карточке и на карте</small></div><div class="arr">→</div>
+  <div class="b staff"><b>У сотрудника «В работе»</b><small>точки на его карте; маршрут, «где я», «Скорректировать» место</small></div><div class="arr">→</div>
+  <div class="b map"><b>«Выполнить»</b><small>нужные фото, комментарий, «не работает» → точка закрыта → «Выполненные»</small></div></div>
+<ul><li>Закрытую точку сотрудник может изменить в течение суток, дальше — только администратор (он же может удалить выполнение).</li>
+<li>Сделанные точки считаются в «Сотрудниках → Успеваемость» (минимум точек в день задаётся в работе).</li>
+<li>Скорректированное сотрудником место точки видно в её окне у руководителя: кто, когда, комментарий, было → стало.</li></ul>
+
+<h2 id="req">5. Заявки (работа «Эксплуатация»)</h2>
+<div class="flow"><div class="b work"><b>Работа «Эксплуатация»</b><small>обслуживание объекта или системы</small></div><div class="arr">→</div>
+  <div class="b req"><b>Блок «Заявки» в карточке</b><small>что сделать, адрес / объект, срок, исполнитель, транспорт</small></div><div class="arr">→</div>
+  <div class="b req"><b>Исполнитель выполняет</b><small>статус заявки меняется в карточке работы</small></div></div>
+<div class="st req"><span class="s">Новая</span><span class="a">→</span><span class="s">В работе</span><span class="a">→</span><span class="s">Выполнена</span></div>
+<p class="dim">Просроченные заявки подсвечиваются. Для организаций типа «Заявки» (приём заявок от клиентов по оборудованию) — отдельный режим с вкладками «Заявки», «Оборудование», «Инструкции»; статусы: Новая → В работе → Выполнена (или Отклонена / Отменена).</p>
+
+<h2 id="money">6. Счета, приходы, склад, списание</h2>
+<div class="flow"><div class="b money"><b>Счёт</b><small>«Учётка → Счета → + Счёт» или «+ Счёт» в работе / заказе; файл PDF — номер, сумма, поставщик подставятся; «Закупка для»</small></div><div class="arr">→</div>
+  <div class="b money"><b>К оплате</b><small>счётчик на вкладке; бухгалтер скачивает счета (ZIP по заказам)</small></div><div class="arr">→</div>
+  <div class="b money"><b>Оплачен</b><small>«Оплатить»: дата, № платёжки, чек</small></div><div class="arr">→</div>
+  <div class="b money"><b>Приход</b><small>строки счёта → «Приходы» (ждут оприходования) → «Оприходовать», накладная</small></div><div class="arr">→</div>
+  <div class="b money"><b>Склад</b><small>остаток позиций, движение, место хранения</small></div></div>
+<div class="st money"><span class="s">К оплате</span><span class="a">→</span><span class="s">Срочно (подходит срок)</span><span class="a">→</span><span class="s">Оплачен</span></div>
+<ul><li>Новый поставщик из счёта сам добавляется в «Контрагенты».</li>
+<li><b>Чеки</b> («Загрузить чек»): заправка (машина, литры, сумма → видно в «Транспорте») или покупка (на какую работу) — в «Учётке → Чеки». <b>Путевые листы</b> — «Учётка → Путевые листы».</li>
+<li><b>Списание материалов</b> — списки по работам и заказам, статус «Сохранён / не сохранён / не хватает», Excel для 1С.</li></ul>
+
+<h2 id="tasks">7. Задачи сотрудникам и план-график</h2>
+<div class="flow"><div class="b staff"><b>«Задачи сотрудникам» → «Новая задача»</b><small>руководитель; задача ни на кого не назначена</small></div><div class="arr">→</div>
+  <div class="b staff"><b>«Не назначены»</b><small>счётчик на названии вкладки</small></div><div class="arr">→</div>
+  <div class="b staff"><b>«Назначить сотрудника»</b><small>сотрудник, даты, транспорт или «Своим ходом»</small></div><div class="arr">→</div>
+  <div class="b staff"><b>«Назначены»</b><small>в табеле «Сотрудники», у сотрудника — «В работе» и «Мои задачи», окно «Новое для вас», уведомление</small></div><div class="arr">→</div>
+  <div class="b staff"><b>«Выполненные»</b><small>сотрудник или руководитель нажал «✓ Выполнено»</small></div></div>
+<div class="flow"><div class="b staff"><b>План-график</b><small>задачи работы: производство / монтаж, даты, сотрудники, транспорт, % выполнения</small></div><div class="arr">→</div>
+  <div class="b staff"><b>Сотрудники → Табель</b><small>жёлтый — есть назначения; отметки (больничный, отпуск, опоздание), ненорм. день</small></div><div class="arr">→</div>
+  <div class="b staff"><b>По проектам · Успеваемость</b><small>кто сколько сделал по каждой работе и за день</small></div></div>
+<p>Общие задачи («Мои задачи → Общие задачи») назначаются любому пользователю со сроком; у исполнителя — «Назначенные мне».</p>
+
+<h2 id="tabs">8. Где что видно — вкладки</h2>
+<table><tr><th>Документ</th><th>Создаётся</th><th>Видно у руководителя</th><th>Видно у сотрудника</th><th>После закрытия</th></tr>
+<tr><td>Работа</td><td>Работы → «Добавить работу»</td><td>Работы (таблица и карточка), План-график, По проектам, Сотрудники</td><td>В работе (свои точки, «что взять с собой»)</td><td>Работы → «Выполнена» / «На гарантии» / «Архив»; у сотрудника — «Выполненные»</td></tr>
+<tr><td>Заказ на производство</td><td>сам, из работы с производством</td><td>окно работы → «Производство», Экран производства</td><td>Экран производства (если открыт)</td><td>статус «Закрыт»</td></tr>
+<tr><td>Точка</td><td>Карта объектов → «Сохранить точки в БД»</td><td>карточка работы, Карта объектов, Карта</td><td>В работе (карта и список)</td><td>Выполненные (сутки можно изменить)</td></tr>
+<tr><td>Заявка</td><td>карточка работы «Эксплуатация»</td><td>карточка работы</td><td>—</td><td>статус «Выполнена» в карточке</td></tr>
+<tr><td>Счёт</td><td>Учётка → Счета, или из работы / заказа</td><td>Учётка → Счета, карточка работы / заказа</td><td>—</td><td>«Оплачен» → Приходы → Склад</td></tr>
+<tr><td>Задача сотрудникам</td><td>Задачи сотрудникам → «Новая задача»</td><td>Не назначены → Назначены, табель «Сотрудники»</td><td>В работе («Мои задачи»), Мои задачи → Назначенные мне</td><td>Выполненные</td></tr>
+<tr><td>Задача план-графика</td><td>План-график / окно работы</td><td>План-график, Сотрудники</td><td>—</td><td>отметка «Выполнено», % = 100</td></tr>
+<tr><td>Чек, путевой лист</td><td>Загрузить чек / путевой лист</td><td>Учётка → Чеки, Путевые листы; Транспорт</td><td>Загрузить чек / путевой лист</td><td>—</td></tr>
+<tr><td>Строка «Этикетки для модемов»</td><td>сканер или автоматический режим</td><td>Доп. модули → Этикетки для модемов</td><td>то же</td><td>гостевая страница /comm, Excel</td></tr></table>
+
+<h2 id="links">9. Что с чем связано</h2>
+<table><tr><th>Связь</th><th>Как работает</th></tr>
+<tr><td>Работа ↔ Контрагент</td><td>заказчик работы; в карточке контрагента — его работы, договоры, контакты</td></tr>
+<tr><td>Работа ↔ Заказ на производство</td><td>один к одному; статус заказа следует за работой; счета заказа видны в работе</td></tr>
+<tr><td>Работа ↔ Точки ↔ Карта объектов</td><td>точки работы — из «Карты объектов»; номер точки карты хранится в точке работы; кнопка «🗺 Карта» в карточке работы показывает её точки</td></tr>
+<tr><td>Работа ↔ План-график ↔ Сотрудники</td><td>задачи работы с датами, сотрудниками и транспортом попадают в табель и успеваемость; срок работы сдвигает план</td></tr>
+<tr><td>Счёт ↔ Работа / Заказ ↔ Приход ↔ Склад</td><td>счёт «для» заказа, работы или прочих нужд; строки счёта → приход → остатки склада; поставщик → контрагенты</td></tr>
+<tr><td>Список для списания ↔ Заказ / Работа ↔ Склад</td><td>номенклатура со склада, остатки видны при вводе; Excel для 1С</td></tr>
+<tr><td>Задача сотрудникам ↔ Сотрудник ↔ Транспорт</td><td>исполнитель, даты и машина; занятость видна при назначении; задача в табеле</td></tr>
+<tr><td>Справочники ↔ Работа</td><td>справочник «к проекту» виден в карточке работы; можно ограничить, кто видит</td></tr>
+<tr><td>Сообщения ↔ Работа</td><td>сообщение может указывать работу — ярлык 📁 открывает её</td></tr>
+<tr><td>Чек ↔ Работа / Транспорт</td><td>покупка — на работу; заправка — на машину</td></tr></table>
+
+<h2 id="roles">10. Кто что делает</h2>
+<table><tr><th>Роль</th><th>Основное</th></tr>
+<tr><td>Администратор</td><td>всё; пользователи и их вкладки, начальные остатки, файлы, история изменений; удаление выполнения точек</td></tr>
+<tr><td>Руководитель, сотрудник офиса</td><td>работы, заказы, карта, назначения, план-график, задачи сотрудникам, счета (без отметки оплаты)</td></tr>
+<tr><td>Бухгалтер</td><td>счета: скачивание и оплата, приходы, склад, списание материалов, чеки</td></tr>
+<tr><td>Сотрудник</td><td>свои точки и задачи («В работе», «Выполненные», «Мои задачи»), чеки и путевые листы, ненорм. день</td></tr>
+<tr><td>Подрядчик</td><td>как сотрудник, но только назначенное и до даты окончания доступа</td></tr></table>
+<p class="dim">Видимость вкладок для каждого пользователя настраивается в «Администрирование → Пользователи» (галочки ставятся по роли).</p>
+</main>
+</body>
+</html>
