@@ -1780,7 +1780,7 @@ async function refresh(){
   if (reqMode()) { const n = reqTodo().length; $('reqBadge').hidden = !n; $('reqBadge').textContent = n; if (ui.drawer?.kind === 'req' && !drawerBusy()) renderDrawer(); }
   { const n = NOTES.filter(x => !x.done && (x.type || 'task') !== 'memo').length; $('noteBadge').hidden = !n; $('noteBadge').textContent = n; }
   { const a = myAssigned(), b = $('roleSw'), canSw = me && !me.sys && !reqMode() && me.role !== 'worker' && me.role !== 'contractor';
-    b.hidden = !canSw || (!actingWorker() && !a.jobs.length && !a.tasks.length);
+    b.hidden = !canSw || (!actingWorker() && !a.jobs.length && !a.tasks.length && !a.et.length);
     b.textContent = actingWorker() ? '↩ Интерфейс руководителя' : '👷 Интерфейс сотрудника'; b.classList.toggle('primary', actingWorker());
     b.title = actingWorker() ? 'Вернуться к работе руководителя' : 'Открыть работы, назначенные вам, как у сотрудника'; }
   // an employee gets «Мои задачи» once a task is assigned to him
@@ -3718,7 +3718,8 @@ const isWorker = () => me && !reqMode() && (me.role === 'worker' || me.role === 
 const myPlaces = j => (j.places || []).filter(x => x.assignee ? x.assignee === me.id : (j.workers || []).length === 1);
 const wJobs = () => !actingWorker() ? S.jobs : S.jobs.filter(j => (j.workers || []).includes(me.id) || (j.places || []).some(x => x.assignee === me.id)).map(j => ({ ...j, places: myPlaces(j) }));
 // what is assigned to a manager himself: works where he is a worker or the executor of points, and tasks of the plan
-const myAssigned = () => !me || me.sys || reqMode() ? { jobs: [], tasks: [] } : {
+const myAssigned = () => !me || me.sys || reqMode() ? { jobs: [], tasks: [], et: [] } : {
+  et: typeof ETASKS !== 'undefined' ? etMine() : [],
   jobs: S.jobs.filter(j => j.status !== 'done' && ((j.workers || []).includes(me.id) || (j.places || []).some(x => x.assignee === me.id))),
   tasks: S.tasks.filter(t => !t.done && (t.staff || []).includes(me.id)) };
 const canLead = () => canEdit();
@@ -7209,10 +7210,10 @@ function vWoList(){
 }
 /* in «Задачи» of a manager: the works and tasks of the plan assigned to him */
 function myWorkBox(){
-  const a = myAssigned(); if (!a.jobs.length && !a.tasks.length) return '';
+  const a = myAssigned(); if (!a.jobs.length && !a.tasks.length && !a.et.length) return '';
   return `<section class="card mywork"><div class="row-g" style="justify-content:space-between"><h3 style="margin:0">Назначено мне</h3><button class="btn sm primary" data-act="roleSw">👷 Открыть в интерфейсе сотрудника</button></div>
     <ul class="stlist">${a.jobs.map(j => { const m = myPlaces(j), left = m.filter(x => !x.doneAt).length; return `<li><button class="linkish" data-act="openJob" data-id="${j.id}"><b>№ ${jobNo(j)} · ${esc(j.title)}</b></button> <span class="chip ${JOB_CHIP[j.status]}">${JOB_ST[j.status]}</span><small class="dim">${[WORK_KIND[j.kind || 'mount'], m.length ? `моих точек ${m.length}, осталось ${left}` : '', j.due && 'срок ' + fmtD(j.due)].filter(Boolean).map(esc).join(' · ')}</small></li>`; }).join('')}
-      ${a.tasks.map(t => `<li><button class="linkish" data-act="editTask" data-id="${t.id}"><b>${esc(t.title)}</b></button> <small class="dim">${esc(['план-график', KIND[t.kind], jobOf(t.jobId) && '№ ' + jobNo(jobOf(t.jobId)) + ' · ' + jobOf(t.jobId).title, fmtD(t.start) + ' – ' + fmtD(t.end)].filter(Boolean).join(' · '))}</small></li>`).join('')}</ul></section>`;
+      ${a.tasks.map(t => `<li><button class="linkish" data-act="editTask" data-id="${t.id}"><b>${esc(t.title)}</b></button> <small class="dim">${esc(['план-график', KIND[t.kind], jobOf(t.jobId) && '№ ' + jobNo(jobOf(t.jobId)) + ' · ' + jobOf(t.jobId).title, fmtD(t.start) + ' – ' + fmtD(t.end)].filter(Boolean).join(' · '))}</small></li>`).join('')}${a.et.map(t => `<li><b>${esc(t.title)}</b> <small class="dim">${esc(['задача сотрудникам', etDates(t), (t.vehicle === 'self' ? '🚶 ' : '🚗 ') + (etVeh(t) || '—'), 'поставил ' + who(t.assignedBy || t.by)].filter(Boolean).join(' · '))}</small>${t.note ? `<small class="dim">${esc(t.note.slice(0, 200))}</small>` : ''} <button class="btn sm ok" data-etact="done" data-id="${t.id}">✓ Выполнено</button></li>`).join('')}</ul></section>`;
 }
 // the sub-tabs of «Задачи»: notes, shared tasks, the drawing board and «Разработки»
 function notesTabsBar(tab){
@@ -7231,7 +7232,7 @@ function vNotes(){
   return tabs + (tab === 'shared' ? vShared() : tab === 'mine' ? vAssignedToMe() : tab === 'cal' ? vCal() : vTasksList());
 }
 // «Назначенные мне»: works and plan tasks where I am an executor, and shared tasks assigned to me
-const myAssignedCount = () => { const a = myAssigned(); return a.jobs.length + a.tasks.length + NOTES.filter(n => n.type === 'shared' && n.assignee === me?.id && !n.done).length; };
+const myAssignedCount = () => { const a = myAssigned(); return a.jobs.length + a.tasks.length + a.et.length + NOTES.filter(n => n.type === 'shared' && n.assignee === me?.id && !n.done).length; };
 function vAssignedToMe(){
   const box = myWorkBox(), sh = NOTES.some(n => n.type === 'shared' && n.assignee === me.id);
   if (!box && !sh) return '<div class="empty"><h3>Вам пока ничего не назначено</h3>Здесь появятся работы и задачи план-графика, где вы указаны исполнителем, и общие задачи, назначенные вам.</div>';
@@ -7267,8 +7268,8 @@ function shComments(n, own){
 }
 /* «Мои задачи» of an employee: the shared tasks assigned to him and «Мой календарь» */
 function vWorkerMy(){
-  const tab = ui.mytab === 'cal' ? 'cal' : 'tasks', n = NOTES.filter(x => x.type === 'shared' && x.assignee === me.id && !x.done).length;
-  return etMyBlock() + `<div class="seg ntabs" role="tablist"><button role="tab" data-act="mytab" data-id="tasks" class="${tab === 'tasks' ? 'on' : ''}">Назначенные мне${n ? ` <span class="dim">${n}</span>` : ''}</button><button role="tab" data-act="mytab" data-id="cal" class="${tab === 'cal' ? 'on' : ''}">📅 Мой календарь</button></div>` + (tab === 'cal' ? vCal() : vMyTasks(''));
+  const tab = ui.mytab === 'cal' ? 'cal' : 'tasks', n = NOTES.filter(x => x.type === 'shared' && x.assignee === me.id && !x.done).length + etMine().length;
+  return `<div class="seg ntabs" role="tablist"><button role="tab" data-act="mytab" data-id="tasks" class="${tab === 'tasks' ? 'on' : ''}">Назначенные мне${n ? ` <span class="dim">${n}</span>` : ''}</button><button role="tab" data-act="mytab" data-id="cal" class="${tab === 'cal' ? 'on' : ''}">📅 Мой календарь</button></div>` + (tab === 'cal' ? vCal() : etMyBlock() + (etMine().length && !NOTES.some(x => x.type === 'shared' && x.assignee === me.id) ? '' : vMyTasks('')));
 }
 /* ===== «Мой календарь»: the own entries — a date, a time from–to, what, a comment; a month and the chosen day ===== */
 let CAL = null;
