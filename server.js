@@ -755,7 +755,7 @@ const INLINE = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/gif
 /* ---------- API ---------- */
 /* «История изменений» (the administrator): every successful change made through the API — who, when, in which section,
    what (added / changed / deleted / an action) and the fields; secrets (passwords, keys, the vault) are never written */
-const AUDIT_SKIP = new Set(['login', 'logout', 'rev', 'setup', 'trial', 'msgs', 'chat', 'prefs', 'sn-guest', 'audit', 'act-as', 'acting']);
+const AUDIT_SKIP = new Set(['seen', 'login', 'logout', 'rev', 'setup', 'trial', 'msgs', 'chat', 'prefs', 'sn-guest', 'audit', 'act-as', 'acting']);
 const AUDIT_SEC = { jobs: 'Работы', orders: 'Заказы', invoices: 'Счета', tasks: 'План-график', counterparties: 'Контрагенты', points: 'Точки', stock: 'Склад', products: 'Продукция', projects: 'Проекты',
   receipts: 'Приходы', users: 'Пользователи', files: 'Файлы', notes: 'Мои задачи', etasks: 'Задачи сотрудникам', est: 'Быстрая смета', snmap: 'Этикетки для модемов', dt: 'Карта объектов', vehicles: 'Транспорт',
   parts: 'Запчасти', checks: 'Чеки', trips: 'Путевые листы', refs: 'Справочники', labels: 'Печать этикеток', netshare: 'Сетевая папка', ssh: 'SSH-консоль', devs: 'Разработки', jobgroups: 'Группы работ',
@@ -869,7 +869,7 @@ async function apiInner(req, res, url) {
   if (user.sys && !['rev', 'password', 'trials'].includes(p[1])) return fail(res, 403, 'Администратор системы управляет организациями. Для работы с данными войдите администратором организации');
   // «Сотрудник» and «Подрядчик» see and change only the work given to them
   // in the requests system an employee makes and does requests and attaches files to them
-  if ((FIELD(user) || user.role === 'executor') && !['rev', 'data', 'password', 'jobs', 'overtime', 'checks', 'trips', 'tor', 'vault', 'netshare', 'snmap', 'cal', 'msgs', 'est', 'etasks'].includes(p[1]) && !(orgType(user) === 'requests' && ['requests', 'files'].includes(p[1]))
+  if ((FIELD(user) || user.role === 'executor') && !['rev', 'data', 'password', 'jobs', 'overtime', 'checks', 'trips', 'tor', 'vault', 'netshare', 'snmap', 'cal', 'msgs', 'est', 'etasks', 'seen'].includes(p[1]) && !(orgType(user) === 'requests' && ['requests', 'files'].includes(p[1]))
     && !(p[1] === 'devs' || p[1] === 'notes' || p[1] === 'files')) return fail(res, 403, 'Недостаточно прав');
   if (p[1] === 'users') {
     if (user.role !== 'admin') return fail(res, 403, 'Управлять пользователями может только администратор');
@@ -1005,6 +1005,8 @@ async function apiInner(req, res, url) {
     // «Задачи сотрудникам»: managers see all; the others — the tasks assigned to them (with the name of the vehicle)
     { const vn = id => id === 'self' ? 'Своим ходом' : (db.vehicles && db.vehicles[id] ? [db.vehicles[id].name, db.vehicles[id].plate].filter(Boolean).join(' ') : '');
       out.etasks = (Array.isArray(db.etasks) ? db.etasks : []).filter(t => HEAD(user) || t.assignee === user.id).map(t => ({ ...t, vehName: vn(t.vehicle) })); }
+    // what of the assigned to him the user has already seen (the window «Новое для вас» shows the rest)
+    { const S0 = (db.seenItems || {})[user.id]; out.seen = S0 ? { init: S0.init, keys: Object.keys(S0.keys || {}) } : null; }
     if (FIELD(user)) { out.meta = {}; out.staff = []; }
     // irregular working hours: an employee sees his own entries, a manager sees everyone's
     out.overtime = (Array.isArray(db.overtime) ? db.overtime : []).filter(x => HEAD(user) || x.by === user.id);
@@ -2689,6 +2691,17 @@ async function apiInner(req, res, url) {
   }
   /* «Задачи сотрудникам»: a manager creates a task (nobody is assigned), then assigns an employee, the dates and the transport
      («своим ходом» or a vehicle of the company); the employee (or a manager) marks it done */
+  /* «Новое для вас»: the keys (et:<id>, job:<id>, note:<id>, task:<id>) of the assigned works and tasks the user has seen;
+     «init» — the first time: the old ones are marked seen at once */
+  if (p[1] === 'seen' && m === 'POST') {
+    const b = await readJsonBody(req) || {}, keys = (Array.isArray(b.keys) ? b.keys : []).map(String).filter(k => /^(et|job|note|task):[\w-]{1,40}$/.test(k)).slice(0, 5000);
+    db.seenItems = db.seenItems && typeof db.seenItems === 'object' ? db.seenItems : {};
+    const S0 = db.seenItems[user.id] = db.seenItems[user.id] || { init: new Date().toISOString(), keys: {} }, now = new Date().toISOString();
+    keys.forEach(k => { S0.keys[k] = now; });
+    const K = Object.entries(S0.keys); if (K.length > 5000) S0.keys = Object.fromEntries(K.sort((a, b) => b[1].localeCompare(a[1])).slice(0, 4000));
+    { const e = ctx(); writeJSON(e.file, e.db); e.stamp = stamp(e.file); }   // no new revision: the others need not reload
+    return send(res, 200, { ok: true, init: S0.init, keys: Object.keys(S0.keys) });
+  }
   if (p[1] === 'etasks') {
     const L = db.etasks = Array.isArray(db.etasks) ? db.etasks : [], now = new Date().toISOString(), str = (v, n) => String(v ?? '').trim().slice(0, n);
     const dOk = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
