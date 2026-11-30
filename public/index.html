@@ -8368,7 +8368,7 @@ function openDrawer(kind, id, ctx){ const full = kind === 'wdo' || (isWorker() &
   if (kind === 'jobForm') { const j = id && jobOf(id); ui.jPlaces = j ? (j.places || []).map(x => ({ ...x })) : []; }
   if (kind === 'invoiceForm') { ui.supAuto = null; const i = id && inv(id); ui.invItems = i ? (i.items || []).map(x => ({ ...x })) : []; ui.invInn = i?.supplierInn || ''; }
   if (kind === 'income') { const i = inv(id); ui.incEdo = false; ui.incWb = i && !i.income ? { supplier: i.supplier } : null; ui.incLines = i ? (i.items || []).map(x => ({ ...x })) : []; if (i && !i.income && !ui.incLines.length) ui.incLines = [{ id:uid(), name:'', qty:'', unit:'шт', price:'' }]; }
-  if (kind === 'receipt' && !id) { ui.incWb = null; ui.incLines = [{ id:uid(), name:'', qty:'', unit:'шт', price:'' }]; } ui.drawer = { kind, id, ctx }; ui.armed = null; $('scrim').hidden = false; $('drawer').hidden = false; renderDrawer(); if (kind === 'order') custHint();
+  if (kind === 'receipt' && !id) { ui.incWb = null; ui.incLines = [{ id:uid(), name:'', qty:'', unit:'шт', price:'' }]; } ui.drawer = { kind, id, ctx }; fdOpen(); ui.armed = null; $('scrim').hidden = false; $('drawer').hidden = false; renderDrawer(); fdApply(); if (kind === 'order') custHint();
   // «Выполнить»: start at the top, at the first photo — focusing the first field would scroll down to «Не работает» and «Закрыть точку»
   if (kind === 'wdo') { $('drawer').scrollTop = 0; $('drawer').querySelector('.d-body')?.scrollTo?.(0, 0); const first = $('drawer').querySelector('.slots li:not(.ok) label, .slots label, .upl2 label'); if (first) { first.tabIndex = -1; first.focus({ preventScroll: true }); first.scrollIntoView({ block: 'nearest' }); } return; }
   setTimeout(() => { if ($('drawer').contains(document.activeElement)) return; const f = $('drawer').querySelector('.d-body input:not([type=file]):not([type=hidden]),.d-body select,.d-body textarea,.d-body button'); f && f.focus(); }, 40); }
@@ -9563,14 +9563,39 @@ function parsePaste(text){
   return lines.map(c => ({ id:uid(), name:(c[0]||'').trim(), qty:num(c[1]) || 1, unit:(c[2]||'шт').trim() || 'шт', supplier:(c[3]||'').trim(), invNo:(c[4]||'').trim() })).filter(c => c.name);
 }
 
+/* ---------- the drafts of the forms ----------
+   what is typed into a form of the drawer is saved on the server at once (as the write-off list) and comes back when the form
+   is opened again: a banner «✎ Черновик» and «Вернуть как было»; «Сохранить» (a successful submit) drops the draft */
+let FD = null, fdT = null;
+const FD_SKIP = new Set(['acctImport', 'addrImport', 'dtAssign', 'wdo', 'staffMark']);
+const FD_UI = { m15: ['m15Lines', 'm15Vat'], jobToCp: ['m15Lines'], receipt: ['incLines'] };
+async function fdLoad(){ try { FD = (await api('GET', '/api/drafts')).drafts || {}; } catch(e) { FD = {}; } }
+const fdKeyOf = dr => dr ? [dr.kind, dr.id ?? '', dr.ctx == null ? '' : typeof dr.ctx === 'string' ? dr.ctx : JSON.stringify(dr.ctx)].join(':') : '';
+function fdOpen(){ const dr = ui.drawer; ui.fdKey = dr && !FD_SKIP.has(dr.kind) ? fdKeyOf(dr) : ''; const x = ui.fdKey && !ui.fdSubmitting && FD?.[ui.fdKey];
+  if (x?.data?.ui) for (const [k, v] of Object.entries(x.data.ui)) if ((FD_UI[dr.kind] || []).includes(k)) ui[k] = JSON.parse(JSON.stringify(v)); }
+const fdForm = () => $('drawer')?.querySelector('form[data-form]');
+function fdCollect(f){ const v = {}; for (const el of f.elements) { if (!el.id && !(el.type === 'radio' && el.name)) continue; if (['file', 'password', 'submit', 'button', 'hidden'].includes(el.type)) continue;
+    if (el.type === 'radio') { if (el.checked) v['@' + el.name] = el.value; continue; } v[el.id] = el.type === 'checkbox' ? !!el.checked : el.value; }
+  const k = ui.drawer?.kind, U = Object.fromEntries((FD_UI[k] || []).filter(n => ui[n] !== undefined && ui[n] !== null).map(n => [n, ui[n]])); return { f: v, ui: U }; }
+function fdBanner(at){ const f = fdForm(); if (!f) return; let b = f.querySelector('.fdbar'); if (!b) { b = document.createElement('div'); b.className = 'box wodraft fdbar'; f.prepend(b); }
+  b.innerHTML = `<div><b>✎ Черновик</b> — ввод сохраняется сразу${at ? ` <small class="dim">(${esc(fmtDT(at))})</small>` : ''}. Нажмите «Сохранить», чтобы записать.</div><button type="button" class="btn sm" data-act="fdDrop">Вернуть как было</button>`; }
+function fdApply(){ const k = ui.fdKey, x = k && !ui.fdSubmitting && FD?.[k], f = fdForm(); if (!x || !f) return;
+  for (const [id, v] of Object.entries(x.data?.f || {})) { if (id[0] === '@') { const r = [...f.querySelectorAll(`input[type=radio][name="${CSS.escape(id.slice(1))}"]`)].find(e => e.value === v); if (r) r.checked = true; continue; }
+    const el = f.querySelector('#' + CSS.escape(id)); if (!el || el.type === 'file') continue; if (el.type === 'checkbox') el.checked = !!v; else el.value = v; }
+  fdBanner(x.at); }
+function fdSave(){ const k = ui.fdKey, f = fdForm(); if (!k || !f || ui.fdSubmitting) return; const data = fdCollect(f); FD = FD || {}; FD[k] = { at: new Date().toISOString(), data };
+  fdBanner(FD[k].at); clearTimeout(fdT); fdT = setTimeout(() => api('PUT', '/api/drafts', { key: k, data }).catch(() => {}), 600); }
+async function fdDrop(k){ if (!k) return; clearTimeout(fdT); if (FD) delete FD[k]; try { await api('DELETE', '/api/drafts', { key: k }); } catch(e) {} }
+['input', 'change'].forEach(ev => $('drawer').addEventListener(ev, e => { if (e.target.closest?.('form[data-form]') && e.target.type !== 'file') setTimeout(fdSave, 0); }));
+
 /* ---------- submit ---------- */
 async function onSubmit(e){
   e.preventDefault();
-  const f = e.target, kind = f.dataset.form, d = ui.drawer;
+  const f = e.target, kind = f.dataset.form, d = ui.drawer, fdK = ui.fdKey; let failed = false;
   const val = id => ($(id)?.value || '').trim();
-  const fail = m => { const el = f.querySelector('.err'); if (el) el.textContent = m; };
+  const fail = m => { failed = true; const el = f.querySelector('.err'); if (el) el.textContent = m; };
   const btn = f.querySelector('[type=submit]');
-  const now = new Date().toISOString();
+  const now = new Date().toISOString(); ui.fdSubmitting = true; clearTimeout(fdT);
   try {
     btn.disabled = true;
     if (kind === 'order') {
@@ -9942,7 +9967,7 @@ async function onSubmit(e){
       closeDrawer(); render(); toast(`Добавлено строк: ${rows.length}`);
     }
   } catch(err) { fail(errText(err)); }
-  finally { if (btn) btn.disabled = false; }
+  finally { if (btn) btn.disabled = false; ui.fdSubmitting = false; if (!failed && fdK) { fdDrop(fdK); document.querySelector('#drawer .fdbar')?.remove(); } else if (failed && fdK && fdForm()) fdSave(); }
 }
 
 /* ---------- theme ---------- */
@@ -10227,6 +10252,7 @@ async function act(el){
     case 'm15New': { const [cpId, jobId] = id.split('|'), tj = jobId && jobOf(jobId); ui.m15Lines = tj && (tj.toCp || []).length ? tj.toCp.map(m15FromCp) : [{ name: '', unit: 'шт', qty: '', price: 0 }]; ui.m15Vat = undefined; return openDrawer('m15', null, { cpId, jobId }); }
     case 'm15Open': { const x = (M15 || []).find(e => e.id === id); ui.m15Lines = x ? x.lines.map(l => ({ ...l })) : null; ui.m15Vat = undefined; return openDrawer('m15', id); }
     case 'cpDoneXlsx': { const c = S.counterparties.find(e => e.id === id); if (c) await cpDoneXlsx(c); return; }
+    case 'fdDrop': { const k = ui.fdKey, dr = ui.drawer; await fdDrop(k); FD_UI[dr?.kind]?.forEach(n => { ui[n] = null; }); if (dr) { ui.fdKey = ''; const { kind, id: did, ctx } = dr; if (kind === 'm15') { const x = (M15 || []).find(e => e.id === did); ui.m15Lines = x ? x.lines.map(l => ({ ...l })) : [{ name: '', unit: 'шт', qty: '', price: 0 }]; ui.m15Vat = undefined; } if (kind === 'jobToCp') { ui.m15Lines = (jobOf(did)?.toCp || []).map(x => ({ ...x })); if (!ui.m15Lines.length) ui.m15Lines.push({ name: '', unit: 'шт', qty: '', price: '' }); } if (kind === 'receipt') ui.incLines = null; openDrawer(kind, did, ctx); } toast('Черновик удалён — форма как было'); return; }
     case 'm15FromJob': { const tj = jobOf(id); if (!tj) return; ui.m15Lines = [...(ui.m15Lines || []).filter(l => String(l.name || '').trim()), ...(tj.toCp || []).map(m15FromCp)]; return renderDrawer(); }
     case 'jobToCp': { const tj = jobOf(id); if (!tj) return; ui.m15Lines = (tj.toCp || []).map(x => ({ ...x })); if (!ui.m15Lines.length) ui.m15Lines.push({ name: '', unit: 'шт', qty: '', price: '' }); return openDrawer('jobToCp', id); }
     case 'm15Add': (ui.m15Lines = ui.m15Lines || []).push({ name: '', unit: 'шт', qty: 1, price: 0 }); return renderDrawer();
@@ -11373,7 +11399,7 @@ async function start(u){
   ui.usersList = null; userDataReset(); ui.vShow = {};
   $('loginView').hidden = true; $('app').hidden = false;
   IP = null; route(); chatLoad().then(() => { ui.chatN = CHAT?.unread || 0; });
-  ui.msgsN = null; ui.msgsLast = null; MSGS = null; if (!u.sys) msgLoad();
+  ui.msgsN = null; ui.msgsLast = null; MSGS = null; FD = null; if (!u.sys) { msgLoad(); fdLoad(); }
   if (u.sys) { mode = 'live'; render(); }
   else try { await refresh(); } catch(e) { $('banner').hidden = false; $('banner').textContent = errText(e); }
   clearInterval(poll);

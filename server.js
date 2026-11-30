@@ -2863,6 +2863,20 @@ async function apiInner(req, res, url) {
     if (m === 'DELETE') { if (!HEAD(user)) return fail(res, 403, 'Удалить задачу может руководитель'); L.splice(L.indexOf(t), 1); saveDb(); return send(res, 200, { ok: true, rev: db.rev }); }
     return fail(res, 405, 'Метод не поддерживается');
   }
+  /* the drafts of the forms: what a user typed in a form is kept at every change until «Сохранить» (as the write-off list);
+     per user, by the key of the form; not a change of the data (no new revision) */
+  if (p[1] === 'drafts') {
+    db.drafts = db.drafts && typeof db.drafts === 'object' ? db.drafts : {}; const D = db.drafts[user.id] = db.drafts[user.id] || {};
+    const save = () => { const e = ctx(); writeJSON(e.file, e.db); e.stamp = stamp(e.file); }, now = Date.now();
+    for (const [k, v] of Object.entries(D)) if (!v || now - Date.parse(v.at) > 30 * 864e5) delete D[k];
+    if (m === 'GET') return send(res, 200, { drafts: D });
+    const b = await readJsonBody(req) || {}, key = String(b.key || '').slice(0, 300); if (!key) return fail(res, 400, 'Нет ключа черновика');
+    if (m === 'PUT') { const s = JSON.stringify(b.data ?? null); if (s.length > 300000) return fail(res, 413, 'Черновик слишком большой');
+      D[key] = { at: new Date().toISOString(), data: b.data }; const ks = Object.keys(D); if (ks.length > 100) ks.sort((a, c) => D[a].at.localeCompare(D[c].at)).slice(0, ks.length - 100).forEach(k => delete D[k]);
+      save(); return send(res, 200, { ok: true, at: D[key].at }); }
+    if (m === 'DELETE') { delete D[key]; save(); return send(res, 200, { ok: true }); }
+    return fail(res, 405, 'Метод не поддерживается');
+  }
   if (p[1] === 'msgs') {
     const L = msgList(), now = new Date().toISOString();
     db.msgRead = db.msgRead && typeof db.msgRead === 'object' ? db.msgRead : {}; const R = db.msgRead[user.id] = db.msgRead[user.id] || {};
