@@ -2095,8 +2095,28 @@ async function ocrCanvases(canvases, onProgress){
     .replace(/[‘’`]/g, "'").replace(/[—–]/g, '-').replace(/ {2,}/g, ' ');
 }
 /* text of a document file: the PDF text layer; a picture or a scan is recognized. ocr: true when the text was recognized */
+/* the text of an Excel file (счёт, накладная, УПД saved as xlsx / xls / ods): every row is a line, the cells through spaces;
+   dates as «дд.мм.гггг», numbers with a decimal comma — the same text the readers of PDF documents understand */
+const isSheetFile = f => /\.(xlsx|xlsm|xls|ods)$/i.test(f.name || '') || /spreadsheet|ms-excel/i.test(f.type || '');
+async function sheetText(file){
+  const X = await loadSheetJS(), buf = new Uint8Array(await file.arrayBuffer());
+  const wb = X.read(xlsxFixSi(X, buf), { type: 'array' }), pad = n => String(n).padStart(2, '0'), out = [];
+  for (const sn of wb.SheetNames) { const ws = wb.Sheets[sn]; if (!ws || !ws['!ref']) continue; const R = X.utils.decode_range(ws['!ref']);
+    for (let r = R.s.r; r <= Math.min(R.e.r, R.s.r + 3000); r++) { const cells = [];
+      for (let c = R.s.c; c <= Math.min(R.e.c, R.s.c + 60); c++) { const cell = ws[X.utils.encode_cell({ r, c })]; if (!cell || cell.v == null || cell.v === '') continue; let v;
+        if (cell.t === 'n' && cell.z && X.SSF.is_date(cell.z)) { const d = X.SSF.parse_date_code(cell.v); v = d ? `${pad(d.d)}.${pad(d.m)}.${d.y}` : String(cell.v); }
+        else if (cell.t === 'd') { const d = new Date(cell.v); v = `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`; }
+        else if (cell.t === 'n') v = Number.isInteger(cell.v) ? String(cell.v) : (Math.round(cell.v * 100) / 100).toFixed(2).replace('.', ',');
+        else if (cell.t === 'b') v = cell.v ? 'да' : 'нет';
+        else v = String(cell.v).replace(/\s+/g, ' ').trim();
+        if (v) cells.push(v); }
+      if (cells.length) out.push(cells.join(' ')); }
+    out.push(''); }
+  return out.join('\n');
+}
 async function docText(file, onProgress){
   const isPdf = /pdf$/i.test(file.type) || /\.pdf$/i.test(file.name);
+  if (isSheetFile(file)) { onProgress && onProgress('Читаем таблицу Excel…'); return { text: await sheetText(file), ocr: false }; }
   if (/^text\//.test(file.type) || /\.(txt|csv)$/i.test(file.name)) return { text: await file.text(), ocr: false };
   if (isPdf) {
     const text = await pdfText(file);
@@ -2215,7 +2235,7 @@ async function parseInvoiceFile(file){
   const show = (html, warn) => { box.hidden = false; box.className = 'wide parsed' + (warn ? ' warn' : ''); box.innerHTML = html; };
   show('Читаем счёт…');
   let text = '', ocr = false;
-  try { const r = await docText(file, msg => show(esc(msg))); if (!r) return show('Номер и сумма читаются автоматически из PDF и изображений (JPG, PNG). Для этого файла введите их вручную.', true); text = r.text; ocr = r.ocr; }
+  try { const r = await docText(file, msg => show(esc(msg))); if (!r) return show('Номер и сумма читаются автоматически из PDF, изображений (JPG, PNG) и Excel (XLSX, XLS). Для этого файла введите их вручную.', true); text = r.text; ocr = r.ocr; }
   catch(e) { return show('Не удалось прочитать файл: ' + esc(e.message || 'ошибка') + '. Введите номер и сумму вручную.', true); }
   if ($('f-file')?.files[0] !== file) return;   // another file was chosen meanwhile
   if (!text.replace(/\s/g, '').length) return show('Текст в файле не найден. Введите номер и сумму вручную.', true);
@@ -2320,8 +2340,8 @@ function parseWaybillItems(raw){
 function wbBox(withSup, invId){
   const w = ui.incWb || {};
   return `<div class="box wbbox"><h4>Накладная</h4>${invId ? `<div class="row-g"><button type="button" class="btn sm" data-act="incEdo" data-id="1" title="Накладная приходит через ЭДО — оприходовать по строкам счёта">Документы в ЭДО</button><small class="dim">накладной нет на руках — приход по счёту</small></div>` : ''}
-    ${w.file ? `<p style="margin:0">📄 <a href="${esc(fileUrl(w.file))}" target="_blank" rel="noopener">${esc(w.file.name)}</a> <label class="linkish" style="cursor:pointer">заменить<input type="file" data-up="waybill" accept=".pdf,application/pdf,image/*" hidden></label></p>`
-      : `<label class="btn primary" style="align-self:flex-start">Загрузить накладную<input type="file" data-up="waybill" accept=".pdf,application/pdf,image/*" hidden></label>
+    ${w.file ? `<p style="margin:0">📄 <a href="${esc(fileUrl(w.file))}" target="_blank" rel="noopener">${esc(w.file.name)}</a> <label class="linkish" style="cursor:pointer">заменить<input type="file" data-up="waybill" accept=".pdf,application/pdf,image/*,.xlsx,.xls,.ods" hidden></label></p>`
+      : `<label class="btn primary" style="align-self:flex-start">Загрузить накладную<input type="file" data-up="waybill" accept=".pdf,application/pdf,image/*,.xlsx,.xls,.ods" hidden></label>
         <small class="dim">PDF из 1С (ТОРГ-12, УПД), скан или фото — номер, дата, поставщик и строки товаров подставятся сами. Распознанное с изображения проверьте особенно внимательно.</small>`}
     <div id="wb-parse" class="parsed ${w.warn ? 'warn' : ''}" ${w.msg ? '' : 'hidden'}>${w.msg || ''}</div>
     <div class="form"><label>Номер накладной<input class="in" id="wb-num" value="${esc(w.number || '')}" maxlength="60"></label>
@@ -2335,7 +2355,7 @@ async function waybillFile(file){
   const done = (msg, warn) => { ui.incWb.msg = msg; ui.incWb.warn = !!warn; renderDrawer(); };
   const wb = ui.incWb, step = msg => { if (ui.incWb !== wb) return; const box = $('wb-parse'); ui.incWb.msg = esc(msg); if (box) { box.hidden = false; box.innerHTML = esc(msg); } };
   let text = '', ocr = false;
-  try { const d = await docText(file, step); if (!d) return done('Файл приложен. Строки читаются автоматически из PDF и изображений (JPG, PNG) — для этого файла введите их вручную.', true); text = d.text; ocr = d.ocr; }
+  try { const d = await docText(file, step); if (!d) return done('Файл приложен. Строки читаются автоматически из PDF, изображений (JPG, PNG) и Excel (XLSX, XLS) — для этого файла введите их вручную.', true); text = d.text; ocr = d.ocr; }
   catch(e) { return done('Файл приложен, но прочитать его не удалось (' + esc(e.message || 'ошибка') + ') — введите номер и строки вручную.', true); }
   if (ui.incWb !== wb) return;   // the window was closed or another file chosen
   if (!text.replace(/\s/g, '').length) return done('Файл приложен. Текст в нём не найден — введите номер и строки вручную.', true);
@@ -8750,7 +8770,7 @@ function renderDrawer(){
     const i = inv(d.id);
     D.innerHTML = dh(i ? 'Изменить счёт' : 'Новый счёт на оплату') + `<form class="d-body" data-form="invoice"><div class="form">
       <label class="wide">Файл счёта${i?.file?` (сейчас: ${esc(i.file.name)})`:''}<input class="in" type="file" id="f-file" accept="${ACCEPT}">
-        <small class="dim" style="font-size:12px">Из PDF-счёта номер, сумма, дата и поставщик подставятся сами — проверьте их.</small></label>
+        <small class="dim" style="font-size:12px">Из счёта в PDF, на картинке или в Excel номер, сумма, дата, поставщик и строки подставятся сами — проверьте их.</small></label>
       <div class="wide" id="f-parse" hidden></div>
       <label class="wide">Закупка для<select class="in" id="f-ord" required>${invTargetOpts(i, d.ctx)}</select></label>
       <label class="wide" id="f-forbox" ${i?.forKind === 'dev' || i?.forKind === 'other' ? '' : 'hidden'}><span id="f-forlbl">${i?.forKind === 'dev' ? 'Какое изделие разрабатывается' : 'Что именно закупается'}</span><input class="in" id="f-fornote" value="${v(i,'forNote')}" autocomplete="off" ${i?.forKind === 'dev' ? 'list="f-devlist"' : ''}>
