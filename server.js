@@ -121,6 +121,7 @@ function cleanJob(d){
     .map(x => ({ id: String(x.id || newId()).slice(0, 40), lat: Math.round(Number(x.lat) * 1e6) / 1e6, lng: Math.round(Number(x.lng) * 1e6) / 1e6, label: String(x.label || '').trim().slice(0, 200),
       ...(x.assignee && users.some(u => u.id === x.assignee) ? { assignee: String(x.assignee) } : {}),
       ...(isNeed(x.need) ? { need: x.need } : {}),
+      ...(x.ptype ? { ptype: String(x.ptype).trim().slice(0, 100) } : {}),
       ...(x.dtNo ? { dtNo: String(x.dtNo).slice(0, 60), cats: (Array.isArray(x.cats) ? x.cats : []).filter(c => ['mkad', 'ttk', 'bridge', 'other', 'check'].includes(c)), road: String(x.road || '').slice(0, 200) } : {}) }));
   if ('report' in d) out.report = String(d.report || '').slice(0, 4000);
   // the key features of a work and what is happening with it now; the percent done by hand (when the work has no points)
@@ -2196,6 +2197,15 @@ async function apiInner(req, res, url) {
       }
       return fail(res, 405, 'Метод не поддерживается');
     }
+    /* «Тип точки» for the chosen points (and the same points in works) */
+    if (m === 'PATCH' && p[2] === 'ptype') {
+      if (!canEdit(user)) return fail(res, 403, 'Тип точки задаёт руководитель или администратор');
+      const b = await readJsonBody(req) || {}, P = db.dt && db.dt.points; if (!P) return fail(res, 409, 'Точек нет');
+      const v = String(b.ptype || '').trim().slice(0, 100), nos = new Set((Array.isArray(b.nos) ? b.nos : []).map(String)); if (!nos.size) return fail(res, 400, 'Не выбрано ни одной точки');
+      let n = 0; for (const x of P) if (nos.has(x.no)) { x.ptype = v; n++; }
+      for (const j of Object.values(db.jobs)) for (const pl of j.places || []) if (pl.dtNo && nos.has(pl.dtNo)) pl.ptype = v;
+      saveDb(); return send(res, 200, { ok: true, count: n, rev: db.rev });
+    }
     /* a mark about what the work at a point needs: special vehicles or own fencing; goes to the same points in works */
     if (m === 'PATCH' && p[2] === 'need') {
       if (!canEdit(user)) return fail(res, 403, 'Ставить пометки может администратор или руководитель');
@@ -2224,12 +2234,13 @@ async function apiInner(req, res, url) {
       if (!(Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat || lng))) return fail(res, 400, 'Неверные координаты');
       pt.no = nn; pt.lat = Math.round(lat * 1e6) / 1e6; pt.lng = Math.round(lng * 1e6) / 1e6;
       if (b.road !== undefined) pt.road = String(b.road || '').trim().slice(0, 200);
+      if (b.ptype !== undefined) pt.ptype = String(b.ptype || '').trim().slice(0, 100);   // «Тип точки» — a free name (шкаф, опора, камера…)
       if (b.cats !== undefined) { const cats = (Array.isArray(b.cats) ? b.cats : []).filter(c => ['mkad', 'ttk', 'bridge', 'other'].includes(c));
         if (cats.includes('other') && !String(b.other || '').trim()) return fail(res, 400, 'Укажите, что именно «другое»');
         pt.cats = cats.includes('other') ? ['other'] : cats; pt.other = cats.includes('other') ? String(b.other).trim().slice(0, 300) : ''; pt.dist = null; delete pt.checkedAt; delete pt.checkedBy; delete pt.checkedWas; }
       pt.editedAt = new Date().toISOString(); pt.editedBy = user.id;
       let jobsN = 0;
-      for (const j of Object.values(db.jobs || {})) { let ch = false; for (const pl of j.places || []) if (pl.dtNo === oldNo) { pl.dtNo = pt.no; pl.lat = pt.lat; pl.lng = pt.lng; pl.road = pt.road || ''; pl.cats = (pt.cats || []).slice(); if (String(pl.label || '').startsWith(oldNo)) pl.label = pt.no + String(pl.label).slice(oldNo.length); ch = true; }
+      for (const j of Object.values(db.jobs || {})) { let ch = false; for (const pl of j.places || []) if (pl.dtNo === oldNo) { pl.dtNo = pt.no; pl.lat = pt.lat; pl.lng = pt.lng; pl.road = pt.road || ''; pl.cats = (pt.cats || []).slice(); pl.ptype = pt.ptype || ''; if (String(pl.label || '').startsWith(oldNo)) pl.label = pt.no + String(pl.label).slice(oldNo.length); ch = true; }
         if (ch) { jobsN++; j.updatedAt = pt.editedAt; } }
       saveDb(); return send(res, 200, { ok: true, i: db.dt.points.indexOf(pt), point: pt, jobs: jobsN, rev: db.rev });
     }
@@ -2255,7 +2266,7 @@ async function apiInner(req, res, url) {
       const cats = (Array.isArray(b.cats) ? b.cats : []).filter(c => ['mkad', 'ttk', 'bridge', 'other'].includes(c));
       if (cats.includes('other') && !String(b.other || '').trim()) return fail(res, 400, 'Укажите, что именно «другое»');
       const pt = { no, lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6, cats: cats.includes('other') ? ['other'] : cats, other: cats.includes('other') ? String(b.other).trim().slice(0, 300) : '',
-        road: String(b.road || '').trim().slice(0, 200), bridge: '', dist: null, note: String(b.note || '').slice(0, 300), addedAt: new Date().toISOString(), addedBy: user.id };
+        road: String(b.road || '').trim().slice(0, 200), bridge: '', dist: null, note: String(b.note || '').slice(0, 300), ptype: String(b.ptype || '').trim().slice(0, 100), addedAt: new Date().toISOString(), addedBy: user.id };
       db.dt.points.push(pt); saveDb();
       return send(res, 200, { ok: true, i: db.dt.points.length - 1, point: pt, rev: db.rev });
     }
@@ -3003,7 +3014,7 @@ async function apiInner(req, res, url) {
       const j = db.jobs[id], c = cleanJob(patch), ck = Object.keys(c);
       // photos of a point taken for a list item that was renamed or removed become extra photos
       if (c.photoSpec) { const keep = new Set(c.photoSpec); for (const pl of (c.places || j.places || [])) { const src = (j.places || []).find(x => x.id === pl.id) || pl; const ph = src.photos; if (!ph) continue; for (const k of Object.keys(ph)) if (k !== '_extra' && !keep.has(k)) { ph._extra = [...(ph._extra || []), { ...ph[k], name: k + ' — ' + (ph[k].name || 'фото') }].slice(-20); delete ph[k]; } } }
-      if (c.places) { const old = new Map((j.places || []).map(x => [x.id, x])); c.places.forEach(x => { const o = old.get(x.id); if (o) ['photos', 'comment', 'reportAt', 'reportBy', 'doneAt', 'doneBy', 'notWorking', 'editedAt', 'editedBy'].forEach(k => { if (o[k] !== undefined) x[k] = o[k]; }); }); }
+      if (c.places) { const old = new Map((j.places || []).map(x => [x.id, x])); c.places.forEach(x => { const o = old.get(x.id); if (o) { ['photos', 'comment', 'reportAt', 'reportBy', 'doneAt', 'doneBy', 'notWorking', 'editedAt', 'editedBy', 'orig', 'moves', 'movedAt', 'movedBy', 'moveNote'].forEach(k => { if (o[k] !== undefined) x[k] = o[k]; }); if (x.ptype === undefined && o.ptype) x.ptype = o.ptype; } }); }
       const other = ck.filter(k => !JOB_WORKER_FIELDS.includes(k));
       if (other.length ? !mayEditJob(user, j) : !(mayEditJob(user, j) || onJob(user, j))) return fail(res, 403, 'Недостаточно прав');
       if ('title' in c && !c.title) return fail(res, 400, 'Укажите название проекта');
@@ -3387,7 +3398,7 @@ function cleanPrefs(b){
   if (['system', 'light', 'dark', 'telecom', 'pink', 'engineer', 'upr', 'anime', 'xp', 'w98'].includes(b.theme)) o.theme = b.theme;
   if ([1, 1.1, 1.2, 1.35].includes(Number(b.scale))) o.scale = Number(b.scale);
   if (['pin', 'dot'].includes(b.marker)) o.marker = b.marker;
-  if (['type', 'need', 'person'].includes(b.dtColor)) o.dtColor = b.dtColor;
+  if (['type', 'ptype', 'need', 'person'].includes(b.dtColor)) o.dtColor = b.dtColor;
   if (/^[a-z]{2,10}$/.test(String(b.start || ''))) o.start = String(b.start);
   if (b.dtShow && typeof b.dtShow === 'object') o.dtShow = Object.fromEntries(Object.entries(b.dtShow).filter(([k]) => /^[a-z_]{2,20}$/.test(k)).slice(0, 30).map(([k, v]) => [k, !!v]));
   if (b.colors && typeof b.colors === 'object') o.colors = Object.fromEntries(Object.entries(b.colors).filter(([k, v]) => /^[a-z_]{2,20}$/.test(k) && HEX(v)).slice(0, 30).map(([k, v]) => [k, HEX(v)]));
