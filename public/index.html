@@ -4512,6 +4512,16 @@ const dtMarkOk = p => !ui.dtMarkType || dtTypeOk(p, ui.dtMarkType);
 const dtPtOk = p => !ui.dtPT || (ui.dtPT === '_' ? !p.ptype : (p.ptype || '') === ui.dtPT);
 const dtMatch = p => dtPtOk(p) && (!ui.dtJob || (dtJobSet() || new Set()).has(p.no)) && (ui.dtMarking ? dtMarkOk(p) : dtNeedOk(p)) && dtAsgOk(p) && (!ui.dtOnlySel || dtSel.has(p.no)) && (!ui.dtQ || String(p.no).toLowerCase().includes(ui.dtQ.toLowerCase()) || (p.road + ' ' + p.bridge).toLowerCase().includes(ui.dtQ.toLowerCase()));
 let dtFitted = false;
+/* where the points stand most densely: a grid of about 1/25 of the spread (not finer than ~500 m); the cell with the most points
+   together with its neighbours gives the area the map opens on */
+function dtDense(P){
+  const all = L.latLngBounds(P.map(p => [p.lat, p.lng])); if (P.length < 20) return all;
+  const span = Math.max(all.getNorth() - all.getSouth(), (all.getEast() - all.getWest()) * 0.56), c = Math.max(span / 25, 0.005), key = (a, b) => a + ':' + b, G = new Map();
+  P.forEach(p => { const k = key(Math.floor(p.lat / c), Math.floor(p.lng / (c / 0.56))); G.set(k, (G.get(k) || 0) + 1); });
+  let best = null, bn = -1; for (const k of G.keys()) { const [a, b] = k.split(':').map(Number); let n = 0; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) n += G.get(key(a + i, b + j)) || 0; if (n > bn) { bn = n; best = [a, b]; } }
+  const Q = P.filter(p => Math.abs(Math.floor(p.lat / c) - best[0]) <= 1 && Math.abs(Math.floor(p.lng / (c / 0.56)) - best[1]) <= 1);
+  return Q.length ? L.latLngBounds(Q.map(p => [p.lat, p.lng])) : all;
+}
 function ensureDtMap(){
   if (dtMap || typeof L === 'undefined') return;
   dtMap = L.map('dtmap', { zoomControl:true, preferCanvas:true }).setView([55.7512, 37.6184], 10);
@@ -4751,8 +4761,8 @@ function renderDt(){
     if (show && ((byNeed ? nd : c !== 'road') || dtSel.has(p.no))) m.bringToFront();
   });
   [...dtMarks.keys()].forEach(k => { if (!seen.has(k)) { dtLayer.removeLayer(dtMarks.get(k)); dtMarks.delete(k); } });
-  if (ui.dtJobFit) { ui.dtJobFit = false; const V = P.filter(dtMatch); if (V.length) { dtFitted = true; dtMap.fitBounds(L.latLngBounds(V.map(p => [p.lat, p.lng])).pad(0.1), { maxZoom: 16 }); } }
-  if (!dtFitted && P.length) { dtFitted = true; dtMap.fitBounds(L.latLngBounds(P.map(p => [p.lat, p.lng])).pad(0.05)); }
+  if (ui.dtJobFit) { ui.dtJobFit = false; const V = P.filter(dtMatch); if (V.length) { dtFitted = true; dtMap.fitBounds(dtDense(V).pad(0.1), { maxZoom: 16 }); } }
+  if (!dtFitted && P.length) { dtFitted = true; const V = P.filter(dtMatch); dtMap.fitBounds(dtDense(V.length ? V : P).pad(0.1), { maxZoom: 16 }); }
   const list = P.map((p, i) => [p, i]).filter(([p]) => dtMatch(p)).sort(([a], [b]) => (dtSel.has(b.no) - dtSel.has(a.no)) || (dtMode() === 'need' ? (!!DT_NEED[b.need]) - (!!DT_NEED[a.need]) || String(a.need || '').localeCompare(String(b.need || '')) : 0) || (dtFlagged(b) ? 2 : (b.cats || []).length ? 1 : 0) - (dtFlagged(a) ? 2 : (a.cats || []).length ? 1 : 0) || String(a.no).localeCompare(String(b.no), 'ru', { numeric:true }));
   $('dtlist').innerHTML = list.length ? list.slice(0, 400).map(([p, i]) => `<button class="pitem ${dtSel.has(p.no) ? 'sel' : ''}" data-act="dtFly" data-id="${i}" aria-pressed="${dtSel.has(p.no)}"><span class="dot" style="background:${dtFill(p)}${(p.cats || []).includes('check') ? ';box-shadow:0 0 0 2px ' + DT_COLOR.check : ''}"></span><span style="min-width:0"><b>${dtSel.has(p.no) ? '☑ ' : ''}${esc(p.no)}${DT_NEED[p.need] ? ` <span class="wneed" style="--c:${needColor(p.need)}">${esc(DT_NEED_SHORT[p.need])}</span>` : ''}</b><small>${esc([...dtGroups(p).map(c => dtGroupLabel(c, p)), ...((p.cats || []).includes('check') ? ['проверить'] : [])].join(' · '))}${[...new Set([p.bridge, p.road].filter(Boolean))].map(x => ' · ' + esc(x)).join('')}${p.assignee ? ` · <span style="color:${dtPersonColor(p.assignee)};font-weight:600">${esc(who(p.assignee))}</span>` : ''}</small>${dtAddr(p) ? `<small class="dim">📍 ${esc(dtAddr(p))}</small>` : ''}</span></button>`).join('') + (list.length > 400 ? `<div class="empty" style="border:0;padding:12px">Показаны первые 400 из ${list.length}. Уточните поиск.</div>` : '')
     : `<div class="empty" style="border:0">${P.length ? 'Нет точек по этому фильтру.' : 'Точек пока нет.'}</div>`;
