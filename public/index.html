@@ -1334,7 +1334,7 @@ body.no-edit .g-task .g-lab,body.no-edit .bar,body.no-edit .tlist li{pointer-eve
 .elres div{display:flex;flex-direction:column}.elres small{color:var(--ink-2);font-size:12px}.elres b{font-size:22px}
 .elres.ok{background:rgba(46,160,67,.10);border-color:rgba(46,160,67,.45)}.elres.warn{background:rgba(214,150,0,.12);border-color:rgba(214,150,0,.5)}.elres.bad{background:rgba(211,47,47,.10);border-color:rgba(211,47,47,.5)}
 .elpts{margin-bottom:10px}.elpts summary{cursor:pointer;margin-bottom:6px}
-.dtnos{display:inline-flex;gap:6px;align-items:center}.dtnos .in{width:min(320px,60vw)}.etjt td.r,.etjt th.r{text-align:right;white-space:nowrap}.etjt .etjof{text-align:center;border-bottom:1px solid var(--rule-2)}.etjt tr.etjg td{background:var(--paper);padding-top:10px}.etjt .etjleft summary{cursor:pointer;list-style:none}.etjt .etjleft summary::-webkit-details-marker{display:none}.etjt .etjleft b{font-size:16px}.etjt .etjleft .etjp{justify-content:flex-end;margin-top:4px}.etjt tr.etjtot td{border-top:2px solid var(--rule)}.d2box{margin-bottom:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}.d2box h3{margin:0}.d2map select{min-width:240px}.d2sum{flex-wrap:wrap;gap:6px}.etjl{display:flex;flex-direction:column;gap:10px}.etj{padding:12px 14px}.etjh{display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap}.etjw{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}.etjw li{border-top:1px solid var(--rule-2);padding-top:8px;display:flex;flex-direction:column;gap:3px}.etjp{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}.etpt{border:1px solid var(--rule);background:var(--paper);border-radius:999px;padding:1px 9px;font-size:13px;cursor:pointer;color:inherit}.etpt small{color:var(--ink-2)}.etlist{display:flex;flex-direction:column;gap:10px}.etcard{background:var(--sheet);color:var(--ink);border:1px solid var(--rule);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.dtnos{display:inline-flex;gap:6px;align-items:center}.dtnos .in{width:min(320px,60vw)}.etjt td.r,.etjt th.r{text-align:right;white-space:nowrap}.etjt .etjof{text-align:center;border-bottom:1px solid var(--rule-2)}.etjt tr.etjg td{background:var(--paper);padding-top:10px}.etjt .etjleft summary{cursor:pointer;list-style:none}.etjt .etjleft summary::-webkit-details-marker{display:none}.etjt .etjleft b{font-size:16px}.etjt .etjleft .etjp{justify-content:flex-end;margin-top:4px}.etjt tr.etjtot td{border-top:2px solid var(--rule)}.d2box{margin-bottom:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}.d2box h3{margin:0}.d2map select{min-width:240px}.d2sum{flex-wrap:wrap;gap:6px}.reqbox summary{cursor:pointer;font-weight:600}.reqkv dt{min-width:200px}.m15t td{padding:3px 4px}.m15t .in{min-width:0}.m15t td:first-child .in{min-width:220px}.etjl{display:flex;flex-direction:column;gap:10px}.etj{padding:12px 14px}.etjh{display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap}.etjw{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}.etjw li{border-top:1px solid var(--rule-2);padding-top:8px;display:flex;flex-direction:column;gap:3px}.etjp{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}.etpt{border:1px solid var(--rule);background:var(--paper);border-radius:999px;padding:1px 9px;font-size:13px;cursor:pointer;color:inherit}.etpt small{color:var(--ink-2)}.etlist{display:flex;flex-direction:column;gap:10px}.etcard{background:var(--sheet);color:var(--ink);border:1px solid var(--rule);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
 .etcard.done{opacity:.8}.eth{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.etnote{white-space:pre-wrap;font-size:14px}.etmeta{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;font-size:14px}
 .etform{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px 12px;align-items:end;border-top:1px dashed var(--rule);padding-top:8px}.etform label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--ink-2)}
 .etform .wide,.etform .row-g,.etform .etwarn{grid-column:1/-1}.etwarn{margin:0;color:var(--warn);font-size:13px}.etact{flex-wrap:wrap}
@@ -1849,9 +1849,9 @@ const inStockGroup = v => STOCK_VIEWS.includes(v) || (['checks', 'trips', 'cps']
 const planTabsList = () => [['plan', 'План-график', can('plan')], ['staffp', 'По проектам', isHead() && can('staffp')], ['staff', 'Сотрудники', isHead() && can('staff')]].filter(x => x[2]);
 const planTabs = () => `<nav class="seg stabs" aria-label="Планирование и аналитика">${planTabsList().map(([k, l]) => `<a href="#${k}" class="${ui.view === k ? 'on' : ''}" ${ui.view === k ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
 /* «Администрирование» (the administrator): users, the initial balances from 1C, the files of the organization */
-const ADMIN_VIEWS = ['users', 'admInit', 'admFiles', 'audit'];
+const ADMIN_VIEWS = ['users', 'admInit', 'admFiles', 'audit', 'orgreq'];
 function adminTabs(){
-  const T = [['users', 'Пользователи'], ...(reqMode() || ipMode() ? [] : [['admInit', 'Начальные остатки']]), ['admFiles', 'Файлы'], ['audit', '🕘 История изменений']];
+  const T = [['users', 'Пользователи'], ...(reqMode() || ipMode() ? [] : [['admInit', 'Начальные остатки']]), ['admFiles', 'Файлы'], ['orgreq', '🏢 Реквизиты организации'], ['audit', '🕘 История изменений']];
   return `<nav class="seg stabs" aria-label="Разделы администрирования">${T.map(([k, l]) => `<a href="#${k}" class="${ui.view === k ? 'on' : ''}" ${ui.view === k ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
 }
 function vAdmInit(){
@@ -1979,7 +1979,7 @@ function render(){
   if (onMap) { V.innerHTML = ''; if (changed) animateView($('mapView')); return renderMap(); }
   if (onDt) { V.innerHTML = ''; if (changed) animateView($('dtView')); return renderDt(); }
   if (onW) { V.innerHTML = ''; if (changed) { animateView($('wView')); wFitted = false; } return renderW(); }
-  V.innerHTML = IP_VIEWS.includes(ui.view) ? vIp(ui.view) : (inStockGroup(ui.view) ? stockTabs() : PLAN_VIEWS.includes(ui.view) && !isWorker() ? planTabs() : ui.view === 'devs' && !isWorker() ? notesTabsBar('devs') : ADMIN_VIEWS.includes(ui.view) ? adminTabs() : TR_VIEWS.includes(ui.view) ? trTabs() : REF_VIEWS.includes(ui.view) ? refTabs() : '') + (ui.view === 'draw' ? vDraw() : ui.view === 'vault' ? vVault() : ui.view === 'netshare' ? vNetshare() : ui.view === 'ssh' ? vSsh() : ui.view === 'snmap' ? modsBar('snmap') + vSnmap() : ui.view === 'match' ? modsBar('match') + vMatch() : ui.view === 'd2' ? modsBar('d2') + (isHead() ? vD2() : '<div class="empty">Модуль для руководителя</div>') : ui.view === 'mods' ? vMods() : ui.view === 'admInit' ? vAdmInit() : ui.view === 'reqeq' ? vReqEq() : ui.view === 'tor' ? vTor() : ui.view === 'disp' ? vDisp() : ui.view === 'trep' ? vTrep() : ui.view === 'tmine' ? vTmine() : ui.view === 'trips' ? vTrips() : ui.view === 'refs' ? vRefs() : ui.view === 'checks' ? vChecks() : ui.view === 'transport' ? vTransport() : ui.view === 'tparts' ? vParts() : ui.view === 'wover' ? vWOver() : ui.view === 'reqdocs' ? vReqDocs() : ui.view === 'mytasks' ? vWorkerMy() : ui.view === 'msgs' ? vMsgs() : ui.view === 'etasks' ? vETasks() : ui.view === 'est' ? vEst() : ui.view === 'calc' ? vCalc() : ui.view === 'prodscr' ? vProdScr() : ui.view === 'admFiles' ? vAdmFiles() : ui.view === 'audit' ? vAudit() : ui.view === 'pay' ? vPay() : ui.view === 'plan' ? vPlan() : ui.view === 'users' ? vUsers() : ui.view === 'cps' ? vCps() : ui.view === 'works' ? vWorkList() : ui.view === 'stock' ? vStock() : ui.view === 'orgs' ? vOrgs() : ui.view === 'trials' ? vTrials() : ui.view === 'server' ? vServer() : ui.view === 'notes' ? vNotes() : ui.view === 'wo' ? vWoList() : ui.view === 'staff' ? vStaff() : ui.view === 'staffp' ? vStaffProj() : ui.view === 'req' ? vReq() : ui.view === 'labels' ? vLabels() : ui.view === 'devs' ? vDevs() : ui.view === 'inc' ? vIncView() : vOrders());
+  V.innerHTML = IP_VIEWS.includes(ui.view) ? vIp(ui.view) : (inStockGroup(ui.view) ? stockTabs() : PLAN_VIEWS.includes(ui.view) && !isWorker() ? planTabs() : ui.view === 'devs' && !isWorker() ? notesTabsBar('devs') : ADMIN_VIEWS.includes(ui.view) ? adminTabs() : TR_VIEWS.includes(ui.view) ? trTabs() : REF_VIEWS.includes(ui.view) ? refTabs() : '') + (ui.view === 'draw' ? vDraw() : ui.view === 'vault' ? vVault() : ui.view === 'netshare' ? vNetshare() : ui.view === 'ssh' ? vSsh() : ui.view === 'snmap' ? modsBar('snmap') + vSnmap() : ui.view === 'match' ? modsBar('match') + vMatch() : ui.view === 'd2' ? modsBar('d2') + (isHead() ? vD2() : '<div class="empty">Модуль для руководителя</div>') : ui.view === 'mods' ? vMods() : ui.view === 'admInit' ? vAdmInit() : ui.view === 'reqeq' ? vReqEq() : ui.view === 'tor' ? vTor() : ui.view === 'disp' ? vDisp() : ui.view === 'trep' ? vTrep() : ui.view === 'tmine' ? vTmine() : ui.view === 'trips' ? vTrips() : ui.view === 'refs' ? vRefs() : ui.view === 'checks' ? vChecks() : ui.view === 'transport' ? vTransport() : ui.view === 'tparts' ? vParts() : ui.view === 'wover' ? vWOver() : ui.view === 'reqdocs' ? vReqDocs() : ui.view === 'mytasks' ? vWorkerMy() : ui.view === 'msgs' ? vMsgs() : ui.view === 'etasks' ? vETasks() : ui.view === 'est' ? vEst() : ui.view === 'calc' ? vCalc() : ui.view === 'prodscr' ? vProdScr() : ui.view === 'admFiles' ? vAdmFiles() : ui.view === 'audit' ? vAudit() : ui.view === 'orgreq' ? vOrgReq() : ui.view === 'pay' ? vPay() : ui.view === 'plan' ? vPlan() : ui.view === 'users' ? vUsers() : ui.view === 'cps' ? vCps() : ui.view === 'works' ? vWorkList() : ui.view === 'stock' ? vStock() : ui.view === 'orgs' ? vOrgs() : ui.view === 'trials' ? vTrials() : ui.view === 'server' ? vServer() : ui.view === 'notes' ? vNotes() : ui.view === 'wo' ? vWoList() : ui.view === 'staff' ? vStaff() : ui.view === 'staffp' ? vStaffProj() : ui.view === 'req' ? vReq() : ui.view === 'labels' ? vLabels() : ui.view === 'devs' ? vDevs() : ui.view === 'inc' ? vIncView() : vOrders());
   if (changed) animateView(V);
   if (ui.view === 'draw') setTimeout(initDraw, 0);
   if (V.querySelector('.wtable')) wlClamp();
@@ -3118,6 +3118,8 @@ function cpDetail(c){
         <div class="acts"><button class="icon" data-act="editContact" data-id="${c.id}|${k.id}" aria-label="Изменить контакт" title="Изменить">✎</button>${armBtn('ct:'+k.id,'✕','delContact',c.id+'|'+k.id,'icon')}</div>
       </div>`).join('')}</div>` : '<p class="dim" style="margin:0">Контактов пока нет.</p>'}
   </section>
+  <section class="card"><div class="ch"><h3>🏢 Реквизиты</h3><div class="row-g"><button class="btn sm" data-act="reqCopy" data-id="${c.id}">📋 Скопировать</button><button class="btn sm" data-act="editCp" data-id="${c.id}">Изменить</button></div></div>
+    ${reqView(cpReq(c)) || '<p class="dim" style="margin:0">Реквизиты не заполнены — «Изменить» → «Реквизиты».</p>'}</section>
   <section class="card"><div class="ch"><h3>Договоры <span class="dim">${ks.length||''}</span></h3><button class="btn sm primary" data-act="newContract" data-id="${c.id}">+ Договор</button></div>
     ${ks.length ? `<ul class="files">${ks.map(k => `<li>${k.file ? `<a href="${esc(fileUrl(k.file))}" target="_blank" rel="noopener">` : '<span style="flex:1">'}Договор № ${esc(k.number || 'б/н')}${k.date ? ' от ' + fmtD(k.date) : ''}${k.file ? '</a>' : '</span>'}<small>${esc([k.subject, k.file && k.file.name, k.file && fmtSize(k.file.size)].filter(Boolean).join(' · '))}</small>${armBtn('k:'+k.id,'✕','delContract',c.id+'|'+k.id,'icon')}</li>`).join('')}</ul>` : '<p class="dim" style="margin:0">Договоры не загружены.</p>'}
   </section>
@@ -3726,18 +3728,114 @@ function etCard(t){
 }
 /* «Назначенные работы» (in «Задачи сотрудникам»): by employee — the works and the points of works assigned to him (open / done),
    and the points of «Карты объектов» with him as the executor that are not in a work yet */
+/* ===== Реквизиты (контрагента и своей организации) и «Накладная на отпуск материалов на сторону» (М-15) ===== */
+const REQ_F = [['full', 'Полное наименование'], ['inn', 'ИНН'], ['kpp', 'КПП'], ['ogrn', 'ОГРН / ОГРНИП'], ['okpo', 'ОКПО'], ['addr', 'Юридический адрес'], ['paddr', 'Почтовый (фактический) адрес'],
+  ['bank', 'Банк'], ['bik', 'БИК'], ['acc', 'Расчётный счёт'], ['corr', 'Корр. счёт'], ['head', 'Руководитель (должность, ФИО)'], ['acct', 'Главный бухгалтер'], ['phone', 'Телефон'], ['email', 'Эл. почта']];
+const WIDE_REQ = new Set(['full', 'addr', 'paddr', 'bank', 'head']);
+const reqFields = (o, pre, skip = []) => REQ_F.filter(([k]) => !skip.includes(k)).map(([k, l]) => `<label class="${WIDE_REQ.has(k) ? 'wide' : ''}">${l}<input class="in ${['inn', 'kpp', 'ogrn', 'okpo', 'bik', 'acc', 'corr'].includes(k) ? 'mono' : ''}" data-${pre}="${k}" value="${esc((o || {})[k] || '')}"></label>`).join('');
+const reqRead = (root, pre) => Object.fromEntries([...root.querySelectorAll(`[data-${pre}]`)].map(i => [i.dataset[pre], i.value.trim()]).filter(([, v]) => v));
+// the requisites of a counterparty (its INN and name are its own fields)
+const cpReq = c => c ? { ...(c.req || {}), full: (c.req || {}).full || c.name, inn: c.inn || (c.req || {}).inn || '' } : {};
+const orgReq = () => ({ full: me?.org?.name || '', ...(META.orgReq || {}) });
+const reqLine = (r, keys = ['full', 'inn', 'kpp', 'addr', 'phone']) => keys.map(k => r[k] ? (k === 'inn' ? 'ИНН ' : k === 'kpp' ? 'КПП ' : k === 'phone' ? 'тел. ' : '') + r[k] : '').filter(Boolean).join(', ');
+const reqText = r => REQ_F.filter(([k]) => r[k]).map(([k, l]) => `${l}: ${r[k]}`).join('\n');
+const reqView = r => { const L = REQ_F.filter(([k]) => r[k]); return L.length ? `<dl class="kv reqkv">${L.map(([k, l]) => `<dt>${l}</dt><dd class="${['inn', 'kpp', 'ogrn', 'okpo', 'bik', 'acc', 'corr'].includes(k) ? 'mono' : ''}">${esc(r[k])}</dd>`).join('')}</dl>` : ''; };
+/* «Реквизиты организации» (Администрирование) */
+function vOrgReq(){
+  const r = orgReq(), ad = me.role === 'admin';
+  return `<section class="card" style="max-width:900px"><div class="ch"><h3>Реквизиты организации</h3>${META.orgReq?.at ? `<small class="dim">изменены ${fmtDT(META.orgReq.at)} · ${esc(who(META.orgReq.by))}</small>` : ''}</div>
+    <p class="dim" style="margin:0 0 10px">Подставляются в документы — накладную М-15 (отправитель) и другие.</p>
+    <div class="form" id="orgreq">${reqFields(r, 'oq')}</div>
+    <div class="row-g" style="margin-top:10px">${ad ? '<button class="btn primary" data-act="orgReqSave">Сохранить реквизиты</button>' : '<span class="dim">Изменяет администратор</span>'}<button class="btn" data-act="reqCopy" data-id="org">📋 Скопировать реквизиты</button></div></section>`;
+}
+/* contractors of «Контрагенты» */
+const cpContractors = () => S.counterparties.filter(c => (c.roles || []).includes('contractor')).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+const cpName = id => S.counterparties.find(c => c.id === id)?.name || 'подрядчик';
+/* the waybills М-15 */
+let M15 = null;
+async function m15Load(){ try { M15 = (await api('GET', '/api/m15')).list || []; } catch(e) { M15 = []; } if (ui.view === 'etasks') render(); }
+const m15Of = (cpId, jobId) => (M15 || []).filter(x => x.cpId === cpId && (!jobId || x.jobId === jobId));
+const M15_VAT = { none: 'Без НДС', '20': 'НДС 20% сверх цены', in20: 'НДС 20% в т.ч. (цена с НДС)', '10': 'НДС 10% сверх цены', '0': 'НДС 0%' };
+function m15Calc(x){
+  return (x.lines || []).map(l => { const s = Math.round((l.qty || 0) * (l.price || 0) * 100) / 100;
+    if (x.vat === 'in20') { const v = Math.round(s * 20 / 120 * 100) / 100; return { ...l, sum: Math.round((s - v) * 100) / 100, vatSum: v, total: s }; }
+    const rate = x.vat === '20' ? 20 : x.vat === '10' ? 10 : 0, v = Math.round(s * rate) / 100; return { ...l, sum: s, vatSum: v, total: Math.round((s + v) * 100) / 100 }; });
+}
+function m15Form(d){
+  const x = d.id ? (M15 || []).find(e => e.id === d.id) : null, c = d.ctx || {}, cpId = x?.cpId || c.cpId || '', jobId = x?.jobId || c.jobId || '', j = jobOf(jobId);
+  const L = ui.m15Lines || (ui.m15Lines = (x?.lines || []).map(l => ({ ...l })));
+  if (!L.length) L.push({ name: '', unit: 'шт', qty: 1, price: 0 });
+  const vat = ui.m15Vat ?? (x?.vat || 'none'), calc = m15Calc({ lines: L, vat }), tot = calc.reduce((a, l) => a + l.total, 0), tv = calc.reduce((a, l) => a + l.vatSum, 0);
+  const or = orgReq(), cr = cpReq(S.counterparties.find(e => e.id === cpId));
+  return `<form class="d-body" data-form="m15" data-keep><div class="form">
+    <label>Номер<input class="in mono" id="m15-no" value="${x ? x.no : ''}" placeholder="авто"></label><label>Дата составления<input class="in" type="date" id="m15-date" value="${esc(x?.date || today())}"></label>
+    <label class="wide">Получатель (подрядчик)<select class="in" id="m15-cp">${cpContractors().map(e => `<option value="${e.id}" ${e.id === cpId ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></label>
+    <label class="wide">Работа<select class="in" id="m15-job"><option value="">— без работы —</option>${S.jobs.map(e => `<option value="${e.id}" ${e.id === jobId ? 'selected' : ''}>№ ${jobNo(e)} · ${esc(e.title)}</option>`).join('')}</select></label>
+    <label class="wide">Основание<input class="in" id="m15-basis" value="${esc(x?.basis ?? (j ? `Работа № ${jobNo(j)} «${j.title}»` : ''))}" placeholder="Договор № …, работа № …"></label>
+    <label>Отправитель (подразделение)<input class="in" id="m15-sender" value="${esc(x?.sender ?? 'Склад')}"></label><label>Получатель (подразделение)<input class="in" id="m15-receiver" value="${esc(x?.receiver ?? '')}"></label>
+    <label>Через кого<input class="in" id="m15-via" value="${esc(x?.via ?? '')}" placeholder="ФИО, доверенность"></label><label>Код вида операции<input class="in mono" id="m15-op" value="${esc(x?.opCode ?? '')}"></label>
+    <label class="wide">НДС<select class="in" id="m15-vat">${Object.entries(M15_VAT).map(([k, l]) => `<option value="${k}" ${vat === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
+    <div class="box" style="font-size:13px"><b>Организация (отправитель):</b> ${esc(reqLine(or)) || '<span class="bad-t">реквизиты не заполнены — Администрирование → Реквизиты организации</span>'}<br><b>Получатель:</b> ${esc(reqLine(cr)) || '<span class="bad-t">реквизиты подрядчика не заполнены — Контрагенты → Изменить</span>'}</div>
+    <datalist id="m15-stock">${S.stock.map(it => `<option value="${esc(it.name)}">${esc(it.unit || '')}${it.price != null ? ' · ' + money(it.price) : ''}</option>`).join('')}</datalist>
+    <div class="tscroll"><table class="comp m15t"><thead><tr><th>Материал (наименование)</th><th>Номенкл. №</th><th>Ед.</th><th class="r">Кол-во</th><th class="r">Цена, ₽</th><th class="r">Сумма${vat !== 'none' && vat !== '0' ? ' с НДС' : ''}</th><th></th></tr></thead><tbody>
+      ${L.map((l, i) => `<tr><td><input class="in" list="m15-stock" data-m15="${i}|name" value="${esc(l.name || '')}" placeholder="Начните вводить — подсказки со склада"></td><td><input class="in mono" data-m15="${i}|code" value="${esc(l.code || '')}" style="width:110px"></td><td><input class="in" data-m15="${i}|unit" value="${esc(l.unit || '')}" style="width:60px"></td>
+        <td><input class="in mono r" data-m15="${i}|qty" value="${esc(String(l.qty ?? '').replace('.', ','))}" inputmode="decimal" style="width:80px"></td><td><input class="in mono r" data-m15="${i}|price" value="${esc(String(l.price ?? '').replace('.', ','))}" inputmode="decimal" style="width:100px"></td>
+        <td class="r mono" data-m15sum="${i}">${money(calc[i].total)}</td><td><button type="button" class="icon" data-act="m15Del" data-id="${i}" title="Убрать строку">✕</button></td></tr>`).join('')}
+      <tr><td colspan="5" class="r"><b>Всего${tv ? ` (в т.ч. НДС ${money(tv)})` : ''}</b></td><td class="r mono"><b id="m15-tot">${money(tot)}</b></td><td></td></tr></tbody></table></div>
+    <div class="row-g"><button type="button" class="btn sm" data-act="m15Add">＋ Строка</button></div>
+    <div class="form"><label>Отпуск разрешил<input class="in" id="m15-allowed" value="${esc(x?.allowed ?? (or.head || ''))}"></label><label>Главный бухгалтер<input class="in" id="m15-chief" value="${esc(x?.chief ?? (or.acct || ''))}"></label>
+      <label>Отпустил<input class="in" id="m15-issued" value="${esc(x?.issued ?? '')}"></label><label>Получил<input class="in" id="m15-received" value="${esc(x?.received ?? '')}"></label></div>
+    <div class="err" id="ferr"></div>
+    <div class="row-g"><button class="btn primary" type="submit">${x ? 'Сохранить' : 'Создать накладную'}</button>${x ? `<button type="button" class="btn" data-act="m15Print" data-id="${x.id}">🖨 Печать</button>${armBtn('m15:' + x.id, 'Удалить', 'm15Remove', x.id, 'btn danger')}` : ''}<button class="btn" type="button" data-act="close">Закрыть</button></div></form>`;
+}
+function m15Read(){ const g = id => $(id)?.value ?? ''; return { no: g('m15-no'), date: g('m15-date'), cpId: g('m15-cp'), jobId: g('m15-job'), basis: g('m15-basis'), sender: g('m15-sender'), receiver: g('m15-receiver'), via: g('m15-via'), opCode: g('m15-op'), vat: g('m15-vat'),
+  allowed: g('m15-allowed'), chief: g('m15-chief'), issued: g('m15-issued'), received: g('m15-received'), lines: (ui.m15Lines || []).filter(l => String(l.name || '').trim()).map(l => ({ ...l, qty: num(l.qty), price: num(l.price) })) }; }
+const ruSum = n => { const r = Math.round(n * 100), rub = Math.floor(r / 100), kop = r % 100; return `${rub.toLocaleString('ru-RU')} руб. ${String(kop).padStart(2, '0')} коп.`; };
+// the printed form (унифицированная форма № М-15, ОКУД 0315007)
+function m15Print(x){
+  const or = orgReq(), cr = cpReq(S.counterparties.find(e => e.id === x.cpId)), L = m15Calc(x), tot = L.reduce((a, l) => a + l.total, 0), tv = L.reduce((a, l) => a + l.vatSum, 0), d = x.date ? x.date.split('-').reverse().join('.') : '';
+  const td = v => `<td>${esc(v ?? '')}</td>`, tn = v => `<td class="n">${v === '' || v == null ? '' : esc(v)}</td>`, f2 = v => Number(v || 0).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), q = v => String(Math.round((v || 0) * 1000) / 1000).replace('.', ',');
+  const w = open('', '_blank'); if (!w) return toast('Браузер не дал открыть окно печати');
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>М-15 № ${x.no}</title><style>@page{size:A4 landscape;margin:10mm}body{font:11px Arial,sans-serif;color:#000;margin:0}
+  .top{display:flex;justify-content:space-between;align-items:flex-start}.uf{text-align:right;font-size:9px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #000;padding:2px 4px;vertical-align:top}th{font-weight:400;font-size:9px;text-align:center}
+  .n{text-align:right;white-space:nowrap}.h1{font-size:14px;font-weight:700;text-align:center;margin:6px 0}.k td{border:0;padding:1px 4px}.k .u{border-bottom:1px solid #000}.codes td{font-size:10px}.sig{margin-top:14px;display:grid;grid-template-columns:1fr 1fr;gap:12px 30px}.sig div{border-bottom:1px solid #000;min-height:18px;padding-top:12px}.sig small{display:block;font-size:8px;color:#333}</style></head><body>
+  <div class="top"><div></div><div class="uf">Типовая межотраслевая форма № М-15<br>Утверждена постановлением Госкомстата России от 30.10.97 № 71а</div></div>
+  <div class="h1">НАКЛАДНАЯ № ${esc(String(x.no))}<br>на отпуск материалов на сторону</div>
+  <table class="k"><tr><td style="width:130px">Организация</td><td class="u">${esc(reqLine(or, ['full', 'inn', 'kpp', 'addr']))}</td><td style="width:120px" class="n">по ОКПО</td><td style="width:110px;border:1px solid #000">${esc(or.okpo || '')}</td></tr></table>
+  <table class="codes" style="margin-top:6px"><tr><th>Дата составления</th><th>Код вида операции</th><th colspan="2">Отправитель</th><th colspan="2">Получатель</th><th>Ответственный за поставку (Ф.И.О.)</th></tr>
+    <tr><th></th><th></th><th>структурное подразделение</th><th>вид деятельности</th><th>структурное подразделение</th><th>вид деятельности</th><th></th></tr>
+    <tr>${td(d)}${td(x.opCode)}${td(x.sender)}${td('')}${td(x.receiver)}${td('')}${td(x.via)}</tr></table>
+  <table class="k" style="margin-top:6px"><tr><td style="width:130px">Основание</td><td class="u">${esc(x.basis || '')}</td></tr>
+    <tr><td>Кому</td><td class="u">${esc(reqLine(cr, ['full', 'inn', 'kpp', 'addr', 'phone']))}</td></tr><tr><td>Через кого</td><td class="u">${esc(x.via || '')}</td></tr></table>
+  <table style="margin-top:6px"><tr><th colspan="2">Корреспондирующий счёт</th><th colspan="2">Материальные ценности</th><th colspan="2">Единица измерения</th><th colspan="2">Количество</th><th rowspan="2">Цена, руб. коп.</th><th rowspan="2">Сумма без учёта НДС, руб. коп.</th><th rowspan="2">Сумма НДС, руб. коп.</th><th rowspan="2">Всего с учётом НДС, руб. коп.</th><th rowspan="2">Номер инвентарный</th><th rowspan="2">Номер паспорта</th><th rowspan="2">Порядковый номер записи по складской картотеке</th></tr>
+    <tr><th>счёт, субсчёт</th><th>код аналитического учёта</th><th>наименование</th><th>номенклатурный номер</th><th>код</th><th>наименование</th><th>надлежит отпустить</th><th>отпущено</th></tr>
+    <tr>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(n => `<th>${n}</th>`).join('')}</tr>
+    ${L.map(l => `<tr>${td(l.acct || '')}${td('')}${td(l.name)}${td(l.code)}${td('')}${td(l.unit)}${tn(q(l.qty))}${tn(q(l.qty))}${tn(f2(x.vat === 'in20' ? l.price / 1.2 : l.price))}${tn(f2(l.sum))}${tn(x.vat === 'none' ? 'без НДС' : f2(l.vatSum))}${tn(f2(l.total))}${td('')}${td('')}${td('')}</tr>`).join('')}
+    <tr><td colspan="9" class="n"><b>Итого</b></td>${tn(f2(L.reduce((a, l) => a + l.sum, 0)))}${tn(x.vat === 'none' ? 'без НДС' : f2(tv))}${tn(f2(tot))}<td colspan="3"></td></tr></table>
+  <p style="margin:8px 0 0">Всего отпущено <b>${L.length}</b> наименований на сумму <b>${ruSum(tot)}</b>${x.vat === 'none' ? ' (без НДС)' : `, в том числе сумма НДС <b>${ruSum(tv)}</b>`}</p>
+  <div class="sig"><div>Отпуск разрешил: ${esc(x.allowed || '')}<small>должность · подпись · расшифровка подписи</small></div><div>Главный (старший) бухгалтер: ${esc(x.chief || '')}<small>подпись · расшифровка подписи</small></div>
+    <div>Отпустил: ${esc(x.issued || '')}<small>должность · подпись · расшифровка подписи</small></div><div>Получил: ${esc(x.received || '')}<small>должность · подпись · расшифровка подписи</small></div></div>
+  <script>window.onload=()=>print()<\/script></body></html>`); w.document.close();
+}
+document.addEventListener('input', e => { const k = e.target?.dataset?.m15; if (!k) return; const [i, f] = k.split('|'), L = ui.m15Lines; if (!L || !L[+i]) return;
+  L[+i][f] = e.target.value;
+  if (f === 'name') { const it = S.stock.find(s2 => s2.name === e.target.value); if (it) { L[+i].unit = it.unit || L[+i].unit; if (it.price != null) L[+i].price = it.price; if (it.sku) L[+i].code = it.sku; const tr = e.target.closest('tr'); tr.querySelector('[data-m15$="|unit"]').value = L[+i].unit || ''; tr.querySelector('[data-m15$="|price"]').value = String(L[+i].price ?? '').replace('.', ','); tr.querySelector('[data-m15$="|code"]').value = L[+i].code || ''; } }
+  const vat = $('m15-vat')?.value || 'none', C = m15Calc({ lines: L.map(l => ({ ...l, qty: num(l.qty), price: num(l.price) })), vat });
+  C.forEach((l, j) => { const c = document.querySelector(`[data-m15sum="${j}"]`); if (c) c.textContent = money(l.total); }); const t = $('m15-tot'); if (t) t.textContent = money(C.reduce((a, l) => a + l.total, 0)); });
+document.addEventListener('change', e => { if (e.target?.id === 'm15-vat') { ui.m15Vat = e.target.value; e.target.blur(); renderDrawer(); } });
 function vEtJobs(){
   const q = (ui.etQ || '').trim().toLowerCase(), open = !ui.etjDone;
   if (!DT.loaded && !ui.etjDtAsk) { ui.etjDtAsk = true; loadDt().then(() => { if (ui.view === 'etasks' && ui.etTab === 'jobs') render(); }).catch(() => {}); }
   const rows = new Map(), row = uid => { if (!rows.has(uid)) rows.set(uid, { uid, jobs: new Map(), map: 0 }); return rows.get(uid); };
   S.jobs.filter(j => open ? j.status !== 'done' : true).forEach(j => {
     const P = j.places || [];
-    P.forEach(pl => { const u = pl.assignee; if (!u) return; const r = row(u), x = r.jobs.get(j.id) || { j, pts: [] }; x.pts.push(pl); r.jobs.set(j.id, x); });
+    P.forEach(pl => { for (const u of [pl.cpAssignee ? 'cp:' + pl.cpAssignee : null, pl.assignee].filter(Boolean)) { const r = row(u), x = r.jobs.get(j.id) || { j, pts: [] }; x.pts.push(pl); r.jobs.set(j.id, x); } });
     (j.workers || []).forEach(u => { const r = row(u); if (!r.jobs.has(j.id)) r.jobs.set(j.id, { j, pts: [] }); });
   });
   const inJobs = new Set(S.jobs.flatMap(j => (j.places || []).map(pl => pl.dtNo).filter(Boolean)));
-  (DT?.points || []).forEach(p => { if (p.assignee && !inJobs.has(p.no)) row(p.assignee).map++; });
-  let L = [...rows.values()].filter(r => STAFF.some(u => u.id === r.uid)).map(r => ({ ...r, u: STAFF.find(u => u.id === r.uid) }));
+  (DT?.points || []).forEach(p => { if (inJobs.has(p.no)) return; if (p.assignee) row(p.assignee).map++; if (p.cpAssignee) row('cp:' + p.cpAssignee).map++; });
+  if (M15 == null && !ui.m15Ask) { ui.m15Ask = true; m15Load(); }
+  let L = [...rows.values()].map(r => { if (r.uid.startsWith('cp:')) { const c = S.counterparties.find(e => e.id === r.uid.slice(3)); return c && { ...r, cp: c, u: { id: r.uid, name: c.name, role: 'cpc' } }; } const u = STAFF.find(x => x.id === r.uid); return u && { ...r, u }; }).filter(Boolean);
   if (q) L = L.filter(r => r.u.name.toLowerCase().includes(q) || [...r.jobs.values()].some(x => x.j.title.toLowerCase().includes(q) || x.pts.some(pl => (pl.label || '').toLowerCase().includes(q))));
   L.sort((a, b) => (['worker', 'contractor'].includes(b.u.role) - ['worker', 'contractor'].includes(a.u.role)) || a.u.name.localeCompare(b.u.name, 'ru'));
   const tot = L.reduce((a, r) => a + [...r.jobs.values()].reduce((b, x) => b + x.pts.filter(pl => !pl.doneAt).length, 0), 0);
@@ -3754,9 +3852,9 @@ function vEtJobs(){
   return head + `<div class="tblwrap card" style="padding:0"><table class="comp etjt"><thead><tr><th>Название работы</th><th class="r">Количество точек</th>${TY.length || noType ? `<th class="r etjof" colspan="${TY.length + (noType ? 1 : 0)}">из них по типу точки</th>` : ''}<th>Осталось точек</th></tr>
       ${TY.length || noType ? `<tr><th></th><th></th>${TY.map(t => `<th class="r">${esc(t)}</th>`).join('')}${noType ? '<th class="r dim">без типа</th>' : ''}<th></th></tr>` : ''}</thead><tbody>
     ${L.map(r => { const J = [...r.jobs.values()].sort((a, b) => (a.j.due || '9').localeCompare(b.j.due || '9')), all = J.flatMap(x => x.pts), left = all.filter(pl => !pl.doneAt);
-      return `<tr class="etjg"><td colspan="${cols - 1}"><b>👷 ${esc(r.u.name)}</b> <small class="dim">${esc(ROLE_NAMES[r.u.role] || '')}</small> · точек ${all.length}, осталось ${left.length}${r.map ? ` · <button class="linkish" data-act="etjMap" data-id="${r.uid}" title="Назначены на «Карте объектов», но ещё не добавлены в работу">🗺 на карте, не в работе: ${r.map}</button>` : ''}</td><td class="r"><b>${left.length}</b> <small class="dim">осталось</small></td></tr>
+      return `<tr class="etjg"><td colspan="${cols - 1}"><b>${r.cp ? '🏢' : '👷'} ${esc(r.u.name)}</b> <small class="dim">${r.cp ? 'подрядчик (контрагент)' : esc(ROLE_NAMES[r.u.role] || '')}</small>${r.cp ? ` · <button class="linkish" data-act="m15New" data-id="${esc(r.cp.id)}|">📄 Накладная М-15</button>${m15Of(r.cp.id).length ? ` · накладных: ${m15Of(r.cp.id).map(x => `<button class="linkish" data-act="m15Open" data-id="${x.id}">№ ${x.no}</button>`).join(', ')}` : ''}` : ''} · точек ${all.length}, осталось ${left.length}${r.map && !r.cp ? ` · <button class="linkish" data-act="etjMap" data-id="${r.uid}" title="Назначены на «Карте объектов», но ещё не добавлены в работу">🗺 на карте, не в работе: ${r.map}</button>` : ''}</td><td class="r"><b>${left.length}</b> <small class="dim">осталось</small></td></tr>
         ${J.map(({ j, pts }) => { const lf = pts.filter(pl => !pl.doneAt);
-          return `<tr><td><button class="linkish" data-act="openJob" data-id="${j.id}">№ ${jobNo(j)} · ${esc(j.title)}</button> <span class="chip ${JOB_CHIP[j.status]}">${JOB_ST[j.status]}</span>${j.due ? ` <small class="${overdue(j) ? 'bad-t' : 'dim'}">срок ${fmtD(j.due)}</small>` : ''}</td>
+          return `<tr><td><button class="linkish" data-act="openJob" data-id="${j.id}">№ ${jobNo(j)} · ${esc(j.title)}</button>${r.cp ? ` <button class="btn sm" data-act="m15New" data-id="${esc(r.cp.id)}|${j.id}" title="Накладная на отпуск материалов подрядчику по этой работе">📄 М-15</button>${m15Of(r.cp.id, j.id).map(x => ` <button class="linkish" data-act="m15Open" data-id="${x.id}">№ ${x.no}</button>`).join('')}` : ''} <span class="chip ${JOB_CHIP[j.status]}">${JOB_ST[j.status]}</span>${j.due ? ` <small class="${overdue(j) ? 'bad-t' : 'dim'}">срок ${fmtD(j.due)}</small>` : ''}</td>
             <td class="r">${pts.length ? cell(pts) : '<small class="dim">работник, точек нет</small>'}</td>${typeCells(pts)}
             <td class="r etjleft">${lf.length ? `<details><summary><b class="${overdue(j) ? 'bad-t' : ''}">${lf.length}</b> <small class="dim">из ${pts.length}</small></summary><div class="etjp">${lf.slice(0, 30).map(pl => `<button class="etpt" data-act="etjPt" data-id="${j.id}|${pl.id}" title="Открыть точку">${esc(pl.label || 'точка')}</button>`).join('')}${lf.length > 30 ? `<span class="dim">и ещё ${lf.length - 30}</span>` : ''}</div></details>` : pts.length ? '<span class="ok-t">0 · все выполнены</span>' : '<span class="dim">—</span>'}</td></tr>`; }).join('')}`; }).join('')}
     ${L.length > 1 ? (() => { const all = L.flatMap(r => [...r.jobs.values()].flatMap(x => x.pts)); return `<tr class="etjtot"><td><b>Итого</b></td><td class="r">${cell(all)}</td>${typeCells(all)}<td class="r"><b>${all.filter(pl => !pl.doneAt).length}</b> <small class="dim">из ${all.length}</small></td></tr>`; })() : ''}
@@ -4407,7 +4505,7 @@ function dtPopup(p, i){
     ${canCheckDt() ? `<label class="dtneed">Пометка<select class="in" data-dtneed="${esc(p.no)}"><option value="">— нет —</option>${Object.entries(DT_NEED).map(([k, l]) => `<option value="${k}" ${p.need === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
     ${p.road ? `<small>Дорога: ${esc(p.road)}</small>` : ''}${p.bridge && p.bridge !== p.road ? `<small>Эстакада: ${esc(p.bridge)}</small>` : ''}${p.dist != null ? `<small>До оси дороги: ~${p.dist} м</small>` : ''}
     <small class="mono">${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}</small>
-    <small>${p.assignee ? `Исполнитель: <b style="color:${dtPersonColor(p.assignee)}">${esc(who(p.assignee))}</b>${p.assignedAt ? ` · назначил ${esc(who(p.assignedBy))}, ${esc(fmtDT(p.assignedAt))}` : ''}` : '<span class="dim">Исполнитель не назначен</span>'}</small>
+    ${p.cpAssignee ? `<small>Подрядчик: <b>🏢 ${esc(cpName(p.cpAssignee))}</b></small>` : ''}<small>${p.assignee ? `Исполнитель: <b style="color:${dtPersonColor(p.assignee)}">${esc(who(p.assignee))}</b>${p.assignedAt ? ` · назначил ${esc(who(p.assignedBy))}, ${esc(fmtDT(p.assignedAt))}` : ''}` : '<span class="dim">Исполнитель не назначен</span>'}</small>
     ${canCheckDt() ? `<button class="linkish" data-act="dtSelOne" data-id="${esc(p.no)}">${dtSel.has(p.no) ? 'Убрать из выделения' : 'Добавить в выделение'}</button>` : ''}
     ${p.addedAt ? `<small class="dim">Добавлена вручную: ${esc(who(p.addedBy))}, ${esc(fmtDT(p.addedAt))}</small>` : ''}
     ${dtCheckBox(p, i)}
@@ -8554,6 +8652,7 @@ function renderDrawer(){
       <div class="wide"><span style="font-size:13px;color:var(--ink-2)">Роль</span><div class="row-g" style="margin-top:6px">${Object.entries(CP_ROLES).map(([k,l]) => `<label class="chk" style="flex-direction:row"><input type="checkbox" name="cp-role" value="${k}" ${roles.includes(k)?'checked':''}> ${l}</label>`).join('')}</div></div>
       <label>ИНН<input class="in mono" id="cp-inn" value="${v(c,'inn')}" inputmode="numeric" maxlength="12"></label>
       <label>Сайт<input class="in" id="cp-site" value="${v(c,'site')}" inputmode="url"></label>
+      <details class="wide reqbox" ${c?.req && Object.keys(c.req).length ? 'open' : ''}><summary>🏢 Реквизиты (для документов: накладная М-15 и др.)</summary><div class="form" style="margin-top:8px">${reqFields(c?.req, 'cq', ['inn'])}</div></details>
       ${c ? '' : `<div class="wide" style="font-size:13px;color:var(--ink-2);margin-top:4px">Первый контакт (можно не заполнять, контакты добавляются и потом)</div>
       <label class="wide">Контактное лицо<input class="in" id="cp-person"></label>
       <label>Телефон<input class="in" id="cp-phone" type="tel"></label>
@@ -8802,6 +8901,7 @@ function renderDrawer(){
       <div class="err" id="ferr"></div>
       <div class="row-g"><button class="btn danger" type="submit">Восстановить</button><button class="btn" type="button" data-act="close">Отмена</button></div></form>`;
   }
+  if (d.kind === 'm15') { const x = d.id && (M15 || []).find(e => e.id === d.id); D.innerHTML = dh(x ? `Накладная М-15 № ${x.no}` : 'Новая накладная М-15') + m15Form(d); return; }
   if (d.kind === 'dtAssign') {
     const sel = DT.points.filter(p => dtSel.has(p.no)), had = sel.filter(p => p.assignee);
     const W = STAFF.filter(u => u.role === 'worker' || u.role === 'contractor'), O = STAFF.filter(u => u.role === 'admin' || u.role === 'head' || u.role === 'office');
@@ -8810,6 +8910,7 @@ function renderDrawer(){
       <p style="margin:0">Выделено точек: <b>${sel.length}</b>${had.length ? ` · уже назначено: ${had.length} (${[...new Set(had.map(p => who(p.assignee)))].map(esc).join(', ')}) — назначение заменится` : ''}.</p>
       <div class="box"><h4>Работники</h4>${W.length ? W.map(opt).join('') : '<p class="dim" style="margin:0">Нет пользователей с ролью «Работник».</p>'}</div>
       ${O.length ? `<details class="box"><summary style="cursor:pointer">Другие сотрудники</summary><div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">${O.map(opt).join('')}</div></details>` : ''}
+      ${cpContractors().length ? `<div class="box"><h4>Подрядчики (из «Контрагентов»)</h4>${cpContractors().map(c => `<label class="chk" style="flex-direction:row;display:flex;gap:8px"><input type="radio" name="dta-who" value="cp:${c.id}"> <span>🏢 ${esc(c.name)} <small class="dim">— точек: ${DT.points.filter(p => p.cpAssignee === c.id).length}</small></span></label>`).join('')}</div>` : ''}
       ${had.length ? `<label class="chk" style="flex-direction:row;display:flex;gap:8px"><input type="radio" name="dta-who" value=""> <span class="bad-t">Снять назначение с выделенных точек</span></label>` : ''}
       <p class="hint" style="margin:0">Исполнитель виден в окне точки и в списке, по нему работает фильтр. Чтобы точки появились у работника в «Моих задачах», запишите их в работу кнопкой «Сохранить точки в БД» → «Выделенные».</p>
       <div class="err" id="ferr"></div>
@@ -9269,7 +9370,7 @@ async function onSubmit(e){
     if (kind === 'cp') {
       const name = val('cp-name'); if (!name) return fail('Укажите название контрагента.');
       const same = cpByName(name); if (same && same.id !== d.id) return fail('Контрагент с таким названием уже есть.');
-      const data = { name, roles:[...f.querySelectorAll('[name=cp-role]:checked')].map(x => x.value), site:val('cp-site'), inn:val('cp-inn').replace(/\D/g, '') };
+      const data = { name, roles:[...f.querySelectorAll('[name=cp-role]:checked')].map(x => x.value), site:val('cp-site'), inn:val('cp-inn').replace(/\D/g, ''), req: reqRead(f, 'cq') };
       if (d.id) await upd('counterparties', d.id, data);
       else {
         const first = { id:uid(), name:val('cp-person'), phone:val('cp-phone'), email:val('cp-email') };
@@ -9381,13 +9482,16 @@ async function onSubmit(e){
       await upd('counterparties', d.id, { contracts:[...(c.contracts||[]), { id:uid(), number:val('k-num'), date:val('k-date'), subject:val('k-subj'), file:up, at:now }] });
       closeDrawer(); render(); toast('Договор загружен');
     }
+    if (kind === 'm15') { const body = m15Read(); if (!body.cpId) return fail('Выберите подрядчика.'); if (!body.lines.length) return fail('Добавьте материалы.');
+      const r = d.id ? await api('PATCH', '/api/m15/' + d.id, body) : await api('POST', '/api/m15', body);
+      await m15Load(); ui.m15Lines = r.item.lines.map(l => ({ ...l })); ui.m15Vat = undefined; openDrawer('m15', r.item.id); toast(d.id ? 'Накладная сохранена' : `Накладная № ${r.item.no} создана — можно печатать`); return; }
     if (kind === 'dtAssign') {
       const r = f.querySelector('[name=dta-who]:checked'); if (!r) return fail('Выберите исполнителя.');
       const nos = [...dtSel], to = r.value || null;
       const res = await api('PATCH', '/api/dt/assign', { nos, assignee: to });
       dtSel.clear(); ui.dtOnlySel = false; closeDrawer(); await loadDt();
       await refresh();
-      toast((to ? `Назначено ${res.count} точек: ${who(to)}` : `Назначение снято с ${res.count} точек`) + (res.inJobs ? ` (в работах обновлено мест: ${res.inJobs})` : ''));
+      toast((to ? `Назначено ${res.count} точек: ${String(to).startsWith('cp:') ? '🏢 ' + cpName(String(to).slice(3)) : who(to)}` : `Назначение снято с ${res.count} точек`) + (res.inJobs ? ` (в работах обновлено мест: ${res.inJobs})` : ''));
     }
     if (kind === 'dtAdd') {
       const no = val('dta-no'), m = /(-?\d+(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d+(?:[.,]\d+)?)/.exec(val('dta-xy'));
@@ -9415,7 +9519,7 @@ async function onSubmit(e){
       if (newOpen && newTitle && !newW.length) return fail('Для новой работы отметьте хотя бы одного работника.');
       if (!ids.length && !(newOpen && newTitle)) return fail('Отметьте работу.');
       const label = p => [p.no, ...dtGroups(p).map(c => dtGroupLabel(c, p).toLowerCase().replace(/^мкад/, 'МКАД').replace(/^ттк/, 'ТТК')), p.road].filter(Boolean).join(' · ');
-      const asPlace = p => ({ id:uid(), lat:p.lat, lng:p.lng, label:label(p), dtNo:p.no, cats:(p.cats || []).slice(), road:p.road || '', ...(p.ptype ? { ptype:p.ptype } : {}), ...(p.assignee ? { assignee:p.assignee } : {}), ...(DT_NEED[p.need] ? { need:p.need } : {}) });
+      const asPlace = p => ({ id:uid(), lat:p.lat, lng:p.lng, label:label(p), dtNo:p.no, cats:(p.cats || []).slice(), road:p.road || '', ...(p.ptype ? { ptype:p.ptype } : {}), ...(p.cpAssignee ? { cpAssignee:p.cpAssignee } : {}), ...(p.assignee ? { assignee:p.assignee } : {}), ...(DT_NEED[p.need] ? { need:p.need } : {}) });
       fail('Сохраняем…');
       let n = 0, jobsDone = 0;
       if (newOpen && newTitle) {
@@ -9890,6 +9994,14 @@ async function act(el){
     case 'vTab': ui.vtab = id; return render();
     case 'snCopy': { const [i, k] = id.split('|'), x = SNMAP.find(e => e.id === i); if (x) toast(await snCopyTxt(x[k]) ? `${({ imei: 'IMEI', sn: 'SN', iccid: 'ICCID', ip: 'IP-адрес' })[k]} скопирован` : 'Не удалось скопировать — выделите и скопируйте вручную'); return; }
     case 'snQr': ui.snQr = id; snRedraw(); return snQrCopy(id);
+    case 'orgReqSave': try { const r = await api('PUT', '/api/orgreq', { req: reqRead($('orgreq'), 'oq') }); META.orgReq = r.req; await refresh(); return toast('Реквизиты организации сохранены'); } catch(e) { return toast(errText(e)); }
+    case 'reqCopy': { const r = id === 'org' ? orgReq() : cpReq(S.counterparties.find(c => c.id === id)); const t = reqText(r); if (!t) return toast('Реквизиты не заполнены'); return toast((await snCopyTxt(t)) ? 'Реквизиты скопированы' : 'Не удалось скопировать'); }
+    case 'm15New': { const [cpId, jobId] = id.split('|'); ui.m15Lines = null; ui.m15Vat = undefined; return openDrawer('m15', null, { cpId, jobId }); }
+    case 'm15Open': { const x = (M15 || []).find(e => e.id === id); ui.m15Lines = x ? x.lines.map(l => ({ ...l })) : null; ui.m15Vat = undefined; return openDrawer('m15', id); }
+    case 'm15Add': (ui.m15Lines = ui.m15Lines || []).push({ name: '', unit: 'шт', qty: 1, price: 0 }); return renderDrawer();
+    case 'm15Del': (ui.m15Lines || []).splice(Number(id), 1); return renderDrawer();
+    case 'm15Print': { const x = (M15 || []).find(e => e.id === id); if (x) m15Print(x); return; }
+    case 'm15Remove': try { await api('DELETE', '/api/m15/' + id); await m15Load(); closeDrawer(); return toast('Накладная удалена'); } catch(e) { return toast(errText(e)); }
     case 'd2Add': { const v = ($('d2-new')?.value || '').trim(); if (!v) return toast('Впишите бригаду, как в Д2'); ui.d2Extra = [...new Set([...(ui.d2Extra || []), v])]; return render(); }
     case 'd2Del': { const d = { ...(ui.d2Draft || {}) }; delete d[id]; ui.d2Draft = d; ui.d2Extra = (ui.d2Extra || []).filter(x => x !== id); if (D2?.map?.[id]) { D2.map = { ...D2.map }; } return render(); }
     case 'd2Save': try { const map = Object.fromEntries(Object.entries(ui.d2Draft || {}).filter(([, v]) => v)); const r = await api('PUT', '/api/d2/map', { map }); D2.map = r.map; D2.log = r.log; ui.d2Draft = { ...r.map }; render(); return toast('Сопоставление сохранено'); } catch(e) { return toast(errText(e)); }
