@@ -4638,6 +4638,7 @@ function dtPopup(p, i){
     ${p.road ? `<small>Дорога: ${esc(p.road)}</small>` : ''}${p.bridge && p.bridge !== p.road ? `<small>Эстакада: ${esc(p.bridge)}</small>` : ''}${p.dist != null ? `<small>До оси дороги: ~${p.dist} м</small>` : ''}
     <small class="mono">${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}</small>
     ${p.cpAssignee ? `<small>Подрядчик: <b>🏢 ${esc(cpName(p.cpAssignee))}</b></small>` : ''}<small>${p.assignee ? `Исполнитель: <b style="color:${dtPersonColor(p.assignee)}">${esc(who(p.assignee))}</b>${p.assignedAt ? ` · назначил ${esc(who(p.assignedBy))}, ${esc(fmtDT(p.assignedAt))}` : ''}` : '<span class="dim">Исполнитель не назначен</span>'}</small>
+    ${canCheckDt() ? `<div class="row-g"><button class="btn sm primary" data-act="dtAssignOne" data-id="${esc(p.no)}">👤 ${p.assignee || p.cpAssignee ? 'Сменить исполнителя' : 'Назначить исполнителя'}</button></div>` : ''}
     ${canCheckDt() ? `<button class="linkish" data-act="dtSelOne" data-id="${esc(p.no)}">${dtSel.has(p.no) ? 'Убрать из выделения' : 'Добавить в выделение'}</button>` : ''}
     ${p.addedAt ? `<small class="dim">Добавлена вручную: ${esc(who(p.addedBy))}, ${esc(fmtDT(p.addedAt))}</small>` : ''}
     ${dtCheckBox(p, i)}
@@ -9046,15 +9047,15 @@ function renderDrawer(){
       <div class="row-g"><button class="btn primary" type="submit">Сохранить</button><button type="button" class="btn" data-act="close">Отмена</button></div></form>`; return; }
   if (d.kind === 'm15') { const x = d.id && (M15 || []).find(e => e.id === d.id); D.innerHTML = dh(x ? `Накладная М-15 № ${m15No(x.no)}` : 'Новая накладная М-15') + m15Form(d); return; }
   if (d.kind === 'dtAssign') {
-    const sel = DT.points.filter(p => dtSel.has(p.no)), had = sel.filter(p => p.assignee);
+    const one = d.ctx?.nos, SN = new Set(one || dtSel), sel = DT.points.filter(p => SN.has(p.no)), had = sel.filter(p => p.assignee || p.cpAssignee);
     const W = STAFF.filter(u => u.role === 'worker' || u.role === 'contractor'), O = STAFF.filter(u => u.role === 'admin' || u.role === 'head' || u.role === 'office');
     const opt = u => `<label class="chk" style="flex-direction:row;display:flex;gap:8px"><input type="radio" name="dta-who" value="${u.id}"> <span>${esc(u.name)} <small class="dim">— ${esc(ROLE_NAMES[u.role])}, точек: ${DT.points.filter(p => p.assignee === u.id).length}</small></span></label>`;
     D.innerHTML = dh('Назначить исполнителя') + `<form class="d-body" data-form="dtAssign">
-      <p style="margin:0">Выделено точек: <b>${sel.length}</b>${had.length ? ` · уже назначено: ${had.length} (${[...new Set(had.map(p => who(p.assignee)))].map(esc).join(', ')}) — назначение заменится` : ''}.</p>
+      <p style="margin:0">${one ? `Точка <b>${esc(one[0])}</b>` : `Выделено точек: <b>${sel.length}</b>`}${had.length ? ` · ${one ? 'сейчас' : 'уже назначено: ' + had.length} (${[...new Set(had.map(p => p.assignee ? who(p.assignee) : '🏢 ' + cpName(p.cpAssignee)))].map(esc).join(', ')}) — назначение заменится` : ''}.</p>
       <div class="box"><h4>Работники</h4>${W.length ? W.map(opt).join('') : '<p class="dim" style="margin:0">Нет пользователей с ролью «Работник».</p>'}</div>
       ${O.length ? `<details class="box"><summary style="cursor:pointer">Другие сотрудники</summary><div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">${O.map(opt).join('')}</div></details>` : ''}
       ${cpContractors().length ? `<div class="box"><h4>Подрядчики (из «Контрагентов»)</h4>${cpContractors().map(c => `<label class="chk" style="flex-direction:row;display:flex;gap:8px"><input type="radio" name="dta-who" value="cp:${c.id}"> <span>🏢 ${esc(c.name)} <small class="dim">— точек: ${DT.points.filter(p => p.cpAssignee === c.id).length}</small></span></label>`).join('')}</div>` : ''}
-      ${had.length ? `<label class="chk" style="flex-direction:row;display:flex;gap:8px"><input type="radio" name="dta-who" value=""> <span class="bad-t">Снять назначение с выделенных точек</span></label>` : ''}
+      ${had.length ? `<label class="chk" style="flex-direction:row;display:flex;gap:8px"><input type="radio" name="dta-who" value=""> <span class="bad-t">Снять назначение ${one ? 'с точки' : 'с выделенных точек'}</span></label>` : ''}
       <p class="hint" style="margin:0">Исполнитель виден в окне точки и в списке, по нему работает фильтр. Чтобы точки появились у работника в «Моих задачах», запишите их в работу кнопкой «Сохранить точки в БД» → «Выделенные».</p>
       <div class="err" id="ferr"></div>
       <div class="row-g"><button class="btn primary" type="submit">Назначить</button><button class="btn" type="button" data-act="close">Отмена</button></div></form>`;
@@ -9649,9 +9650,9 @@ async function onSubmit(e){
       await m15Load(); ui.m15Lines = r.item.lines.map(l => ({ ...l })); ui.m15Vat = undefined; openDrawer('m15', r.item.id); setTimeout(() => { const B = document.querySelectorAll('#drawer [data-form=m15] .row-g'), last = B[B.length - 1], btn = last?.querySelector('[data-act=m15Print]'); btn?.focus({ preventScroll: true }); last?.scrollIntoView({ block: 'end' }); }, 80); toast(d.id ? 'Накладная сохранена' : `Накладная № ${m15No(r.item.no)} создана — можно печатать`); return; }
     if (kind === 'dtAssign') {
       const r = f.querySelector('[name=dta-who]:checked'); if (!r) return fail('Выберите исполнителя.');
-      const nos = [...dtSel], to = r.value || null;
+      const one = d.ctx?.nos, nos = one ? [...one] : [...dtSel], to = r.value || null;
       const res = await api('PATCH', '/api/dt/assign', { nos, assignee: to });
-      dtSel.clear(); ui.dtOnlySel = false; closeDrawer(); await loadDt();
+      if (!one) { dtSel.clear(); ui.dtOnlySel = false; } closeDrawer(); await loadDt();
       await refresh();
       toast((to ? `Назначено ${res.count} точек: ${String(to).startsWith('cp:') ? '🏢 ' + cpName(String(to).slice(3)) : who(to)}` : `Назначение снято с ${res.count} точек`) + (res.inJobs ? ` (в работах обновлено мест: ${res.inJobs})` : ''));
     }
@@ -10036,6 +10037,7 @@ async function act(el){
     case 'dtAsg': ui.dtAsg = id; return renderDt();
     case 'dtColor': ui.dtColor = id; prefsSave({ dtColor: id }); return renderDt();
     case 'dtAssign': return openDrawer('dtAssign');
+    case 'dtAssignOne': dtMap?.closePopup(); return openDrawer('dtAssign', null, { nos: [id] });
     case 'dtAddCoords': ui.dtAdding = false; return openDrawer('dtAdd', null, null);
     case 'dtReanswer': { ui.dtOtherFor = null; const i = Number(id); const prev = ui.dtEdit; ui.dtEdit = i >= 0 ? i : null; const k = i >= 0 ? i : prev; const p = DT.points[k]; const m = p && dtMarks.get(p.no + '|' + k); if (m) m.setPopupContent(dtPopup(p, k)); return; }
     case 'dtSave': ui.dtWhich = dtSel.size ? 'selected' : 'visible'; ui.dtJobs = ui.dtJob && ui.dtJob !== '_free' ? [ui.dtJob] : []; ui.dtJq = ''; ui.dtNewOpen = false; return openDrawer('dtSave');
