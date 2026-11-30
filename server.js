@@ -514,7 +514,7 @@ function fileUsage(){
   const used = new Map(), add = (id, what) => { if (!id || !db.files[id]) return; const L = used.get(id) || []; if (L.length < 5 && !L.includes(what)) L.push(what); used.set(id, L); };
     for (const i of Object.values(db.invoices || {})) { add(i.file && i.file.id, `Счёт № ${i.number || '—'}`); add(i.receipt && i.receipt.id, `Чек к счёту № ${i.number || '—'}`); const w = i.income && i.income.waybill; if (w) add(w.file && w.file.id, `Накладная № ${w.number || '—'} (счёт № ${i.number || '—'})`); }
     for (const r of Object.values(db.receipts || {})) add(r.file && r.file.id, `Накладная № ${r.number || '—'}`);
-    for (const t of Array.isArray(db.etasks) ? db.etasks : []) for (const f of Object.values(t.photos || {})) add(f && f.id, `Фото задачи сотрудникам № ${t.no || ''}`);
+    for (const t of Array.isArray(db.etasks) ? db.etasks : []) for (const f of [...Object.values(t.photos || {}), ...(t.extra || [])]) add(f && f.id, `Фото задачи сотрудникам № ${t.no || ''}`);
     for (const j of Object.values(db.jobs || {})) {
       for (const f of j.docs || []) add(f.id, `Работа № ${j.no || ''} · ${j.title || ''}`);
       for (const x of j.buy || []) for (const f of x.files || []) add(f.id, `Купить · работа № ${j.no || ''}`);
@@ -2785,7 +2785,7 @@ async function apiInner(req, res, url) {
     const t = p[2] && L.find(x => x.id === p[2]); if (!t || (!HEAD(user) && t.assignee !== user.id)) return fail(res, 404, 'Задача не найдена — обновите страницу');
     if (m === 'PATCH') {
       const b = await readJsonBody(req) || {};
-      if (!HEAD(user)) { if (Object.keys(b).some(k => !['done', 'report', 'photo'].includes(k))) return fail(res, 403, 'Сотрудник отмечает только выполнение и прикладывает фото');
+      if (!HEAD(user)) { if (Object.keys(b).some(k => !['done', 'report', 'photo', 'extra', 'extraDel'].includes(k))) return fail(res, 403, 'Сотрудник отмечает только выполнение и прикладывает фото');
         if ('report' in b) t.report = str(b.report, 3000); }
       // a photo of the list: { photo: { name, file } } — file: an uploaded file or null to remove it
       if ('photo' in b) { const ph = b.photo || {}, nm = String(ph.name || ''), spec = t.photoSpec || [];
@@ -2793,6 +2793,10 @@ async function apiInner(req, res, url) {
         t.photos = t.photos && typeof t.photos === 'object' ? t.photos : {};
         if (ph.file && ph.file.id) { const f = db.files[ph.file.id]; if (!f) return fail(res, 400, 'Файл не найден — загрузите фото ещё раз'); t.photos[nm] = { id: ph.file.id, name: f.name, type: f.type, at: now, by: user.id }; }
         else delete t.photos[nm]; }
+      // more photos besides the list (any number up to 50); the author of a photo or a manager removes it
+      if ('extra' in b) { const ids = (Array.isArray(b.extra) ? b.extra : [b.extra]).map(x => x && x.id).filter(id => id && db.files[id]); t.extra = Array.isArray(t.extra) ? t.extra : [];
+        for (const id of ids) if (t.extra.length < 50 && !t.extra.some(x => x.id === id)) t.extra.push({ id, name: db.files[id].name, type: db.files[id].type, at: now, by: user.id }); }
+      if ('extraDel' in b) { const x = (t.extra || []).find(e => e.id === String(b.extraDel)); if (x && (x.by === user.id || HEAD(user))) t.extra = t.extra.filter(e => e !== x); }
       else {
         if ('title' in b) { const v = str(b.title, 300); if (!v) return fail(res, 400, 'Укажите, что нужно сделать'); t.title = v; }
         if ('note' in b) t.note = str(b.note, 5000);

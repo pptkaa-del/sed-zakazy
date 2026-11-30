@@ -1352,7 +1352,7 @@ body.snauto-on{overflow:hidden}
 :root[data-theme="w98"] .snauto .snaspin,:root[data-theme="w98"] .snauto .snax{border-radius:50%!important}
 .snaimg{max-width:100%;max-height:45vh;object-fit:contain;align-self:center;border:1px solid var(--rule);border-radius:8px}
 .wtools:empty{display:none}.wtask{display:flex;flex-direction:column;gap:3px;align-items:flex-start;text-decoration:none;color:inherit;border-left:3px solid var(--accent,#2f5bea)}.wtask.late{border-left-color:var(--bad)}.wtask .btn{margin-top:4px}.wtnote{white-space:pre-wrap}.wtbar{display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center;margin:0 0 8px}.wtbar.wmove{background:var(--warn-soft);border-radius:10px;padding:8px 10px}.wtbar.wmove .row-g{flex-wrap:wrap;gap:6px;width:100%}.wtbar.wmove .in{flex:1;min-width:180px}
-.etmyrow{flex-wrap:wrap}.etmyx{flex-basis:100%;order:3}.etmyd{display:flex;flex-direction:column;gap:2px;align-items:flex-end}.etphq{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:4px;font-size:13px}.etphs{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0}.etph{display:flex;flex-direction:column;gap:4px;align-items:flex-start;border:1px dashed var(--rule);border-radius:8px;padding:6px 8px;min-width:120px}.etph.ok{border-style:solid;border-color:var(--ok,#2e7d32)}.etph img{width:110px;height:80px;object-fit:cover;border-radius:6px;display:block}.pin.etask{color:#E36414}label.busy{opacity:.6;pointer-events:none}
+.etmyrow{flex-wrap:wrap}.etmyx{flex-basis:100%;order:3}.etmyd{display:flex;flex-direction:column;gap:2px;align-items:flex-end;order:4;margin-left:auto}.etphb{display:flex;gap:4px;flex-wrap:wrap}.etphadd{border-style:dashed}.etphq{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:4px;font-size:13px}.etphs{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0}.etph{display:flex;flex-direction:column;gap:4px;align-items:flex-start;border:1px dashed var(--rule);border-radius:8px;padding:6px 8px;min-width:120px}.etph.ok{border-style:solid;border-color:var(--ok,#2e7d32)}.etph img{width:110px;height:80px;object-fit:cover;border-radius:6px;display:block}.pin.etask{color:#E36414}label.busy{opacity:.6;pointer-events:none}
 </style>
 </head>
 <body>
@@ -3649,9 +3649,15 @@ const etGeoLine = t => etHasXY(t) ? `<span>📍 <span class="mono">${t.lat.toFix
 const etMiss = t => (t.photoSpec || []).filter(n => !(t.photos || {})[n]);
 const etDoneBtn = t => { const m = etMiss(t); return `<button class="btn sm ok" data-etact="done" data-id="${t.id}" ${m.length ? `disabled title="Сначала сделайте фото: ${esc(m.join(', '))}"` : ''}>✓ Выполнено</button>${m.length ? `<small class="dim">осталось фото: ${m.length}</small>` : ''}`; };
 // the photos: a thumbnail if made, else a button to make it (the camera of the phone); «mine» — the employee may add and replace
-const etPhotos = (t, mine) => (t.photoSpec || []).length ? `<div class="etphs">${t.photoSpec.map(n => { const f = (t.photos || {})[n];
-  return `<div class="etph ${f ? 'ok' : ''}"><small>${f ? '✓' : '📷'} ${esc(n)}</small>${f ? `<a href="/files/${esc(f.id)}" target="_blank" rel="noopener"><img src="/files/${esc(f.id)}" alt="${esc(n)}" loading="lazy"></a>` : ''}
-    ${mine && !t.done ? `<label class="btn sm ${f ? '' : 'primary'}">${f ? 'Переснять' : '📷 Сделать фото'}<input type="file" accept="image/*" capture="environment" data-etph="${esc(t.id)}|${esc(n)}" hidden></label>` : !f ? '<small class="dim">ещё нет</small>' : ''}</div>`; }).join('')}</div>` : '';
+const etPhotos = (t, mine) => { const spec = t.photoSpec || [], ex = t.extra || [], can = mine && !t.done;
+  // two ways for every photo: the camera of the phone or a picture already on the phone / computer (gallery, files)
+  const btns = (data, label, primary) => `<span class="etphb"><label class="btn sm ${primary ? 'primary' : ''}" title="Снять камерой">📷 ${label}<input type="file" accept="image/*" capture="environment" ${data} hidden></label><label class="btn sm" title="Выбрать фото из галереи или с компьютера">🖼 Загрузить<input type="file" accept="image/*" ${data} ${data.includes('etphx') ? 'multiple' : ''} hidden></label></span>`;
+  if (!spec.length && !ex.length && !can) return '';
+  return `<div class="etphs">${spec.map(n => { const f = (t.photos || {})[n];
+    return `<div class="etph ${f ? 'ok' : ''}"><small>${f ? '✓' : '📷'} ${esc(n)}</small>${f ? `<a href="/files/${esc(f.id)}" target="_blank" rel="noopener"><img src="/files/${esc(f.id)}" alt="${esc(n)}" loading="lazy"></a>` : ''}
+      ${can ? btns(`data-etph="${esc(t.id)}|${esc(n)}"`, f ? 'Переснять' : 'Снять', !f) : !f ? '<small class="dim">ещё нет</small>' : ''}</div>`; }).join('')}
+    ${ex.map(f => `<div class="etph ok"><small>📎 ${esc(who(f.by))}</small><a href="/files/${esc(f.id)}" target="_blank" rel="noopener"><img src="/files/${esc(f.id)}" alt="${esc(f.name)}" loading="lazy"></a>${(mine && f.by === me.id) || isHead() ? `<button class="linkish" data-etact="exDel" data-id="${esc(t.id)}|${esc(f.id)}">убрать</button>` : ''}</div>`).join('')}
+    ${can ? `<div class="etph etphadd"><small>＋ ${spec.length ? 'Другие фото' : 'Фото к задаче'}</small>${btns(`data-etphx="${esc(t.id)}"`, 'Снять', !spec.length)}</div>` : ''}</div>`; };
 function etCard(t){
   const u = t.assignee && STAFF.find(x => x.id === t.assignee), j = t.jobId && jobOf(t.jobId), ed = ui.etEdit === t.id;
   if (ed) return `<article class="etcard" data-keep><div class="etform"><label class="wide">Что нужно сделать<input class="in" data-ete="title" value="${esc(t.title)}" maxlength="300"></label>
@@ -3662,7 +3668,7 @@ function etCard(t){
   return `<article class="etcard${t.done ? ' done' : ''}">
     <div class="eth"><b>№ ${t.no || '—'} · ${esc(t.title)}</b>${etDates(t) ? `<span class="chip c-info">📅 ${etDates(t)}</span>` : ''}${t.done ? '<span class="chip c-ok">Выполнена</span>' : ''}</div>
     ${t.note ? `<div class="etnote">${esc(t.note)}</div>` : ''}
-    ${etHasXY(t) || (t.photoSpec || []).length ? `<div class="etmeta">${etGeoLine(t)}${(t.photoSpec || []).length ? `<span>📷 фото: ${t.photoSpec.length - etMiss(t).length} из ${t.photoSpec.length}</span>` : ''}</div>${etPhotos(t, false)}` : ''}
+    ${etHasXY(t) || (t.photoSpec || []).length || (t.extra || []).length ? `<div class="etmeta">${etGeoLine(t)}${(t.photoSpec || []).length ? `<span>📷 фото: ${t.photoSpec.length - etMiss(t).length} из ${t.photoSpec.length}</span>` : ''}${(t.extra || []).length ? `<span>📎 других фото: ${t.extra.length}</span>` : ''}</div>${etPhotos(t, false)}` : ''}
     <div class="etmeta">${u ? `<span>👷 <b>${esc(u.name)}</b></span><span>${t.vehicle === 'self' ? '🚶' : '🚗'} ${esc(etVeh(t) || '—')}</span>` : ''}${j ? `<span>📁 <button class="linkish" data-act="openJob" data-id="${j.id}">${esc(j.title)}</button></span>` : ''}
       <small class="dim">создал ${esc(who(t.by))} ${fmtDT(t.at)}${t.assignedAt ? ` · назначил ${esc(who(t.assignedBy))} ${fmtDT(t.assignedAt)}` : ''}${t.doneAt ? ` · выполнено ${fmtDT(t.doneAt)}${t.doneBy && t.doneBy !== t.assignee ? ' (' + esc(who(t.doneBy)) + ')' : ''}` : ''}</small></div>
     ${t.report ? `<div class="etnote">💬 ${esc(t.report)}</div>` : ''}
@@ -3730,7 +3736,7 @@ function etMyBlock(){
   const L = etMine().sort((a, b) => (a.start || '9').localeCompare(b.start || '9')); if (!L.length) return '';
   return `<section class="card etmy"><h3 style="margin:0 0 8px">Задачи от руководителя · ${L.length}</h3>${L.map(t => `<div class="etmyrow"><div><b>${esc(t.title)}</b>${etDates(t) ? ` <span class="chip c-info">📅 ${etDates(t)}</span>` : ''}${t.start && t.start <= today() && (t.end || t.start) >= today() ? ' <span class="chip c-warn">сегодня</span>' : ''}
       <div class="dim" style="font-size:13px">${t.vehicle === 'self' ? '🚶' : '🚗'} ${esc(etVeh(t) || '—')} · поставил ${esc(who(t.assignedBy || t.by))}</div>${t.note ? `<div class="etnote">${esc(t.note)}</div>` : ''}</div>
-      ${etHasXY(t) || (t.photoSpec || []).length ? `<div class="etmyx">${etHasXY(t) ? `<div class="etmeta" style="font-size:13px">${etGeoLine(t)}</div>` : ''}${etPhotos(t, true)}</div>` : ''}
+      <div class="etmyx">${etHasXY(t) ? `<div class="etmeta" style="font-size:13px">${etGeoLine(t)}</div>` : ''}${etPhotos(t, true)}</div>
       <div class="etmyd">${etDoneBtn(t)}</div></div>`).join('')}</section>`;
 }
 document.addEventListener('click', async e => {
@@ -3744,6 +3750,7 @@ document.addEventListener('click', async e => {
       const s = $('etn-start').value, en = $('etn-end').value; if (s && en && en < s) return toast('Окончание раньше начала');
       const f = t.closest('.etform'), xyv = f.querySelector('[data-etn=xy]').value.trim(), xy = etXY(xyv); if (xyv && !xy) return toast('Координаты — например 55.751244, 37.618423');
       await etApi('POST', '', { title, note: $('etn-note').value, start: s, end: en || s, lat: xy ? xy.lat : '', lng: xy ? xy.lng : '', photoSpec: f.querySelector('[data-etn=ph]').value }); ui.etNew = false; blur(); render(); return toast('Задача создана — она на вкладке «Не назначены»'); }
+    if (a === 'exDel') { const [tid, fid] = id.split('|'); try { await etApi('PATCH', tid, { extraDel: fid }); toast('Фото убрано'); } catch(err) { toast(errText(err)); } return; }
     if (a === 'here') { const f = t.closest('.etform'), inp = f && f.querySelector('[data-ete=xy],[data-etn=xy]'); if (!inp || !navigator.geolocation) return toast('Местоположение недоступно');
       navigator.geolocation.getCurrentPosition(p => { inp.value = `${p.coords.latitude.toFixed(6)}, ${p.coords.longitude.toFixed(6)}`; toast('Подставлено ваше местоположение' + (p.coords.accuracy ? ` (±${Math.round(p.coords.accuracy)} м)` : '')); }, () => toast('Не удалось определить местоположение'), { enableHighAccuracy: true, timeout: 15000 }); return; }
     if (a === 'phq') { const f = t.closest('.etform'), ta = f && f.querySelector('[data-ete=ph],[data-etn=ph]'); if (!ta) return; const L = ta.value.split('\n').map(v => v.trim()).filter(Boolean); if (!L.includes(id)) L.push(id); ta.value = L.join('\n'); return; }
@@ -3766,6 +3773,8 @@ document.addEventListener('click', async e => {
     if (a === 'del') { if (!(await askDel(`Удалить задачу «${x.title}»?`))) return; await etApi('DELETE', id); return toast('Задача удалена'); }
   } catch(err) { toast(errText(err)); }
 });
+document.addEventListener('change', async e => { const t = e.target, id = t.dataset?.etphx; if (!id || !t.files?.length) return;
+  try { const F = []; for (const f of [...t.files].slice(0, 20)) { toast('Загружаем фото…'); F.push(await upload(f)); } await api('PATCH', '/api/etasks/' + id, { extra: F.map(f => ({ id: f.id })) }); await refresh(); toast(F.length > 1 ? `Фото добавлены: ${F.length}` : 'Фото добавлено'); } catch(err) { toast(errText(err)); } t.value = ''; });
 document.addEventListener('change', async e => { const t = e.target, k = t.dataset?.etph; if (!k || !t.files?.[0]) return;
   const [id, ...nm] = k.split('|'), name = nm.join('|'); const lab = t.closest('label'); if (lab) lab.classList.add('busy');
   try { toast('Загружаем фото «' + name + '»…'); const f = await upload(t.files[0]); await api('PATCH', '/api/etasks/' + id, { photo: { name, file: { id: f.id } } }); await refresh(); toast('Фото «' + name + '» сохранено'); } catch(err) { toast(errText(err)); } t.value = ''; });
