@@ -2788,9 +2788,11 @@ async function apiInner(req, res, url) {
       lines: (Array.isArray(b.lines) ? b.lines : o.lines || []).slice(0, 300).map(x => ({ name: str(x.name, 300), code: str(x.code, 60), unit: str(x.unit, 20), qty: Math.max(0, Number(x.qty) || 0), price: Math.max(0, Number(x.price) || 0), acct: str(x.acct, 20) })).filter(x => x.name) });
     if (m === 'GET') return send(res, 200, { list: L.slice(-500).reverse() });
     if (m === 'POST' && !p[2]) { const b = await readJsonBody(req) || {}, c = clean(b); if (!c.cpId) return fail(res, 400, 'Выберите подрядчика (получателя)'); if (!c.lines.length) return fail(res, 400, 'Добавьте хотя бы один материал');
-      const it = { id: newId(), no: Math.max(0, ...L.map(x => x.no || 0)) + 1, ...c, at: now, by: user.id }; L.push(it); saveDb(); return send(res, 200, { item: it, rev: db.rev }); }
+      // the number by order (shown as 00001); a number typed by hand is kept if it is free
+      const want = Math.round(Number(b.no) || 0), no = want > 0 && !L.some(x => x.no === want) ? want : Math.max(0, ...L.map(x => x.no || 0)) + 1;
+      const it = { id: newId(), no, ...c, at: now, by: user.id }; L.push(it); saveDb(); return send(res, 200, { item: it, rev: db.rev }); }
     const x = p[2] && L.find(e => e.id === p[2]); if (!x) return fail(res, 404, 'Накладная не найдена');
-    if (m === 'PATCH') { const b = await readJsonBody(req) || {}; Object.assign(x, clean(b, x), { upd: now, updBy: user.id }); if (b.no && Number(b.no) > 0) x.no = Math.round(Number(b.no)); saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
+    if (m === 'PATCH') { const b = await readJsonBody(req) || {}; Object.assign(x, clean(b, x), { upd: now, updBy: user.id }); if (b.no && Number(b.no) > 0) { const n2 = Math.round(Number(b.no)); if (L.some(e => e !== x && e.no === n2)) return fail(res, 409, `Накладная № ${String(n2).padStart(5, '0')} уже есть`); x.no = n2; } saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
     if (m === 'DELETE') { L.splice(L.indexOf(x), 1); saveDb(); return send(res, 200, { ok: true, rev: db.rev }); }
     return fail(res, 405, 'Метод не поддерживается');
   }
