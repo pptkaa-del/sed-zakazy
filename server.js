@@ -122,6 +122,7 @@ function cleanJob(d){
       ...(x.assignee && users.some(u => u.id === x.assignee) ? { assignee: String(x.assignee) } : {}),
       ...(isNeed(x.need) ? { need: x.need } : {}),
       ...(x.ptype ? { ptype: String(x.ptype).trim().slice(0, 100) } : {}),
+      ...(x.addr !== undefined ? { addr: String(x.addr || '').trim().slice(0, 300) } : {}),
       ...(x.cpAssignee && db.counterparties && db.counterparties[x.cpAssignee] ? { cpAssignee: String(x.cpAssignee) } : {}),
       ...(x.dtNo ? { dtNo: String(x.dtNo).slice(0, 60), cats: (Array.isArray(x.cats) ? x.cats : []).filter(c => ['mkad', 'ttk', 'bridge', 'other', 'check'].includes(c)), road: String(x.road || '').slice(0, 200) } : {}) }));
   if ('report' in d) out.report = String(d.report || '').slice(0, 4000);
@@ -2940,12 +2941,28 @@ async function apiInner(req, res, url) {
     if (m === 'DELETE') { jobLog(j, user, { t: 'list', k, act: 'del', text: String(it.text || '').slice(0, 300) }); L.splice(L.indexOf(it), 1); return out(); }
     return fail(res, 405, 'Метод не поддерживается');
   }
+  /* the addresses of the points of a work from a table (administrator): rows { no, addr } — a point is found by its object number, its name or the first part of the name */
+  if (p[1] === 'jobs' && p[3] === 'addrs' && !p[4]) {
+    if (m !== 'POST') return fail(res, 405, 'Метод не поддерживается');
+    if (user.role !== 'admin') return fail(res, 403, 'Загружать адреса точек может только администратор');
+    const j = db.jobs[p[2]]; if (!j) return fail(res, 404, 'Работа не найдена');
+    const b = await readJsonBody(req) || {}, rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 20000);
+    const nk = v => String(v ?? '').trim().toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' '), idx = new Map();
+    for (const pl of j.places || []) for (const k of [pl.dtNo, pl.label, String(pl.label || '').split(' · ')[0]]) { const n = nk(k); if (n && !idx.has(n)) idx.set(n, pl); }
+    let set = 0; const notFound = [], at = new Date().toISOString();
+    for (const r of rows) { const key = nk(r && r.no), addr = String(r && r.addr || '').trim().slice(0, 300); if (!key || !addr) continue; const pl = idx.get(key); if (!pl) { notFound.push(String(r.no).slice(0, 60)); continue; } if (pl.addr !== addr) { pl.addr = addr; set++; } }
+    if (set) { j.updatedAt = at; j.updatedBy = user.id; saveDb(); }
+    return send(res, 200, { ok: true, set, notFound: notFound.slice(0, 200), notFoundN: notFound.length, rev: db.rev });
+  }
   if (p[1] === 'jobs' && p[3] === 'places' && p[4]) {
     const j = db.jobs[p[2]]; if (!j) return fail(res, 404, 'Работа не найдена');
     const pl = (j.places || []).find(x => x.id === p[4]); if (!pl) return fail(res, 404, 'Точка не найдена');
     const mayReport = mayEditJob(user, j) || pl.assignee === user.id || j.leaderId === user.id;
     if (!mayReport) return fail(res, 403, 'Это не ваша точка');
     const touch = () => { pl.reportAt = new Date().toISOString(); pl.reportBy = user.id; j.updatedAt = pl.reportAt; j.updatedBy = user.id; };
+    // the address of a point: the head, the office or the administrator
+    if (p[5] === 'addr') { if (m !== 'PATCH') return fail(res, 405, 'Метод не поддерживается'); if (!HEAD(user)) return fail(res, 403, 'Адрес точки указывает руководитель или администратор');
+      const b = await readJsonBody(req) || {}, v = String(b.addr || '').trim().slice(0, 300); if (v) pl.addr = v; else delete pl.addr; j.updatedAt = new Date().toISOString(); j.updatedBy = user.id; saveDb(); return send(res, 200, { ok: true, place: pl, rev: db.rev }); }
     pl.photos = pl.photos || {};
     // a closed point: the worker may correct it for 24 hours; after that — and always for other people's points — only the administrator.
     // «Руководитель» sees closed points but does not change them
@@ -3120,7 +3137,7 @@ async function apiInner(req, res, url) {
       const j = db.jobs[id], c = cleanJob(patch), ck = Object.keys(c);
       // photos of a point taken for a list item that was renamed or removed become extra photos
       if (c.photoSpec) { const keep = new Set(c.photoSpec); for (const pl of (c.places || j.places || [])) { const src = (j.places || []).find(x => x.id === pl.id) || pl; const ph = src.photos; if (!ph) continue; for (const k of Object.keys(ph)) if (k !== '_extra' && !keep.has(k)) { ph._extra = [...(ph._extra || []), { ...ph[k], name: k + ' — ' + (ph[k].name || 'фото') }].slice(-20); delete ph[k]; } } }
-      if (c.places) { const old = new Map((j.places || []).map(x => [x.id, x])); c.places.forEach(x => { const o = old.get(x.id); if (o) { ['photos', 'comment', 'reportAt', 'reportBy', 'doneAt', 'doneBy', 'notWorking', 'editedAt', 'editedBy', 'orig', 'moves', 'movedAt', 'movedBy', 'moveNote'].forEach(k => { if (o[k] !== undefined) x[k] = o[k]; }); if (x.ptype === undefined && o.ptype) x.ptype = o.ptype; } }); }
+      if (c.places) { const old = new Map((j.places || []).map(x => [x.id, x])); c.places.forEach(x => { const o = old.get(x.id); if (o) { ['photos', 'comment', 'reportAt', 'reportBy', 'doneAt', 'doneBy', 'notWorking', 'editedAt', 'editedBy', 'orig', 'moves', 'movedAt', 'movedBy', 'moveNote'].forEach(k => { if (o[k] !== undefined) x[k] = o[k]; }); if (x.ptype === undefined && o.ptype) x.ptype = o.ptype; if (x.addr === undefined && o.addr) x.addr = o.addr; } if (x.addr === '') delete x.addr; }); }
       const other = ck.filter(k => !JOB_WORKER_FIELDS.includes(k));
       if (other.length ? !mayEditJob(user, j) : !(mayEditJob(user, j) || onJob(user, j))) return fail(res, 403, 'Недостаточно прав');
       if ('title' in c && !c.title) return fail(res, 400, 'Укажите название проекта');

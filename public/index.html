@@ -3799,6 +3799,17 @@ function m15Eq(cpId, jobId, exceptId){
 }
 // the type of point a waybill line is for: the one kept with it, or the type with the same name
 const m15LT = (l, m) => { if (l.ptype && m.has(l.ptype)) return l.ptype; const n = String(l.name || '').trim().toLowerCase(); for (const k of m.keys()) if (k.toLowerCase() === n) return k; return ''; };
+/* «Адреса точек из таблицы»: the header row is the first one with «адрес»; the columns are guessed and can be changed */
+const aiNk = v => String(v ?? '').trim().toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ');
+function addrGuess(aoa){
+  let h = aoa.findIndex((r, i) => i < 15 && (r || []).some(c => /адрес/i.test(String(c ?? '')))); if (h < 0) h = 0;
+  const hdr = (aoa[h] || []).map(c => String(c ?? '').trim()), f = (re, not = -1) => hdr.findIndex((c, i) => i !== not && re.test(c));
+  const addr = Math.max(0, f(/адрес/i)), no = (() => { const i = f(/^№|номер|точк|объект|код|id/i, addr); return i >= 0 ? i : addr === 0 ? 1 : 0; })(), job = f(/работ/i, addr);
+  return { h, hdr, cols: { no, addr, job: job === no ? -1 : job } };
+}
+const addrRows = A => A.aoa.slice(A.h + 1).map(r => ({ no: String((r || [])[A.cols.no] ?? '').trim(), addr: String((r || [])[A.cols.addr] ?? '').trim(), job: A.cols.job >= 0 ? String((r || [])[A.cols.job] ?? '').trim() : '' })).filter(r => r.no && r.addr);
+const addrJob = (A, r) => A.job === '_col' ? S.jobs.find(j => aiNk(j.title) === aiNk(r.job)) : jobOf(A.job);
+const addrFind = (j, no) => { const k = aiNk(no); return (j.places || []).find(pl => [pl.dtNo, pl.label, String(pl.label || '').split(' · ')[0]].some(v => v && aiNk(v) === k)); };
 const M15_CORR = '10.07';   // the corresponding account of М-15 (счёт, субсчёт) — always
 const m15Basis = j => j ? 'Выполнение работ по ' + j.title : '';
 const m15FromCp = x => ({ name: x.name, code: x.code || '', unit: x.unit || 'шт', qty: x.qty, price: x.price || 0 });
@@ -4946,6 +4957,7 @@ function wPopup(j, pl){
     ${j.description ? `<small class="dim">${esc(j.description.slice(0, 160))}</small>` : ''}
     ${(j.photoSpec || []).length ? `<small>Фото: ${r.got} из ${r.need}</small>` : ''}
     ${done ? `<small class="ok-t">✓ Закрыта ${esc(fmtDT(pl.doneAt))}${pl.notWorking ? ' · <span class="bad-t">не работает</span>' : ''}</small>${ed ? `<small class="dim">Изменить можно до ${esc(wUntil(pl))}</small>` : '<small class="dim">Срок изменения прошёл</small>'}` : ''}
+    ${pl.addr ? `<small>Адрес: <b>${esc(pl.addr)}</b></small>` : ''}
     <small class="mono">${pl.lat.toFixed(6)}, ${pl.lng.toFixed(6)}</small>
     ${pl.ptype ? `<small>Тип точки: <b>${esc(pl.ptype)}</b></small>` : ''}
     ${pl.movedAt ? `<small class="dim">📍 Скорректирована ${esc(fmtDT(pl.movedAt))}${pl.moveNote ? ': ' + esc(pl.moveNote) : ''}</small>` : ''}
@@ -9098,6 +9110,16 @@ function renderDrawer(){
       ${!done && r.need && r.got < r.need ? `<small class="dim">Чтобы закрыть точку, нужны все фото из списка (и при отметке «Не работает»).</small>` : ''}
     </div>`;
   }
+  if (d.kind === 'addrImport') { const A = ui.addrImp || (ui.addrImp = {}), J = S.jobs.filter(j => (j.places || []).length).sort((a, b) => a.title.localeCompare(b.title, 'ru')), opts = (sel, none) => `${none ? `<option value="-1">${none}</option>` : ''}${(A.hdr || []).map((h, i) => `<option value="${i}" ${sel === i ? 'selected' : ''}>${esc(h || 'Колонка ' + (i + 1))}</option>`).join('')}`;
+    const R = A.aoa ? addrRows(A) : [], hasCol = A.aoa && A.cols.job >= 0;
+    D.innerHTML = dh('Адреса точек из таблицы') + `<form class="d-body" data-form="addrImport"><p class="dim" style="margin:0">Таблица Excel или CSV: колонка с номером (или названием) точки и колонка с адресом. Точки ищутся в выбранной работе по номеру объекта из «Карты объектов» или по названию точки; адрес записывается в точку.</p>
+      <label class="wide">Работа, к точкам которой добавляются адреса<select class="in" id="ai-job"><option value="">— выберите работу —</option>${hasCol ? `<option value="_col" ${A.job === '_col' ? 'selected' : ''}>по колонке «${esc(A.hdr[A.cols.job] || 'Работа')}» в таблице</option>` : ''}${J.map(j => `<option value="${j.id}" ${A.job === j.id ? 'selected' : ''}>${esc(j.title)} · ${(j.places || []).length} т.</option>`).join('')}</select></label>
+      <label class="wide">Файл<input class="in" type="file" id="ai-file" accept=".xlsx,.xls,.ods,.csv,.txt"></label><div id="ai-status" class="wide">${A.file ? `<small class="dim">Файл: ${esc(A.file)}</small>` : ''}</div>
+      ${A.aoa ? `<div class="form"><label>Номер / название точки<select class="in" id="ai-c-no">${opts(A.cols.no)}</select></label><label>Адрес<select class="in" id="ai-c-addr">${opts(A.cols.addr)}</select></label><label>Работа (если есть в таблице)<select class="in" id="ai-c-job">${opts(A.cols.job, '— нет —')}</select></label></div>
+        ${(() => { const M = R.map(r => ({ ...r, j: addrJob(A, r) })).map(r => ({ ...r, pl: r.j && addrFind(r.j, r.no) })), ok = M.filter(r => r.pl).length;
+          return `<p class="parsed ${ok ? '' : 'warn'}" style="margin:0">Строк с адресом: <b>${M.length}</b> · найдено точек: <b>${ok}</b>${M.length - ok ? ` · <span class="bad-t">не найдено: ${M.length - ok}</span>` : ''}</p>
+          <div class="tscroll" style="flex:none;max-height:340px"><table class="comp"><thead><tr><th>Точка</th>${hasCol ? '<th>Работа</th>' : ''}<th>Адрес</th><th></th></tr></thead><tbody>${M.slice(0, 300).map(r => `<tr><td class="mono">${esc(r.no)}</td>${hasCol ? `<td>${esc(r.job || '')}</td>` : ''}<td>${esc(r.addr)}</td><td>${r.pl ? '<span class="ok-t">✓</span>' : `<span class="bad-t">${r.j ? 'нет такой точки' : 'работа не найдена'}</span>`}</td></tr>`).join('')}</tbody></table></div>${M.length > 300 ? `<small class="dim">Показаны первые 300 из ${M.length}</small>` : ''}`; })()}` : ''}
+      <div class="err" id="ferr"></div><div class="row-g"><button class="btn primary" type="submit" ${R.length ? '' : 'disabled'}>Загрузить адреса</button><button type="button" class="btn" data-act="close">Отмена</button></div></form>`; return; }
   if (d.kind === 'place') {
     const [jid, pid] = String(d.id).split('|'), j = jobOf(jid), pl = j && (j.places || []).find(x => x.id === pid);
     if (!pl) return closeDrawer();
@@ -9107,6 +9129,7 @@ function renderDrawer(){
     D.innerHTML = dh(esc(pl.label || 'Точка')) + `<div class="d-body">
       <div class="row-g"><button class="btn sm ghost" data-act="openJob" data-id="${jid}">← ${esc(j.title)}</button></div>
         <dl class="kv"><dt>Координаты</dt><dd class="mono">${pl.lat.toFixed(6)}, ${pl.lng.toFixed(6)} · <a href="${routeUrl(pl)}" target="_blank" rel="noopener">Маршрут</a></dd>
+        ${HEADish() ? `<dt>Адрес</dt><dd><span data-keep style="display:contents"><input class="in" id="pl-addr" value="${esc(pl.addr || '')}" maxlength="300" placeholder="Город, улица, дом / ориентир"></span><div class="row-g" style="margin-top:6px"><button class="btn sm" data-act="placeAddr" data-id="${jid}|${pid}">Сохранить адрес</button></div></dd>` : pl.addr ? `<dt>Адрес</dt><dd>${esc(pl.addr)}</dd>` : ''}
         ${pl.movedAt ? `<dt>Скорректирована</dt><dd>${esc(who(pl.movedBy))}, ${esc(fmtDT(pl.movedAt))}${pl.moveNote ? ' — ' + esc(pl.moveNote) : ''}${pl.orig ? `<br><small class="dim mono">было: ${pl.orig.lat.toFixed(6)}, ${pl.orig.lng.toFixed(6)}${(pl.moves || []).length > 1 ? ` · исправлений: ${pl.moves.length}` : ''}</small>` : ''}</dd>` : ''}
         ${pl.assignee ? `<dt>Исполнитель</dt><dd>${esc(who(pl.assignee))}</dd>` : ''}
         ${pl.reportAt ? `<dt>Отчёт</dt><dd>${esc(who(pl.reportBy))}, ${esc(fmtDT(pl.reportAt))}</dd>` : ''}
@@ -9263,7 +9286,7 @@ function renderDrawer(){
           <span class="wbar"><i style="width:${Math.round(closed / P.length * 100)}%"></i></span>
           <table class="pers"><tbody>${Object.entries(byPerson).sort((x, y) => (x[0] ? 0 : 1) - (y[0] ? 0 : 1) || who(x[0]).localeCompare(who(y[0]), 'ru')).map(([id, r]) => `<tr><td>${id ? esc(who(id)) : '<span class="warn-t">без исполнителя</span>'}</td><td class="mono">${r.c} / ${r.t}</td></tr>`).join('')}</tbody></table>`
           : '<p class="dim" style="margin:0">Точек пока нет. Добавьте их на вкладке «Карта объектов»: выделите точки → «Добавить точки к работе».</p>'}
-        <div class="row-g"><button class="btn sm primary" data-act="jobReport" data-id="${j.id}">Отчёт</button>${HEADish() && closed ? `<button class="btn sm" data-act="jobDone" data-id="${j.id}">Выполненные точки · ${closed}</button>` : ''}${canEdit() ? `<button class="btn sm" data-act="gotoDtJob" data-id="${j.id}">Открыть в карте объектов</button>` : ''}</div></div>
+        <div class="row-g"><button class="btn sm primary" data-act="jobReport" data-id="${j.id}">Отчёт</button>${HEADish() && closed ? `<button class="btn sm" data-act="jobDone" data-id="${j.id}">Выполненные точки · ${closed}</button>` : ''}${canEdit() ? `<button class="btn sm" data-act="gotoDtJob" data-id="${j.id}">Открыть в карте объектов</button>` : ''}${isAdmin() && P.length ? `<button class="btn sm" data-act="addrImport" data-id="${j.id}">📥 Адреса точек из таблицы</button>` : ''}</div>${P.some(x => x.addr) ? `<small class="dim">С адресом: ${P.filter(x => x.addr).length} из ${P.length}</small>` : ''}</div>
       ${isMount(j) ? jobMatBox(j) : ''}` : ''}
       </div>
       <div class="err" id="ferr"></div>
@@ -9569,6 +9592,11 @@ async function onSubmit(e){
       await upd('counterparties', d.id, { contracts:[...(c.contracts||[]), { id:uid(), number:val('k-num'), date:val('k-date'), subject:val('k-subj'), file:up, at:now }] });
       closeDrawer(); render(); toast('Договор загружен');
     }
+    if (kind === 'addrImport') { const A = ui.addrImp; if (!A || !A.aoa) return fail('Выберите файл.'); if (!A.job) return fail('Выберите работу.');
+      const by = new Map(); addrRows(A).forEach(r => { const j = addrJob(A, r); if (!j) return; if (!by.has(j.id)) by.set(j.id, []); by.get(j.id).push({ no: r.no, addr: r.addr }); });
+      if (!by.size) return fail('Ни одна строка не подошла к работе.');
+      let set = 0, nf = 0; for (const [jid, rows] of by) { const r = await api('POST', `/api/jobs/${jid}/addrs`, { rows }); set += r.set; nf += r.notFoundN; }
+      ui.addrImp = null; await refresh(); closeDrawer(); render(); return toast(`Адреса записаны: ${set}${nf ? ` · точек не найдено: ${nf}` : ''}`); }
     if (kind === 'jobToCp') { const toCp = (ui.m15Lines || []).filter(l => String(l.name || '').trim()).map(l => { const it = S.stock.find(s2 => s2.name === String(l.name).trim()); return { id: l.id || uid(), stockId: it ? it.id : null, name: String(l.name).trim(), code: l.code || '', unit: l.unit || 'шт', qty: num(l.qty) || 0, price: num(l.price) || 0 }; });
       await api('PATCH', '/api/jobs/' + d.id, { toCp }); await refresh(); ui.m15Lines = null; toast('Сохранено'); return openDrawer('job', d.id); }
     if (kind === 'm15') { const body = m15Read(); if (!body.cpId) return fail('Выберите подрядчика.'); if (!body.lines.length) return fail('Добавьте материалы.');
@@ -10269,6 +10297,9 @@ async function act(el){
       try { const r = await api('POST', `/api/jobs/${jid}/places/${pid}/done`, { notWorking: $('pl-nw').checked, comment: $('pl-comment') ? $('pl-comment').value : pl.comment || '' }); placeUpdate(jid, r.place); toast('Сохранено'); } catch(e) { const f = $('ferr'); if (f) f.textContent = errText(e); else toast(errText(e)); } return; }
     case 'jobDone': { const [jid, who_] = String(id).split('|'); ui.jdWho = who_ ?? ''; ui.jdDay = ''; return openDrawer('jobDone', jid); }
     case 'placeReopen': { const [jid, pid] = id.split('|'); try { const r = await api('DELETE', `/api/jobs/${jid}/places/${pid}/done`); placeUpdate(jid, r.place); toast('Точка снова открыта'); } catch(e) { toast(errText(e)); } return; }
+    case 'placeAddr': { const [jid, pid] = id.split('|');
+      try { const r = await api('PATCH', `/api/jobs/${jid}/places/${pid}/addr`, { addr: $('pl-addr').value }); placeUpdate(jid, r.place); toast(r.place.addr ? 'Адрес сохранён' : 'Адрес убран'); } catch(e) { $('ferr').textContent = errText(e); } return; }
+    case 'addrImport': ui.addrImp = { job: id || '' }; return openDrawer('addrImport', id || null);
     case 'placeComment': {
       const [jid, pid] = id.split('|');
       try { const r = await api('PATCH', `/api/jobs/${jid}/places/${pid}/comment`, { comment: $('pl-comment').value }); placeUpdate(jid, r.place); toast('Комментарий сохранён'); } catch(e) { $('ferr').textContent = errText(e); }
@@ -10906,6 +10937,10 @@ document.addEventListener('change', async e => {
     const box = $('uf-secs'); if (box) { const leg = box.querySelector('legend'), sm = box.querySelector(':scope > small'), tr = box.querySelector('.sectree'); if (tr) { const n = document.createElement('div'); n.innerHTML = secTree(roleHide(t.value), me.org?.hide || []); tr.replaceWith(n.firstElementChild); } toast('Вкладки отмечены по роли «' + (ROLE_NAMES[t.value] || t.value) + '» — их можно изменить'); }
     return; }
   if (t.id === 'f-file') { parseInvoiceFile(t.files[0]); return; }
+  if (t.id === 'ai-file') { const file = t.files[0]; if (!file) return; $('ai-status').innerHTML = '<p class="parsed" style="margin:0">Читаем файл…</p>';
+    try { const aoa = await readTable(file), g = addrGuess(aoa); ui.addrImp = { ...(ui.addrImp || {}), job: $('ai-job').value || ui.addrImp?.job || '', file: file.name, aoa, ...g }; renderDrawer(); }
+    catch(e) { $('ai-status').innerHTML = `<p class="parsed warn" style="margin:0">Не удалось прочитать файл: ${esc(e.message || 'ошибка')}</p>`; } return; }
+  if ((t.id === 'ai-job' || /^ai-c-/.test(t.id)) && ui.addrImp) { const A = ui.addrImp; A.job = $('ai-job').value; if (/^ai-c-/.test(t.id)) A.cols[t.id.slice(5)] = Number(t.value); if (t.id === 'ai-c-job' && A.cols.job < 0 && A.job === '_col') A.job = ''; return renderDrawer(); }
   if (t.id === 'acct-file') {
     const file = t.files[0]; if (!file) return;
     $('acct-status').innerHTML = '<p class="parsed" style="margin:0">Читаем файл…</p>';
