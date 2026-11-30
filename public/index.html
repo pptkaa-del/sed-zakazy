@@ -4165,7 +4165,19 @@ const dtJust = new Set();   // answered in this visit: they stay on the «тол
 const dtAsgOk = p => { const f = ui.dtAsg || 'all'; return f === 'all' || (f === 'none' ? !p.assignee : f === 'any' ? !!p.assignee : p.assignee === f); };
 // «Работа»: only the points written into the chosen montage work
 let dtJobSetCache = null;
-const dtJobSet = () => { const j = ui.dtJob && jobOf(ui.dtJob); if (!j) return null; if (dtJobSetCache?.id === j.id && dtJobSetCache.n === (j.places || []).length) return dtJobSetCache.set; dtJobSetCache = { id: j.id, n: (j.places || []).length, set: new Set((j.places || []).map(x => x.dtNo).filter(Boolean)) }; return dtJobSetCache.set; };
+// «Новые точки (не в работах)»: the points of the map that no work has yet
+let dtFreeCache = null;
+const dtFreeNos = () => { const k = rev + '|' + (DT.points || []).length + '|' + (DT.meta?.at || '') + '|' + S.jobs.reduce((a, j) => a + (j.places || []).length, 0); if (dtFreeCache?.k === k) return dtFreeCache.set;
+  const inJ = new Set(S.jobs.flatMap(j => (j.places || []).map(x => x.dtNo).filter(Boolean))); dtFreeCache = { k, set: new Set((DT.points || []).filter(p => !inJ.has(p.no)).map(p => p.no)) }; return dtFreeCache.set; };
+/* the map shows the points of one work (there is no «Все точки»): nothing chosen — the first open work, otherwise the new points */
+function dtJobEnsure(){
+  const MJ = S.jobs.filter(isMount);
+  if (ui.dtJob === '_free' ? !dtFreeNos().size && MJ.length : ui.dtJob && !MJ.some(j => j.id === ui.dtJob)) ui.dtJob = null;
+  if (ui.dtJob) return;
+  const open = MJ.filter(j => j.status !== 'done'), J = open[0] || MJ[0];
+  ui.dtJob = J ? J.id : '_free'; ui.dtJobFit = true;
+}
+const dtJobSet = () => { if (ui.dtJob === '_free') return dtFreeNos(); const j = ui.dtJob && jobOf(ui.dtJob); if (!j) return null; if (dtJobSetCache?.id === j.id && dtJobSetCache.n === (j.places || []).length) return dtJobSetCache.set; dtJobSetCache = { id: j.id, n: (j.places || []).length, set: new Set((j.places || []).map(x => x.dtNo).filter(Boolean)) }; return dtJobSetCache.set; };
 // «Эстакады на МКАД и ТТК»: points with both marks — an overpass and the МКАД or the ТТК
 const dtTypeOk = (p, t) => t === 'all' ? true : t === 'bridge_ring' ? (p.cats || []).includes('bridge') && ((p.cats || []).includes('mkad') || (p.cats || []).includes('ttk')) : dtCatOf(p) === t;
 const dtMarkOk = p => !ui.dtMarkType || dtTypeOk(p, ui.dtMarkType);
@@ -4292,6 +4304,7 @@ function dtPopup(p, i){
     <div class="row-g"><a class="btn sm" href="https://yandex.ru/maps/?pt=${p.lng},${p.lat}&z=18&l=map" target="_blank" rel="noopener">Яндекс.Карты</a><a class="btn sm" href="https://yandex.ru/maps/?rtext=~${p.lat},${p.lng}&rtt=auto" target="_blank" rel="noopener">Маршрут</a>${canEdit() && ui.dtEdit !== i ? armBtn('dtdel:' + i, 'Удалить точку', 'dtDel', String(i), 'btn sm danger') : ''}</div></div>`;
 }
 function renderDt(){
+  dtJobEnsure();
   const P = DT.points, M = DT.meta || {}, ed = canEdit();
   const PB = ui.dtJob ? P.filter(p => (dtJobSet() || new Set()).has(p.no)) : P;   // counts follow the chosen work
   const cnt = k => k === 'all' ? PB.length : k === 'road' ? PB.filter(p => dtCatOf(p) === 'road').length : PB.filter(p => (p.cats || []).includes(k)).length;
@@ -4305,7 +4318,7 @@ function renderDt(){
   const JW = ui.dtJob && jobOf(ui.dtJob), have = new Set(P.map(p => p.no)), off = JW ? (JW.places || []).filter(x => x.dtNo && !have.has(x.dtNo)).length : 0;
   $('dtTools').innerHTML = `
     <span data-keep style="display:contents"><input class="in" id="dtq" type="search" aria-label="Поиск по номеру объекта" value="${esc(ui.dtQ || '')}" style="flex:0 1 200px;min-width:0"></span>
-    ${(() => { const MJ = S.jobs.filter(isMount); if (ui.dtJob && !MJ.some(j => j.id === ui.dtJob)) ui.dtJob = null; return `<select class="f dtjob" id="dtJob" aria-label="Показать точки работы"><option value="">Все точки</option>${MJ.map(j => `<option value="${j.id}" ${ui.dtJob === j.id ? 'selected' : ''}>Работа № ${jobNo(j)} · ${esc(j.title)} — ${(j.places || []).length} т.${j.status === 'done' ? ' (выполнена)' : ''}</option>`).join('')}</select>`; })()}
+    ${(() => { const MJ = S.jobs.filter(isMount), nf = dtFreeNos().size; return `<select class="f dtjob" id="dtJob" aria-label="Показать точки работы">${nf || !MJ.length ? `<option value="_free" ${ui.dtJob === '_free' ? 'selected' : ''}>🆕 Новые точки (не в работах) — ${nf} т.</option>` : ''}${MJ.map(j => `<option value="${j.id}" ${ui.dtJob === j.id ? 'selected' : ''}>Работа № ${jobNo(j)} · ${esc(j.title)} — ${(j.places || []).length} т.${j.status === 'done' ? ' (выполнена)' : ''}</option>`).join('')}</select>`; })()}
     ${P.length ? (() => { const types = ['road', 'mkad', 'ttk', 'bridge', ...(cnt('other') ? ['other'] : [])], on = types.filter(k => DT_SHOW[k]).length, nOn = ['none', ...Object.keys(DT_NEED)].filter(k => DT_SHOW['n_' + k] !== false).length;
       const nc = k => PB.filter(p => (DT_NEED[p.need] ? p.need : 'none') === k).length;
       return `<details class="dtrad" data-menu="show" ${ui.dtMenu === 'show' ? 'open' : ''}><summary class="btn">Показать: ${nOn === Object.keys(DT_NEED).length + 1 ? 'все пометки' : 'пометки ' + nOn + ' из ' + (Object.keys(DT_NEED).length + 1)} ▾</summary><div class="dtrad-pop wide">
@@ -9584,7 +9597,7 @@ async function act(el){
     case 'dtAssign': return openDrawer('dtAssign');
     case 'dtAddCoords': ui.dtAdding = false; return openDrawer('dtAdd', null, null);
     case 'dtReanswer': { ui.dtOtherFor = null; const i = Number(id); const prev = ui.dtEdit; ui.dtEdit = i >= 0 ? i : null; const k = i >= 0 ? i : prev; const p = DT.points[k]; const m = p && dtMarks.get(p.no + '|' + k); if (m) m.setPopupContent(dtPopup(p, k)); return; }
-    case 'dtSave': ui.dtWhich = dtSel.size ? 'selected' : 'visible'; ui.dtJobs = ui.dtJob ? [ui.dtJob] : []; ui.dtJq = ''; ui.dtNewOpen = false; return openDrawer('dtSave');
+    case 'dtSave': ui.dtWhich = dtSel.size ? 'selected' : 'visible'; ui.dtJobs = ui.dtJob && ui.dtJob !== '_free' ? [ui.dtJob] : []; ui.dtJq = ''; ui.dtNewOpen = false; return openDrawer('dtSave');
     case 'dtExport': return dtExport().catch(e => toast(errText(e)));
     case 'dtClassify': { el.disabled = true; el.closest('details')?.removeAttribute('open'); try { await dtClassifyAndSave(); } catch(e) { toast(errText(e)); } finally { el.disabled = false; } return; }
     case 'addFeat': {
@@ -10487,7 +10500,7 @@ document.addEventListener('change', async e => {
   if (t.id === 'j-due' && $('jp-end') && !$('jp-end').dataset.touched && t.value && t.value >= ($('jp-start')?.value || '')) { $('jp-end').value = t.value; return; }
   if (t.name === 'jf-kind') { if ($('jp-kind-w')) $('jp-kind-w').hidden = t.value !== 'both'; ui.jfKind = t.value; t.closest('.kindseg').querySelectorAll('label').forEach(l => l.classList.toggle('on', l.querySelector('input').checked)); $('j-photos-w').hidden = ['prod', 'ops'].includes(t.value); if ($('j-min-w')) $('j-min-w').hidden = ['prod', 'ops'].includes(t.value); if ($('j-qty-w')) $('j-qty-w').hidden = t.value !== 'prod'; return; }
   if (t.id === 'w-nw') { ui.wNotWorking = t.checked; ui.wComment = $('w-comment') ? $('w-comment').value : ui.wComment; return renderDrawer(); }
-  if (t.id === 'dtJob') { ui.dtJob = t.value || null; ui.dtJobFit = true; return renderDt(); }
+  if (t.id === 'dtJob') { ui.dtJob = t.value || null; ui.dtJobFit = true; dtFitted = false; return renderDt(); }
   if (t.id === 'dtAsgWho') { ui.dtAsg = t.value || 'any'; return renderDt(); }
   if (t.id === 'dtPT') { ui.dtPT = t.value; return renderDt(); }
   if (t.id === 'etjDone') { ui.etjDone = t.checked; return render(); }
@@ -10629,7 +10642,7 @@ document.addEventListener('change', async e => {
   if (t.dataset.up === 'dtfile' || t.dataset.up === 'dtmarked') {
     const file = t.files[0]; if (!file) return; t.value = '';
     // a new file of points: the map shows all of them (not only the points of a work chosen before, not only the selected ones) and fits to them
-    ui.dtJob = null; ui.dtOnlySel = false; ui.dtQ = ''; dtFitted = false;
+    ui.dtJob = '_free'; ui.dtOnlySel = false; ui.dtQ = ''; dtFitted = false;
     try {
       const { points, bad, flags } = dtParse(await readTable(file, { fills:true }));
       if (t.dataset.up === 'dtmarked' && !flags) return toast('В файле нет отметок. Нужны столбцы «МКАД», «ТТК», «Эстакада» со значениями «да»/«нет» и координаты. Файл только с координатами загрузите кнопкой «Загрузить точки без отметок».');
