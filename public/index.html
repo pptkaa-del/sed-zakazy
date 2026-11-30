@@ -3729,17 +3729,28 @@ function etCard(t){
 /* «Назначенные работы» (in «Задачи сотрудникам»): by employee — the works and the points of works assigned to him (open / done),
    and the points of «Карты объектов» with him as the executor that are not in a work yet */
 /* ===== Реквизиты (контрагента и своей организации) и «Накладная на отпуск материалов на сторону» (М-15) ===== */
-const REQ_F = [['full', 'Полное наименование'], ['inn', 'ИНН'], ['kpp', 'КПП'], ['ogrn', 'ОГРН / ОГРНИП'], ['okpo', 'ОКПО'], ['addr', 'Юридический адрес'], ['paddr', 'Почтовый (фактический) адрес'],
+const REQ_F = [['full', 'Полное наименование'], ['inn', 'ИНН'], ['kpp', 'КПП'], ['ogrn', 'ОГРН / ОГРНИП'], ['okpo', 'ОКПО'], ['passport', 'Паспорт (серия, номер, кем и когда выдан)'], ['addr', 'Юридический адрес'], ['paddr', 'Почтовый (фактический) адрес'],
   ['bank', 'Банк'], ['bik', 'БИК'], ['acc', 'Расчётный счёт'], ['corr', 'Корр. счёт'], ['head', 'Руководитель (должность, ФИО)'], ['acct', 'Главный бухгалтер'], ['phone', 'Телефон'], ['email', 'Эл. почта']];
-const WIDE_REQ = new Set(['full', 'addr', 'paddr', 'bank', 'head']);
-const reqFields = (o, pre, skip = []) => REQ_F.filter(([k]) => !skip.includes(k)).map(([k, l]) => `<label class="${WIDE_REQ.has(k) ? 'wide' : ''}">${l}<input class="in ${['inn', 'kpp', 'ogrn', 'okpo', 'bik', 'acc', 'corr'].includes(k) ? 'mono' : ''}" data-${pre}="${k}" value="${esc((o || {})[k] || '')}"></label>`).join('');
-const reqRead = (root, pre) => Object.fromEntries([...root.querySelectorAll(`[data-${pre}]`)].map(i => [i.dataset[pre], i.value.trim()]).filter(([, v]) => v));
+const WIDE_REQ = new Set(['full', 'addr', 'paddr', 'bank', 'head', 'passport']);
+/* the kind of the counterparty (or of the own organization): ООО, ИП or самозанятый — the fields and their names follow it */
+const REQ_FORMS = { ooo: 'ООО (юридическое лицо)', ip: 'ИП (индивидуальный предприниматель)', sz: 'Самозанятый (НПД)' };
+const REQ_HIDE = { ooo: ['passport'], ip: ['kpp', 'acct'], sz: ['kpp', 'ogrn', 'okpo', 'head', 'acct'] };
+const REQ_LBL = { ip: { full: 'Наименование (ИП Фамилия Имя Отчество)', ogrn: 'ОГРНИП', addr: 'Адрес регистрации', head: 'Индивидуальный предприниматель (ФИО)' }, sz: { full: 'ФИО самозанятого', addr: 'Адрес регистрации', inn: 'ИНН (плательщик НПД)' } };
+const reqFormOf = o => REQ_FORMS[(o || {}).form] ? o.form : 'ooo';
+const reqLbl = (f, k, l) => (REQ_LBL[f] || {})[k] || l;
+const reqFields = (o, pre, skip = []) => { const f = reqFormOf(o);
+  return `<label class="wide">Вид<select class="in" data-${pre}="form" data-reqform="${pre}">${Object.entries(REQ_FORMS).map(([k, l]) => `<option value="${k}" ${k === f ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`
+    + REQ_F.filter(([k]) => !skip.includes(k)).map(([k, l]) => `<label class="${WIDE_REQ.has(k) ? 'wide' : ''}" data-rk="${k}" ${(REQ_HIDE[f] || []).includes(k) ? 'hidden' : ''}><span data-rl="${k}">${esc(reqLbl(f, k, l))}</span><input class="in ${['inn', 'kpp', 'ogrn', 'okpo', 'bik', 'acc', 'corr'].includes(k) ? 'mono' : ''}" data-${pre}="${k}" value="${esc((o || {})[k] || '')}"></label>`).join(''); };
+// a change of the kind: the fields not needed for it are hidden (and not saved), the names change
+document.addEventListener('change', e => { const t = e.target; if (!t?.dataset?.reqform) return; const box = t.closest('.form'), f = t.value;
+  box.querySelectorAll('[data-rk]').forEach(l => { const k = l.dataset.rk; l.hidden = (REQ_HIDE[f] || []).includes(k); const sp = l.querySelector('[data-rl]'); const base = REQ_F.find(x => x[0] === k)?.[1] || ''; if (sp) sp.textContent = reqLbl(f, k, base); }); });
+const reqRead = (root, pre) => Object.fromEntries([...root.querySelectorAll(`[data-${pre}]`)].filter(i => !i.closest('[hidden]')).map(i => [i.dataset[pre], i.value.trim()]).filter(([, v]) => v));
 // the requisites of a counterparty (its INN and name are its own fields)
 const cpReq = c => c ? { ...(c.req || {}), full: (c.req || {}).full || c.name, inn: c.inn || (c.req || {}).inn || '' } : {};
 const orgReq = () => ({ full: me?.org?.name || '', ...(META.orgReq || {}) });
-const reqLine = (r, keys = ['full', 'inn', 'kpp', 'addr', 'phone']) => keys.map(k => r[k] ? (k === 'inn' ? 'ИНН ' : k === 'kpp' ? 'КПП ' : k === 'phone' ? 'тел. ' : '') + r[k] : '').filter(Boolean).join(', ');
-const reqText = r => REQ_F.filter(([k]) => r[k]).map(([k, l]) => `${l}: ${r[k]}`).join('\n');
-const reqView = r => { const L = REQ_F.filter(([k]) => r[k]); return L.length ? `<dl class="kv reqkv">${L.map(([k, l]) => `<dt>${l}</dt><dd class="${['inn', 'kpp', 'ogrn', 'okpo', 'bik', 'acc', 'corr'].includes(k) ? 'mono' : ''}">${esc(r[k])}</dd>`).join('')}</dl>` : ''; };
+const reqLine = (r, keys = ['full', 'inn', 'kpp', 'addr', 'phone']) => (r.form === 'sz' && keys.includes('full') ? 'Самозанятый (плательщик НПД) ' : '') + keys.map(k => k === 'ogrn' && r[k] && r.form === 'ip' ? 'ОГРНИП ' + r[k] : r[k] ? (k === 'inn' ? 'ИНН ' : k === 'kpp' ? 'КПП ' : k === 'phone' ? 'тел. ' : '') + r[k] : '').filter(Boolean).join(', ');
+const reqText = r => [r.form ? `Вид: ${REQ_FORMS[r.form] || r.form}` : '', ...REQ_F.filter(([k]) => r[k]).map(([k, l]) => `${reqLbl(r.form, k, l)}: ${r[k]}`)].filter(Boolean).join('\n');
+const reqView = r => { const L = REQ_F.filter(([k]) => r[k]); return L.length ? `<dl class="kv reqkv">${r.form ? `<dt>Вид</dt><dd><span class="chip c-info">${esc(REQ_FORMS[r.form] || r.form)}</span></dd>` : ''}${L.map(([k, l]) => `<dt>${esc(reqLbl(r.form, k, l))}</dt><dd class="${['inn', 'kpp', 'ogrn', 'okpo', 'bik', 'acc', 'corr'].includes(k) ? 'mono' : ''}">${esc(r[k])}</dd>`).join('')}</dl>` : ''; };
 /* «Реквизиты организации» (Администрирование) */
 function vOrgReq(){
   const r = orgReq(), ad = me.role === 'admin';
@@ -8652,7 +8663,7 @@ function renderDrawer(){
       <div class="wide"><span style="font-size:13px;color:var(--ink-2)">Роль</span><div class="row-g" style="margin-top:6px">${Object.entries(CP_ROLES).map(([k,l]) => `<label class="chk" style="flex-direction:row"><input type="checkbox" name="cp-role" value="${k}" ${roles.includes(k)?'checked':''}> ${l}</label>`).join('')}</div></div>
       <label>ИНН<input class="in mono" id="cp-inn" value="${v(c,'inn')}" inputmode="numeric" maxlength="12"></label>
       <label>Сайт<input class="in" id="cp-site" value="${v(c,'site')}" inputmode="url"></label>
-      <details class="wide reqbox" ${c?.req && Object.keys(c.req).length ? 'open' : ''}><summary>🏢 Реквизиты (для документов: накладная М-15 и др.)</summary><div class="form" style="margin-top:8px">${reqFields(c?.req, 'cq', ['inn'])}</div></details>
+      <details class="wide reqbox" ${c?.req && Object.keys(c.req).length ? 'open' : ''}><summary>🏢 Реквизиты (для документов: накладная М-15 и др.)</summary><div class="form" style="margin-top:8px">${reqFields({ ...(c?.req || {}), form: c?.req?.form || (/^\s*ИП(\s|$)/i.test(c?.name || '') ? 'ip' : /самозан/i.test(c?.name || '') ? 'sz' : 'ooo') }, 'cq', ['inn'])}</div></details>
       ${c ? '' : `<div class="wide" style="font-size:13px;color:var(--ink-2);margin-top:4px">Первый контакт (можно не заполнять, контакты добавляются и потом)</div>
       <label class="wide">Контактное лицо<input class="in" id="cp-person"></label>
       <label>Телефон<input class="in" id="cp-phone" type="tel"></label>
