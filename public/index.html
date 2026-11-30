@@ -1334,7 +1334,7 @@ body.no-edit .g-task .g-lab,body.no-edit .bar,body.no-edit .tlist li{pointer-eve
 .elres div{display:flex;flex-direction:column}.elres small{color:var(--ink-2);font-size:12px}.elres b{font-size:22px}
 .elres.ok{background:rgba(46,160,67,.10);border-color:rgba(46,160,67,.45)}.elres.warn{background:rgba(214,150,0,.12);border-color:rgba(214,150,0,.5)}.elres.bad{background:rgba(211,47,47,.10);border-color:rgba(211,47,47,.5)}
 .elpts{margin-bottom:10px}.elpts summary{cursor:pointer;margin-bottom:6px}
-.etlist{display:flex;flex-direction:column;gap:10px}.etcard{background:var(--sheet);color:var(--ink);border:1px solid var(--rule);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.etjl{display:flex;flex-direction:column;gap:10px}.etj{padding:12px 14px}.etjh{display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap}.etjw{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}.etjw li{border-top:1px solid var(--rule-2);padding-top:8px;display:flex;flex-direction:column;gap:3px}.etjp{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}.etpt{border:1px solid var(--rule);background:var(--paper);border-radius:999px;padding:1px 9px;font-size:13px;cursor:pointer;color:inherit}.etpt small{color:var(--ink-2)}.etlist{display:flex;flex-direction:column;gap:10px}.etcard{background:var(--sheet);color:var(--ink);border:1px solid var(--rule);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
 .etcard.done{opacity:.8}.eth{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.etnote{white-space:pre-wrap;font-size:14px}.etmeta{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;font-size:14px}
 .etform{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px 12px;align-items:end;border-top:1px dashed var(--rule);padding-top:8px}.etform label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--ink-2)}
 .etform .wide,.etform .row-g,.etform .etwarn{grid-column:1/-1}.etwarn{margin:0;color:var(--warn);font-size:13px}.etact{flex-wrap:wrap}
@@ -3642,20 +3642,47 @@ function etCard(t){
       <button class="btn sm" data-etact="edit" data-id="${t.id}">Изменить</button><button class="btn sm danger" data-etact="del" data-id="${t.id}">Удалить</button></div>`}
   </article>`;
 }
+/* «Назначенные работы» (in «Задачи сотрудникам»): by employee — the works and the points of works assigned to him (open / done),
+   and the points of «Карты объектов» with him as the executor that are not in a work yet */
+function vEtJobs(){
+  const q = (ui.etQ || '').trim().toLowerCase(), open = !ui.etjDone;
+  if (!DT.loaded && !ui.etjDtAsk) { ui.etjDtAsk = true; loadDt().then(() => { if (ui.view === 'etasks' && ui.etTab === 'jobs') render(); }).catch(() => {}); }
+  const rows = new Map(), row = uid => { if (!rows.has(uid)) rows.set(uid, { uid, jobs: new Map(), map: 0 }); return rows.get(uid); };
+  S.jobs.filter(j => open ? j.status !== 'done' : true).forEach(j => {
+    const P = j.places || [], single = (j.workers || []).length === 1 ? j.workers[0] : null;
+    P.forEach(pl => { const u = pl.assignee || single; if (!u) return; const r = row(u), x = r.jobs.get(j.id) || { j, pts: [] }; x.pts.push(pl); r.jobs.set(j.id, x); });
+    (j.workers || []).forEach(u => { const r = row(u); if (!r.jobs.has(j.id)) r.jobs.set(j.id, { j, pts: [] }); });
+  });
+  const inJobs = new Set(S.jobs.flatMap(j => (j.places || []).map(pl => pl.dtNo).filter(Boolean)));
+  (DT?.points || []).forEach(p => { if (p.assignee && !inJobs.has(p.no)) row(p.assignee).map++; });
+  let L = [...rows.values()].filter(r => STAFF.some(u => u.id === r.uid)).map(r => ({ ...r, u: STAFF.find(u => u.id === r.uid) }));
+  if (q) L = L.filter(r => r.u.name.toLowerCase().includes(q) || [...r.jobs.values()].some(x => x.j.title.toLowerCase().includes(q) || x.pts.some(pl => (pl.label || '').toLowerCase().includes(q))));
+  L.sort((a, b) => (['worker', 'contractor'].includes(b.u.role) - ['worker', 'contractor'].includes(a.u.role)) || a.u.name.localeCompare(b.u.name, 'ru'));
+  const tot = L.reduce((a, r) => a + [...r.jobs.values()].reduce((b, x) => b + x.pts.filter(pl => !pl.doneAt).length, 0), 0);
+  const head = `<div class="toolbar"><label class="chk" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="etjDone" ${ui.etjDone ? 'checked' : ''}> Показывать и выполненные работы</label><span class="dim">Сотрудников: ${L.length} · открытых точек: ${tot}</span></div>`;
+  if (!L.length) return head + `<div class="empty"><h3>${q ? 'Ничего не найдено' : 'Назначенных работ нет'}</h3>Работы и точки назначаются в карточке работы и на «Карте объектов» («Назначить исполнителя» → «Сохранить точки в БД»).</div>`;
+  return head + `<div class="etjl">${L.map(r => { const J = [...r.jobs.values()].sort((a, b) => (a.j.due || '9').localeCompare(b.j.due || '9')), left = J.reduce((a, x) => a + x.pts.filter(pl => !pl.doneAt).length, 0), done = J.reduce((a, x) => a + x.pts.filter(pl => pl.doneAt).length, 0);
+    return `<section class="card etj"><div class="etjh"><b>👷 ${esc(r.u.name)}</b><small class="dim">${esc(ROLE_NAMES[r.u.role] || '')}</small><span class="chip c-warn">точек в работе: ${left}</span>${done ? `<span class="chip c-ok">выполнено: ${done}</span>` : ''}
+        ${r.map ? `<button class="linkish" data-act="etjMap" data-id="${r.uid}" title="Назначены на «Карте объектов», но ещё не добавлены в работу">🗺 на карте, не в работе: ${r.map}</button>` : ''}</div>
+      ${J.length ? `<ul class="etjw">${J.map(({ j, pts }) => { const lf = pts.filter(pl => !pl.doneAt), dn = pts.length - lf.length;
+        return `<li><div><button class="linkish" data-act="openJob" data-id="${j.id}"><b>№ ${jobNo(j)} · ${esc(j.title)}</b></button> <span class="chip ${JOB_CHIP[j.status]}">${JOB_ST[j.status]}</span>${j.due ? ` <small class="${overdue(j) ? 'bad-t' : 'dim'}">срок ${fmtD(j.due)}</small>` : ''}</div>
+          <small class="dim">${pts.length ? `точек: ${pts.length} · осталось ${lf.length}${dn ? ' · выполнено ' + dn : ''}` : 'работник работы, точек на нём нет'}</small>
+          ${lf.length ? `<div class="etjp">${lf.slice(0, 30).map(pl => `<button class="etpt" data-act="etjPt" data-id="${j.id}|${pl.id}" title="Открыть точку">${esc(pl.label || 'точка')}${pl.ptype ? ` <small>${esc(pl.ptype)}</small>` : ''}</button>`).join('')}${lf.length > 30 ? `<span class="dim">и ещё ${lf.length - 30}</span>` : ''}</div>` : ''}</li>`; }).join('')}</ul>` : '<p class="dim" style="margin:6px 0 0">Работ нет — только точки на карте.</p>'}</section>`; }).join('')}</div>`;
+}
 function vETasks(){
   const tab = ui.etTab || 'free', q = (ui.etQ || '').trim().toLowerCase();
   const free = etFree(), asg = ETASKS.filter(t => t.assignee && !t.done), done = ETASKS.filter(t => t.done);
-  const L = (tab === 'free' ? free : tab === 'asg' ? asg : done).filter(t => !q || [t.title, t.note, STAFF.find(u => u.id === t.assignee)?.name].some(v => (v || '').toLowerCase().includes(q)))
+  const L = (tab === 'free' ? free : tab === 'asg' ? asg : tab === 'done' ? done : []).filter(t => !q || [t.title, t.note, STAFF.find(u => u.id === t.assignee)?.name].some(v => (v || '').toLowerCase().includes(q)))
     .sort((a, b) => tab === 'done' ? String(b.doneAt).localeCompare(String(a.doneAt)) : (a.start || '9').localeCompare(b.start || '9') || (b.no || 0) - (a.no || 0));
   const nf = ui.etNew;
-  return `<nav class="seg stabs" style="margin-bottom:12px"><a href="#etasks" data-ettab="free" class="${tab === 'free' ? 'on' : ''}">Не назначены${free.length ? ` <span class="badge">${free.length}</span>` : ''}</a><a href="#etasks" data-ettab="asg" class="${tab === 'asg' ? 'on' : ''}">Назначены · ${asg.length}</a><a href="#etasks" data-ettab="done" class="${tab === 'done' ? 'on' : ''}">Выполненные · ${done.length}</a></nav>
+  return `<nav class="seg stabs" style="margin-bottom:12px"><a href="#etasks" data-ettab="free" class="${tab === 'free' ? 'on' : ''}">Не назначены${free.length ? ` <span class="badge">${free.length}</span>` : ''}</a><a href="#etasks" data-ettab="asg" class="${tab === 'asg' ? 'on' : ''}">Назначены · ${asg.length}</a><a href="#etasks" data-ettab="done" class="${tab === 'done' ? 'on' : ''}">Выполненные · ${done.length}</a><a href="#etasks" data-ettab="jobs" class="${tab === 'jobs' ? 'on' : ''}">👷 Назначенные работы</a></nav>
     <div class="toolbar"><button class="btn primary" data-etact="new">＋ Новая задача</button><span data-keep style="display:contents"><input class="in" type="search" data-etq placeholder="Поиск по задачам и сотрудникам" value="${esc(ui.etQ || '')}" style="flex:1 1 220px;max-width:340px"></span></div>
     ${nf ? `<article class="etcard" data-keep><div class="etform"><label class="wide">Что нужно сделать<input class="in" id="etn-title" maxlength="300" placeholder="Например: заменить модем на объекте 8357"></label>
       <label class="wide">Подробности<textarea class="in" id="etn-note" rows="3" placeholder="Адрес, контакты, что взять с собой…"></textarea></label>
       <label>Дата начала<input class="in" type="date" id="etn-start" value="${today()}"></label><label>Дата окончания<input class="in" type="date" id="etn-end" value="${today()}"></label>
       <div class="row-g"><button class="btn primary" data-etact="create">Создать</button><button class="btn" data-etact="newCancel">Отмена</button></div>
       <small class="dim wide">Задача появится на вкладке «Не назначены». Сотрудника и транспорт выберите кнопкой «Назначить сотрудника».</small></div></article>` : ''}
-    ${L.length ? `<div class="etlist">${L.map(etCard).join('')}</div>` : `<div class="empty"><h3>${q ? 'Ничего не найдено' : tab === 'free' ? 'Неназначенных задач нет' : tab === 'asg' ? 'Назначенных задач нет' : 'Выполненных задач пока нет'}</h3>${tab === 'free' && !q ? 'Создайте задачу кнопкой «＋ Новая задача».' : ''}</div>`}`;
+    ${tab === 'jobs' ? vEtJobs() : L.length ? `<div class="etlist">${L.map(etCard).join('')}</div>` : `<div class="empty"><h3>${q ? 'Ничего не найдено' : tab === 'free' ? 'Неназначенных задач нет' : tab === 'asg' ? 'Назначенных задач нет' : 'Выполненных задач пока нет'}</h3>${tab === 'free' && !q ? 'Создайте задачу кнопкой «＋ Новая задача».' : ''}</div>`}`;
 }
 // the tasks assigned to me — on top of «Мои задачи» of an employee
 function etMyBlock(){
@@ -4110,8 +4137,8 @@ function syncNeeds(){
 }
 // which groups are shown on the map (remembered in this browser)
 const DT_SHOW = (() => { const d = { road:true, mkad:true, ttk:true, bridge:true, other:true, n_none:true, ...Object.fromEntries(Object.keys(DT_NEED).map(k => ['n_' + k, true])) }; try { return { ...d, ...JSON.parse(localStorage.getItem('sed-dt-show') || '{}') }; } catch(e) { return d; } })();
-const dtMode = () => ['type', 'need', 'person'].includes(ui.dtColor) ? ui.dtColor : ['type', 'need', 'person'].includes(typeof PREFS !== 'undefined' && PREFS.dtColor) ? PREFS.dtColor : 'type';
-const dtFill = p => { const m = dtMode(); return m === 'person' ? dtPersonColor(p.assignee) : m === 'need' ? (DT_NEED[p.need] ? needColor(p.need) : '#9AA3AD') : DT_COLOR[dtCatOf(p)]; };
+const dtMode = () => ['type', 'ptype', 'need', 'person'].includes(ui.dtColor) ? ui.dtColor : ['type', 'ptype', 'need', 'person'].includes(typeof PREFS !== 'undefined' && PREFS.dtColor) ? PREFS.dtColor : 'type';
+const dtFill = p => { const m = dtMode(); return m === 'ptype' ? dtPTColor(p.ptype) : m === 'person' ? dtPersonColor(p.assignee) : m === 'need' ? (DT_NEED[p.need] ? needColor(p.need) : '#9AA3AD') : DT_COLOR[dtCatOf(p)]; };
 const dtNeedOk = p => DT_SHOW['n_' + (DT_NEED[p.need] ? p.need : 'none')] !== false;
 // public Overpass servers (OpenStreetMap); the Russian mirror goes second
 const OVERPASS = ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
@@ -4138,7 +4165,8 @@ const dtJobSet = () => { const j = ui.dtJob && jobOf(ui.dtJob); if (!j) return n
 // «Эстакады на МКАД и ТТК»: points with both marks — an overpass and the МКАД or the ТТК
 const dtTypeOk = (p, t) => t === 'all' ? true : t === 'bridge_ring' ? (p.cats || []).includes('bridge') && ((p.cats || []).includes('mkad') || (p.cats || []).includes('ttk')) : dtCatOf(p) === t;
 const dtMarkOk = p => !ui.dtMarkType || dtTypeOk(p, ui.dtMarkType);
-const dtMatch = p => (!ui.dtJob || (dtJobSet() || new Set()).has(p.no)) && (ui.dtMarking ? dtMarkOk(p) : dtNeedOk(p)) && dtAsgOk(p) && (!ui.dtOnlySel || dtSel.has(p.no)) && (!ui.dtQ || String(p.no).toLowerCase().includes(ui.dtQ.toLowerCase()) || (p.road + ' ' + p.bridge).toLowerCase().includes(ui.dtQ.toLowerCase()));
+const dtPtOk = p => !ui.dtPT || (ui.dtPT === '_' ? !p.ptype : (p.ptype || '') === ui.dtPT);
+const dtMatch = p => dtPtOk(p) && (!ui.dtJob || (dtJobSet() || new Set()).has(p.no)) && (ui.dtMarking ? dtMarkOk(p) : dtNeedOk(p)) && dtAsgOk(p) && (!ui.dtOnlySel || dtSel.has(p.no)) && (!ui.dtQ || String(p.no).toLowerCase().includes(ui.dtQ.toLowerCase()) || (p.road + ' ' + p.bridge).toLowerCase().includes(ui.dtQ.toLowerCase()));
 let dtFitted = false;
 function ensureDtMap(){
   if (dtMap || typeof L === 'undefined') return;
@@ -4173,20 +4201,36 @@ function ensureDtMap(){
     if (!ui.dtAdding) return; ui.dtAdding = false; renderDt(); openDrawer('dtAdd', null, { lat: e.latlng.lat, lng: e.latlng.lng }); });
 }
 const canCheckDt = () => canEdit();
+// «Тип точки»: a free name; the list of the names already given (with the number of points)
+const dtPTypes = () => { const m = new Map(); (DT?.points || []).forEach(p => { if (p.ptype) m.set(p.ptype, (m.get(p.ptype) || 0) + 1); }); return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'ru')); };
+const PT_COLS = ['#2B5C9E', '#C0392B', '#1E8A5A', '#8A4FBF', '#B26A00', '#0E7C86', '#D4387A', '#5B6576', '#7A9A01', '#E36414'];
+const dtPTColor = t => { if (!t) return '#9AA5B4'; const L = dtPTypes().map(x => x[0]); return PT_COLS[Math.max(0, L.indexOf(t)) % PT_COLS.length]; };
+function dtPTypeDlg(){
+  const nos = [...dtSel]; if (!nos.length) return;
+  document.getElementById('ptDlg')?.remove(); const d = document.createElement('dialog'); d.id = 'ptDlg'; d.className = 'snlbl';
+  d.innerHTML = `<h3>Тип точки для выделенных · ${nos.length}</h3><p class="dim" style="margin:6px 0">Впишите название (или выберите из уже заданных). Пусто — убрать тип.</p>
+    <input class="in" id="pt-in" list="pt-list" maxlength="100" autocomplete="off" style="width:100%"><datalist id="pt-list">${dtPTypes().map(([t]) => `<option value="${esc(t)}"></option>`).join('')}</datalist>
+    <div class="row-g" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-pt="close">Отмена</button><button class="btn primary" data-pt="ok">Задать</button></div>`;
+  document.body.appendChild(d);
+  const go = async () => { const v = $('pt-in').value.trim(); try { const r = await api('PATCH', '/api/dt/ptype', { nos, ptype: v }); d.close(); await loadDt(); refresh().catch(() => {}); toast(v ? `Тип «${v}» задан точкам: ${r.count}` : `Тип убран у точек: ${r.count}`); } catch(e) { toast(errText(e)); } };
+  d.addEventListener('click', e => { const b = e.target.closest('[data-pt]'); if (!b) return; if (b.dataset.pt === 'ok') go(); else d.close(); });
+  d.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'pt-in') { e.preventDefault(); go(); } });
+  d.addEventListener('close', () => d.remove()); d.showModal(); setTimeout(() => $('pt-in')?.focus(), 30);
+}
 // «8357/8393»: two objects at one place — two modems to replace
 const DT_ANSWERS = [['', 'Дорога'], ['mkad', 'МКАД'], ['ttk', 'ТТК'], ['bridge', 'Эстакада'], ['mkad,bridge', 'МКАД + эстакада'], ['ttk,bridge', 'ТТК + эстакада'], ['other', 'Другое…']];
 const dtLabel = (cats, p) => cats.includes('other') ? 'другое' + (p && p.other ? ': ' + p.other : '') : cats.length ? cats.map(c => c === 'bridge' ? 'эстакада' : DT_CAT[c]).join(' + ') : 'дорога';
 // «проверить»: the popup asks what the point really stands on; the answer replaces the marks
 function dtCheckBox(p, i){
   const isCheck = (p.cats || []).includes('check'), open = isCheck || ui.dtEdit === i;
-  const verb = String(p.checkedWas || '').includes('check') ? 'Проверено' : 'Тип изменён';
+  const verb = String(p.checkedWas || '').includes('check') ? 'Проверено' : 'Доступ изменён';
   const done = p.checkedAt ? `<small class="ok-t" style="font-weight:500">✓ ${verb}: ${esc(dtLabel((p.cats || []).filter(c => c !== 'check'), p))} · ${esc(who(p.checkedBy))}, ${esc(fmtDT(p.checkedAt))}</small>` : '';
   const left = DT.points.filter(x => (x.cats || []).includes('check')).length;
   if (!open) {
     if (!done && !canCheckDt()) return '';
-    return `<div class="dtq ${done ? '' : 'plain'}">${done}<div class="row-g" style="justify-content:space-between">${canCheckDt() ? `<button class="linkish" data-act="dtReanswer" data-id="${i}">Изменить тип</button>` : '<span></span>'}${done && String(p.checkedWas || '').includes('check') ? (left ? `<button class="btn sm primary" data-act="dtNext" data-id="${i}">Следующая → <span style="opacity:.8">ещё ${left}</span></button>` : '<small class="ok-t">Все точки проверены</small>') : ''}</div></div>`;
+    return `<div class="dtq ${done ? '' : 'plain'}">${done}<div class="row-g" style="justify-content:space-between">${canCheckDt() ? `<button class="linkish" data-act="dtReanswer" data-id="${i}">Изменить доступ</button>` : '<span></span>'}${done && String(p.checkedWas || '').includes('check') ? (left ? `<button class="btn sm primary" data-act="dtNext" data-id="${i}">Следующая → <span style="opacity:.8">ещё ${left}</span></button>` : '<small class="ok-t">Все точки проверены</small>') : ''}</div></div>`;
   }
-  return `<div class="dtq"><b>${isCheck ? 'Нужно проверить — что здесь на самом деле?' : 'Новый тип точки'}</b>
+  return `<div class="dtq"><b>${isCheck ? 'Нужно проверить — что здесь на самом деле?' : 'Новый доступ к точке'}</b>
     ${canCheckDt() ? `<div class="dtq-b">${DT_ANSWERS.map(([v, l]) => { const cs = v ? v.split(',') : []; const cur = !isCheck && dtGroups(p).join(',') === (v || 'road') || ui.dtOtherFor === i && v === 'other'; return `<button class="btn sm ${cur ? 'on' : ''}" data-act="dtAnswer" data-id="${i}|${v}" style="--c:${DT_COLOR[cs[0] || 'road']}"><i style="background:${DT_COLOR[cs[0] || 'road']}${cs[1] ? ';box-shadow:0 0 0 2px ' + DT_COLOR.bridge : ''}"></i>${l}</button>`; }).join('')}</div>` : '<small class="dim">Отвечает руководитель, менеджер или администратор.</small>'}
     ${ui.dtOtherFor === i ? `<div class="dtother"><span data-keep style="display:contents"><input class="in" id="dt-other" value="${esc(p.other || '')}" aria-label="Что именно другое" maxlength="300"></span><button class="btn sm primary" data-act="dtOtherSave" data-id="${i}">Сохранить</button></div><small class="dim">Напишите, что здесь: например «мост через реку», «опора ЛЭП», «парковка».</small>` : ''}
     ${ui.dtEdit === i ? `${done}<button class="linkish" data-act="dtReanswer" data-id="-1">Отмена</button>` : ''}
@@ -4231,6 +4275,7 @@ function dtPopup(p, i){
     <div class="row-g">${(p.cats || []).map(c => `<span class="chip" style="background:${DT_COLOR[c]};color:${c === 'check' ? '#3a2c00' : '#fff'}">${c === 'bridge' ? 'Эстакада' : DT_CAT[c]}</span>`).join('')}${dtCatOf(p) === 'road' ? `<span class="chip" style="background:${DT_COLOR.road};color:#fff">Дорога</span>` : ''}</div>
     ${(p.cats || []).includes('other') && p.other ? `<small><b style="color:${DT_COLOR.other}">Другое:</b> ${esc(p.other)}</small>` : ''}
     ${DT_NEED[p.need] ? `<div><span class="chip" style="background:${needColor(p.need)};color:#fff">${esc(DT_NEED[p.need])}</span></div>` : ''}
+    <small>Тип точки: ${p.ptype ? `<b>${esc(p.ptype)}</b>` : '<span class="dim">не указан</span>'}</small>
     ${canCheckDt() ? `<label class="dtneed">Пометка<select class="in" data-dtneed="${esc(p.no)}"><option value="">— нет —</option>${Object.entries(DT_NEED).map(([k, l]) => `<option value="${k}" ${p.need === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
     ${p.road ? `<small>Дорога: ${esc(p.road)}</small>` : ''}${p.bridge && p.bridge !== p.road ? `<small>Эстакада: ${esc(p.bridge)}</small>` : ''}${p.dist != null ? `<small>До оси дороги: ~${p.dist} м</small>` : ''}
     <small class="mono">${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}</small>
@@ -4269,7 +4314,7 @@ function renderDt(){
     ${canCheckDt() ? `<button class="btn ${ui.dtAdding ? 'primary' : ''}" data-act="dtAdd">${ui.dtAdding ? 'Отменить добавление' : '+ Точка'}</button><button class="btn" data-act="dtAddCoords">+ По координатам</button>` : ''}
     ${ui.dtAdding ? '<span class="maphint" style="color:var(--stamp);font-weight:500">Нажмите на карту там, где стоит объект</span>' : ''}
     ${JW && !(JW.places || []).length ? `<div class="dtwait">🗺 У работы «${esc(JW.title)}» пока нет точек — карта ждёт их добавления. ${canCheckDt() ? '«+ Точка» (щелчок по карте) или «+ По координатам» — новая точка сразу добавится к этой работе. ' : ''}${P.length && canLead() ? 'Или выберите «Все точки», выделите нужные и нажмите «Добавить точки к работе».' : ''}</div>` : ''}
-    ${canCheckDt() && P.length ? `<button class="btn ${ui.dtMarking ? 'primary' : ''}" data-act="${ui.dtMarking ? 'dtMarkEnd' : 'dtMarkStart'}">${ui.dtMarking ? '✓ Закончить разметку' : '🏷 Разметить точки по типам'}</button>` : ''}
+    ${canCheckDt() && P.length ? `<button class="btn ${ui.dtMarking ? 'primary' : ''}" data-act="${ui.dtMarking ? 'dtMarkEnd' : 'dtMarkStart'}">${ui.dtMarking ? '✓ Закончить разметку' : '🏷 Разметить точки по доступу'}</button>` : ''}
     ${ed && P.length ? armBtn('dtreset', 'Сбросить карту', 'dtReset', '', 'btn danger') : ''}
     ${ed ? `<details class="dtrad" data-menu="find" ${ui.dtMenu === 'find' ? 'open' : ''}><summary class="btn">Определение МКАД, ТТК, эстакад и дорог ▾</summary><div class="dtrad-pop wide">
         <label class="btn primary">Вставить размеченный файл<input type="file" data-up="dtmarked" accept=".xlsx,.xls,.csv" hidden></label>
@@ -4293,11 +4338,13 @@ function renderDt(){
     <div class="dtmark-row dim">Размечено: ${PB.filter(p => DT_NEED[p.need]).length} из ${PB.length}. Когда закончите — «✓ Закончить разметку»: на карте будут все точки, раскрашенные по пометкам.</div></div>` : `
     <div class="seg" role="group" aria-label="Назначение">${[['all', 'Все'], ['any', `Назначенные ${nAsg}`], ['none', `Неназначенные ${P.length - nAsg}`]].map(([k, l]) => `<button data-act="dtAsg" data-id="${k}" class="${(ui.dtAsg || 'all') === k || (k === 'any' && A.includes(ui.dtAsg)) ? 'on' : ''}">${l}</button>`).join('')}</div>
     ${A.length ? `<select class="f" id="dtAsgWho" aria-label="Исполнитель"><option value="">Любой исполнитель</option>${A.map(id => `<option value="${id}" ${ui.dtAsg === id ? 'selected' : ''}>${esc(who(id))} — ${P.filter(p => p.assignee === id).length}</option>`).join('')}</select>` : ''}
-    <div class="seg" role="group" aria-label="Цвет точек"><span class="seg-l">Цвет:</span>${[['type', 'по типам'], ['need', 'по пометкам'], ['person', 'по исполнителям']].map(([k, l]) => `<button data-act="dtColor" data-id="${k}" class="${dtMode() === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+    ${dtPTypes().length ? `<select class="f" id="dtPT" aria-label="Тип точки"><option value="">Все типы точек</option>${dtPTypes().map(([t, n]) => `<option value="${esc(t)}" ${ui.dtPT === t ? 'selected' : ''}>${esc(t)} — ${n}</option>`).join('')}<option value="_" ${ui.dtPT === '_' ? 'selected' : ''}>без типа — ${P.filter(x => !x.ptype).length}</option></select>` : ''}
+    <div class="seg" role="group" aria-label="Цвет точек"><span class="seg-l">Цвет:</span>${[['type', 'по доступу'], ['ptype', 'по типу точки'], ['need', 'по пометкам'], ['person', 'по исполнителям']].map(([k, l]) => `<button data-act="dtColor" data-id="${k}" class="${dtMode() === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     ${lead ? `<span class="dtsep"></span>
     <button class="btn ${ui.dtLasso ? 'primary' : ''}" data-act="dtLasso">${ui.dtLasso ? 'Закончить выделение' : '◌ Режим выделения'}</button>
     <span class="dtselcount">Выделено: <b>${dtSel.size}</b></span>
     <button class="btn" data-act="dtCopySel" ${dtSel.size ? '' : 'disabled'} title="Номера выделенных точек — каждый с новой строки (вставляются в Excel столбиком)">📋 Скопировать номера</button>
+    <button class="btn" data-act="dtPTypeSel" ${dtSel.size ? '' : 'disabled'} title="Задать тип точки всем выделенным">🏷 Тип точки для выделенных</button>
     <button class="btn primary" data-act="dtAssign" ${dtSel.size ? '' : 'disabled'}>Назначить исполнителя…</button>
     <label class="chk" style="flex-direction:row;display:flex;gap:6px;font-size:14px;${dtSel.size ? '' : 'opacity:.5'}"><input type="checkbox" id="dtOnlySel" ${ui.dtOnlySel ? 'checked' : ''} ${dtSel.size ? '' : 'disabled'}> только выделенные</label>
     <select class="f" id="dtNeedSel" ${dtSel.size ? '' : 'disabled'} aria-label="Пометка для выделенных"><option value="">Пометка для выделенных…</option>${Object.entries(DT_NEED).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}<option value="-">Снять пометку</option></select>
@@ -4591,6 +4638,7 @@ function wPopup(j, pl){
     ${(j.photoSpec || []).length ? `<small>Фото: ${r.got} из ${r.need}</small>` : ''}
     ${done ? `<small class="ok-t">✓ Закрыта ${esc(fmtDT(pl.doneAt))}${pl.notWorking ? ' · <span class="bad-t">не работает</span>' : ''}</small>${ed ? `<small class="dim">Изменить можно до ${esc(wUntil(pl))}</small>` : '<small class="dim">Срок изменения прошёл</small>'}` : ''}
     <small class="mono">${pl.lat.toFixed(6)}, ${pl.lng.toFixed(6)}</small>
+    ${pl.ptype ? `<small>Тип точки: <b>${esc(pl.ptype)}</b></small>` : ''}
     ${pl.movedAt ? `<small class="dim">📍 Скорректирована ${esc(fmtDT(pl.movedAt))}${pl.moveNote ? ': ' + esc(pl.moveNote) : ''}</small>` : ''}
     <div class="row-g">${done ? `<button class="btn sm ${ed ? 'primary' : ''}" data-act="wDo" data-id="${j.id}|${pl.id}">${ed ? 'Изменить' : 'Посмотреть'}</button>` : `<button class="btn sm ok" data-act="wDo" data-id="${j.id}|${pl.id}">Выполнить</button>`}
       <a class="btn sm" href="${routeUrl(pl)}" target="_blank" rel="noopener">Маршрут</a>
@@ -8582,7 +8630,8 @@ function renderDrawer(){
       <label class="wide">Координаты (широта, долгота)<input class="in mono" id="dta-xy" value="${c ? `${c.lat.toFixed(6)}, ${c.lng.toFixed(6)}` : ''}" required></label>
       ${ep ? '<p class="hint wide" style="margin:0">Новые координаты — точка переместится на карте (и в работах, куда она добавлена). Переместить можно и щелчком по карте: кнопка «✥ Переместить» в окошке точки.</p>' : ''}
       <label class="wide">Дорога (необязательно)<input class="in" id="dta-road" value="${ep ? esc(ep.road || '') : ''}"></label>
-      <div class="wide"><span style="font-size:13px;color:var(--ink-2)">Тип</span><div class="dtq-b" style="margin-top:6px">${DT_ANSWERS.map(([v, l], k) => { const cs = v ? v.split(',') : []; return `<label class="btn sm" style="--c:${DT_COLOR[cs[0] || 'road']};border-color:var(--c);justify-content:flex-start"><input type="radio" name="dta-t" value="${v}" ${(ep ? v === tv || (v === '' && !DT_ANSWERS.some(([w]) => w === tv)) : k === 0) ? 'checked' : ''}> ${l.replace('…', '')}</label>`; }).join('')}</div></div>
+      <label class="wide">Тип точки<input class="in" id="dta-ptype" list="dta-ptypes" maxlength="100" autocomplete="off" placeholder="Например: шкаф, опора, камера, табло" value="${ep ? esc(ep.ptype || '') : ''}"><datalist id="dta-ptypes">${dtPTypes().map(([t]) => `<option value="${esc(t)}"></option>`).join('')}</datalist><small class="dim" style="font-size:12px">Своё название; можно выбрать из уже заданных.</small></label>
+      <div class="wide"><span style="font-size:13px;color:var(--ink-2)">Доступ к точке</span><div class="dtq-b" style="margin-top:6px">${DT_ANSWERS.map(([v, l], k) => { const cs = v ? v.split(',') : []; return `<label class="btn sm" style="--c:${DT_COLOR[cs[0] || 'road']};border-color:var(--c);justify-content:flex-start"><input type="radio" name="dta-t" value="${v}" ${(ep ? v === tv || (v === '' && !DT_ANSWERS.some(([w]) => w === tv)) : k === 0) ? 'checked' : ''}> ${l.replace('…', '')}</label>`; }).join('')}</div></div>
       <label class="wide">Если «Другое» — что именно<input class="in" id="dta-other" maxlength="300" value="${ep ? esc(ep.other || '') : ''}"></label></div>
       <div class="err" id="ferr"></div>
       <div class="row-g"><button class="btn primary" type="submit">${ep ? 'Сохранить' : 'Добавить точку'}</button><button class="btn" type="button" data-act="close">Отмена</button></div></form>`;
@@ -9153,12 +9202,12 @@ async function onSubmit(e){
       const t = f.querySelector('[name=dta-t]:checked')?.value || '';
       if (t === 'other' && !val('dta-other')) return fail('Напишите, что именно «другое».');
       const ep = d.id != null && d.id !== '' ? DT.points[Number(d.id)] : null;
-      if (ep) { const r = await api('PATCH', '/api/dt/edit', { no: ep.no, newNo: no, lat: num(m[1]), lng: num(m[2]), road: val('dta-road'), cats: t ? t.split(',') : [], other: val('dta-other') });
+      if (ep) { const r = await api('PATCH', '/api/dt/edit', { no: ep.no, newNo: no, lat: num(m[1]), lng: num(m[2]), road: val('dta-road'), cats: t ? t.split(',') : [], other: val('dta-other'), ptype: val('dta-ptype') });
         closeDrawer(); await loadDt(); if (r.jobs) await refresh(); dtShowPoint(r.i); toast(`Точка ${no} сохранена${r.jobs ? ` (и в работах: ${r.jobs})` : ''}`); return; }
-      const r = await api('POST', '/api/dt/point', { no, lat: num(m[1]), lng: num(m[2]), road: val('dta-road'), cats: t ? t.split(',') : [], other: val('dta-other') });
+      const r = await api('POST', '/api/dt/point', { no, lat: num(m[1]), lng: num(m[2]), road: val('dta-road'), cats: t ? t.split(',') : [], other: val('dta-other'), ptype: val('dta-ptype') });
       // a work is chosen on the map — the new point goes into it at once
       const JW = ui.dtJob && jobOf(ui.dtJob); let toJob = '';
-      if (JW && canLead()) { try { await api('PATCH', `/api/jobs/${JW.id}`, { places: [...(JW.places || []), { id: uid(), lat: num(m[1]), lng: num(m[2]), label: [no, val('dta-road')].filter(Boolean).join(' · '), dtNo: no, cats: t ? t.split(',') : [], road: val('dta-road') }] }); await refresh(); toJob = ` и добавлена к работе «${JW.title}»`; } catch(e) { toast(errText(e)); } }
+      if (JW && canLead()) { try { await api('PATCH', `/api/jobs/${JW.id}`, { places: [...(JW.places || []), { id: uid(), lat: num(m[1]), lng: num(m[2]), label: [no, val('dta-road')].filter(Boolean).join(' · '), dtNo: no, cats: t ? t.split(',') : [], road: val('dta-road'), ptype: val('dta-ptype') }] }); await refresh(); toJob = ` и добавлена к работе «${JW.title}»`; } catch(e) { toast(errText(e)); } }
       closeDrawer(); await loadDt();
       const k = r.i, pt = DT.points[k]; if (pt && dtMap) { dtMap.once('moveend', () => dtMarks.get(pt.no + '|' + k)?.openPopup()); dtMap.flyTo([pt.lat, pt.lng], Math.max(dtMap.getZoom(), 16), { duration:.5 }); }
       toast(`Точка ${no} добавлена${toJob}`);
@@ -9172,7 +9221,7 @@ async function onSubmit(e){
       if (newOpen && newTitle && !newW.length) return fail('Для новой работы отметьте хотя бы одного работника.');
       if (!ids.length && !(newOpen && newTitle)) return fail('Отметьте работу.');
       const label = p => [p.no, ...dtGroups(p).map(c => dtGroupLabel(c, p).toLowerCase().replace(/^мкад/, 'МКАД').replace(/^ттк/, 'ТТК')), p.road].filter(Boolean).join(' · ');
-      const asPlace = p => ({ id:uid(), lat:p.lat, lng:p.lng, label:label(p), dtNo:p.no, cats:(p.cats || []).slice(), road:p.road || '', ...(p.assignee ? { assignee:p.assignee } : {}), ...(DT_NEED[p.need] ? { need:p.need } : {}) });
+      const asPlace = p => ({ id:uid(), lat:p.lat, lng:p.lng, label:label(p), dtNo:p.no, cats:(p.cats || []).slice(), road:p.road || '', ...(p.ptype ? { ptype:p.ptype } : {}), ...(p.assignee ? { assignee:p.assignee } : {}), ...(DT_NEED[p.need] ? { need:p.need } : {}) });
       fail('Сохраняем…');
       let n = 0, jobsDone = 0;
       if (newOpen && newTitle) {
@@ -9646,6 +9695,9 @@ async function act(el){
     case 'vTab': ui.vtab = id; return render();
     case 'snCopy': { const [i, k] = id.split('|'), x = SNMAP.find(e => e.id === i); if (x) toast(await snCopyTxt(x[k]) ? `${({ imei: 'IMEI', sn: 'SN', iccid: 'ICCID', ip: 'IP-адрес' })[k]} скопирован` : 'Не удалось скопировать — выделите и скопируйте вручную'); return; }
     case 'snQr': ui.snQr = id; snRedraw(); return snQrCopy(id);
+    case 'etjMap': { ui.dtAsg = id; ui.dtJob = null; location.hash = '#dt'; return; }
+    case 'etjPt': return openDrawer('place', id);
+    case 'dtPTypeSel': return dtPTypeDlg();
     case 'notifOn': { if (!('Notification' in window)) return toast('Этот браузер не показывает уведомления');
       if (Notification.permission === 'granted') { try { new Notification('Уведомления включены', { body: 'Программа сообщит о новых задачах и работах, пока она открыта (в том числе в другой вкладке).' }); } catch(e) {} return toast('Уведомления уже включены'); }
       if (Notification.permission === 'denied') return toast('Уведомления запрещены для сайта — разрешите их в настройках браузера (значок замка у адреса)');
@@ -10430,6 +10482,8 @@ document.addEventListener('change', async e => {
   if (t.id === 'w-nw') { ui.wNotWorking = t.checked; ui.wComment = $('w-comment') ? $('w-comment').value : ui.wComment; return renderDrawer(); }
   if (t.id === 'dtJob') { ui.dtJob = t.value || null; ui.dtJobFit = true; return renderDt(); }
   if (t.id === 'dtAsgWho') { ui.dtAsg = t.value || 'any'; return renderDt(); }
+  if (t.id === 'dtPT') { ui.dtPT = t.value; return renderDt(); }
+  if (t.id === 'etjDone') { ui.etjDone = t.checked; return render(); }
   if (t.id === 'dtOnlySel') { ui.dtOnlySel = t.checked; return renderDt(); }
   if (t.name === 'dtj') { ui.dtJobs = [...document.querySelectorAll('[name=dtj]:checked')].map(x => x.value); return; }
   if (t.name === 'dtw') { ui.dtWhich = t.value; return; }
