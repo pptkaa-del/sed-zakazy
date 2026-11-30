@@ -1334,7 +1334,7 @@ body.no-edit .g-task .g-lab,body.no-edit .bar,body.no-edit .tlist li{pointer-eve
 .elres div{display:flex;flex-direction:column}.elres small{color:var(--ink-2);font-size:12px}.elres b{font-size:22px}
 .elres.ok{background:rgba(46,160,67,.10);border-color:rgba(46,160,67,.45)}.elres.warn{background:rgba(214,150,0,.12);border-color:rgba(214,150,0,.5)}.elres.bad{background:rgba(211,47,47,.10);border-color:rgba(211,47,47,.5)}
 .elpts{margin-bottom:10px}.elpts summary{cursor:pointer;margin-bottom:6px}
-.dtnos{display:inline-flex;gap:6px;align-items:center}.dtnos .in{width:min(320px,60vw)}.etjt td.r,.etjt th.r{text-align:right;white-space:nowrap}.etjt .etjof{text-align:center;border-bottom:1px solid var(--rule-2)}.etjt tr.etjg td{background:var(--paper);padding-top:10px}.etjt .etjleft summary{cursor:pointer;list-style:none}.etjt .etjleft summary::-webkit-details-marker{display:none}.etjt .etjleft b{font-size:16px}.etjt .etjleft .etjp{justify-content:flex-end;margin-top:4px}.etjt tr.etjtot td{border-top:2px solid var(--rule)}.d2box{margin-bottom:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}.d2box h3{margin:0}.d2map select{min-width:240px}.d2sum{flex-wrap:wrap;gap:6px}.reqbox summary{cursor:pointer;font-weight:600}.reqkv dt{min-width:0}@media (min-width:481px){.kv.reqkv{grid-template-columns:minmax(0,230px) minmax(0,1fr)}}table.m15t{width:100%}
+.dtnos{display:inline-flex;gap:6px;align-items:center}.dtnos .in{width:min(320px,60vw)}.etjt td.r,.etjt th.r{text-align:right;white-space:nowrap}.etjt .etjof{text-align:center;border-bottom:1px solid var(--rule-2)}.etjt tr.etjg td{background:var(--paper);padding-top:10px}.etjt .etjleft summary{cursor:pointer;list-style:none}.etjt .etjleft summary::-webkit-details-marker{display:none}.etjt .etjleft b{font-size:16px}.etjt .etjleft .etjp{justify-content:flex-end;margin-top:4px}.etjt tr.etjtot td{border-top:2px solid var(--rule)}.d2box{margin-bottom:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}.d2box h3{margin:0}.d2map select{min-width:240px}.d2sum{flex-wrap:wrap;gap:6px}.reqbox summary{cursor:pointer;font-weight:600}.reqkv dt{min-width:0}@media (min-width:481px){.kv.reqkv{grid-template-columns:minmax(0,230px) minmax(0,1fr)}}.files li select.kjob{width:auto;max-width:240px;flex:none;padding:4px 6px;font-size:13px}table.m15t{width:100%}
 .dtgrid{display:grid;grid-template-columns:220px minmax(0,1fr) 250px;gap:12px;align-items:start}.dtgrid .plist{max-height:calc(100vh - 230px)}.dtmapcol{min-width:0}
 .dtside{display:flex;flex-direction:column;gap:8px;align-items:stretch;background:var(--sheet);border:1px solid var(--rule);border-radius:12px;padding:10px;max-height:calc(100vh - 230px);overflow-y:auto}
 .dtside>.btn,.dtside>label.btn,.dtside .dtrad>summary.btn{width:100%;justify-content:center;white-space:normal;text-align:center}.dtside>select{width:100%}.dtside .dtrad-pop,.dtside .dtrad-pop.wide{position:static;width:auto;box-shadow:none;margin-top:6px}
@@ -3163,7 +3163,7 @@ function cpDetail(c){
   <section class="card"><div class="ch"><h3>🏢 Реквизиты</h3><div class="row-g"><button class="btn sm" data-act="reqCopy" data-id="${c.id}">📋 Скопировать</button><button class="btn sm" data-act="editCp" data-id="${c.id}">Изменить</button></div></div>
     ${reqView(cpReq(c)) || '<p class="dim" style="margin:0">Реквизиты не заполнены — «Изменить» → «Реквизиты».</p>'}</section>
   <section class="card"><div class="ch"><h3>Договоры <span class="dim">${ks.length||''}</span></h3><button class="btn sm primary" data-act="newContract" data-id="${c.id}">+ Договор</button></div>
-    ${ks.length ? `<ul class="files">${ks.map(k => `<li>${k.file ? `<a href="${esc(fileUrl(k.file))}" target="_blank" rel="noopener">` : '<span style="flex:1">'}Договор № ${esc(k.number || 'б/н')}${k.date ? ' от ' + fmtD(k.date) : ''}${k.file ? '</a>' : '</span>'}<small>${esc([k.subject, k.file && k.file.name, k.file && fmtSize(k.file.size)].filter(Boolean).join(' · '))}</small>${armBtn('k:'+k.id,'✕','delContract',c.id+'|'+k.id,'icon')}</li>`).join('')}</ul>` : '<p class="dim" style="margin:0">Договоры не загружены.</p>'}
+    ${ks.length ? `<ul class="files">${ks.map(k => `<li>${k.file ? `<a href="${esc(fileUrl(k.file))}" target="_blank" rel="noopener">` : '<span style="flex:1">'}Договор № ${esc(k.number || 'б/н')}${k.date ? ' от ' + fmtD(k.date) : ''}${k.file ? '</a>' : '</span>'}<small>${esc([k.subject, k.file && k.file.name, k.file && fmtSize(k.file.size)].filter(Boolean).join(' · '))}</small><select class="in sm kjob" data-kjob="${c.id}|${k.id}" aria-label="Работа договора" title="К какой работе относится договор"><option value="">— не к работе —</option>${S.jobs.filter(j => j.status !== 'done' || j.id === k.jobId).slice().sort((a, b) => a.title.localeCompare(b.title, 'ru')).map(j => `<option value="${j.id}" ${k.jobId === j.id ? 'selected' : ''}>📁 ${esc(j.title)}</option>`).join('')}</select>${armBtn('k:'+k.id,'✕','delContract',c.id+'|'+k.id,'icon')}</li>`).join('')}</ul>` : '<p class="dim" style="margin:0">Договоры не загружены.</p>'}
   </section>
   ${cpM15Box(c)}
   ${cpDoneBox(c)}
@@ -3847,9 +3847,22 @@ const addrRows = A => A.aoa.slice(A.h + 1).map(r => ({ no: String((r || [])[A.co
 const addrJob = (A, r) => A.job === '_col' ? S.jobs.find(j => aiNk(j.title) === aiNk(r.job)) : jobOf(A.job);
 const addrFind = (j, no) => { const k = aiNk(no); return (j.places || []).find(pl => [pl.dtNo, pl.label, String(pl.label || '').split(' · ')[0]].some(v => v && aiNk(v) === k)); };
 const M15_CORR = '10.07';   // the corresponding account of М-15 (счёт, субсчёт) — always
-const m15Basis = j => j ? 'Выполнение работ по ' + j.title : '';
+// the contract of a counterparty for a work (the latest one); the basis of М-15 names the work and the contract
+const cpJobContract = (cpId, jobId) => (cpOf(cpId)?.contracts || []).filter(k => jobId && k.jobId === jobId).sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0] || null;
+const kTxt = k => `договор № ${k.number || 'б/н'}${k.date ? ' от ' + fmtD(k.date) : ''}`;
+const m15Basis = (j, cpId) => { if (!j) return ''; const k = cpId && cpJobContract(cpId, j.id); return 'Выполнение работ по ' + j.title + (k ? ', ' + kTxt(k) : ''); };
+const M15_OKPO = '69569156';
 const m15FromCp = x => ({ name: x.name, code: x.code || '', unit: x.unit || 'шт', qty: x.qty, price: x.price || 0 });
 /* «Передаём подрядчику» in the card of a work: what the contractor gets (from the warehouse or typed by hand) with the price; «передано» — by the waybills М-15 of the work */
+/* «Договоры с подрядчиками» in the card of a work: the contracts of the counterparties tied to this work (in «Контрагенты» → «Договоры») */
+function jobContractsBox(j){
+  const K = S.counterparties.flatMap(c => (c.contracts || []).filter(k => k.jobId === j.id).map(k => ({ c, k }))).sort((a, b) => (b.k.date || '').localeCompare(a.k.date || ''));
+  const cps = [...new Set((j.places || []).map(pl => pl.cpAssignee).filter(Boolean))].filter(id => !K.some(x => x.c.id === id));
+  if (!K.length && !cps.length && !HEADish()) return '';
+  return `<div class="box"><h4>📄 Договоры с подрядчиками${K.length ? ' · ' + K.length : ''}</h4>
+    ${K.length ? `<ul class="files">${K.map(({ c, k }) => `<li>${k.file ? `<a href="${esc(fileUrl(k.file))}" target="_blank" rel="noopener">` : '<span style="flex:1">'}🏢 ${esc(c.name)} — ${esc(kTxt(k))}${k.file ? '</a>' : '</span>'}<small>${esc(k.subject || '')}</small><button class="btn sm ghost" data-act="gotoCp" data-id="${c.id}">Контрагент</button></li>`).join('')}</ul>` : '<p class="dim" style="margin:0">Договоров по этой работе нет. Договор добавляется в «Контрагенты» → карточка подрядчика → «+ Договор» с выбором работы.</p>'}
+    ${cps.length ? `<small class="warn-t">Без договора по этой работе: ${cps.map(id => esc(cpName(id))).join(', ')}</small>` : ''}</div>`;
+}
 function jobToCpBox(j){
   const L = j.toCp || [], ed = HEADish(); if (!L.length && !ed) return '';
   if (M15 == null && !ui.m15Ask && L.length) { ui.m15Ask = true; m15Load().then(() => { if (ui.drawer?.kind === 'job') renderDrawer(); }); }
@@ -3891,7 +3904,7 @@ function m15Form(d){
     <label>Номер<input class="in mono" id="m15-no" value="${m15No(x ? x.no : m15Next())}" inputmode="numeric" title="Ставится сам по порядку; можно изменить"></label><label>Дата составления<input class="in" type="date" id="m15-date" value="${esc(x?.date || today())}"></label>
     <label class="wide">Получатель (подрядчик)<select class="in" id="m15-cp">${cpContractors().map(e => `<option value="${e.id}" ${e.id === cpId ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></label>
     <label class="wide">Работа<select class="in" id="m15-job"><option value="">— без работы —</option>${S.jobs.map(e => `<option value="${e.id}" ${e.id === jobId ? 'selected' : ''}>${esc(e.title)}</option>`).join('')}</select></label>
-    <label class="wide">Основание<input class="in" id="m15-basis" value="${esc(x?.basis ?? m15Basis(j))}" placeholder="Выполнение работ по …"></label>
+    <label class="wide">Основание<input class="in" id="m15-basis" value="${esc(x?.basis ?? m15Basis(j, cpId))}" placeholder="Выполнение работ по …"></label>
     <label>Отправитель (подразделение)<input class="in" id="m15-sender" value="${esc(x?.sender ?? 'Склад')}"></label><label>Получатель (подразделение)<input class="in" id="m15-receiver" value="${esc(x?.receiver ?? '')}"></label>
     <label>Через кого<input class="in" id="m15-via" value="${esc(x?.via ?? '')}" placeholder="ФИО, доверенность"></label><label>Код вида операции<input class="in mono" id="m15-op" value="${esc(x?.opCode ?? '')}"></label>
     <label class="wide">НДС<select class="in" id="m15-vat">${Object.entries(M15_VAT).map(([k, l]) => `<option value="${k}" ${vat === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
@@ -3924,7 +3937,7 @@ function m15Print(x){
   .n{text-align:right;white-space:nowrap}.h1{font-size:14px;font-weight:700;text-align:center;margin:6px 0}.k td{border:0;padding:1px 4px}.k .u{border-bottom:1px solid #000}.codes td{font-size:10px}.sig{margin-top:14px;display:grid;grid-template-columns:1fr 1fr;gap:12px 30px}.sig div{border-bottom:1px solid #000;min-height:18px;padding-top:12px}.sig small{display:block;font-size:8px;color:#333}</style></head><body>
   <div class="top"><div></div><div class="uf">Типовая межотраслевая форма № М-15<br>Утверждена постановлением Госкомстата России от 30.10.97 № 71а</div></div>
   <div class="h1">НАКЛАДНАЯ № ${m15No(x.no)}<br>на отпуск материалов на сторону</div>
-  <table class="k"><tr><td style="width:130px">Организация</td><td class="u">${esc(reqLine(or, ['full', 'inn', 'kpp', 'addr']))}</td><td style="width:120px" class="n">по ОКПО</td><td style="width:110px;border:1px solid #000">${esc(or.okpo || '')}</td></tr></table>
+  <table class="k"><tr><td style="width:130px">Организация</td><td class="u">${esc(reqLine(or, ['full', 'inn', 'kpp', 'addr']))}</td><td style="width:120px" class="n">по ОКПО</td><td style="width:110px;border:1px solid #000">${esc(or.okpo || M15_OKPO)}</td></tr></table>
   <table class="codes" style="margin-top:6px"><tr><th>Дата составления</th><th>Код вида операции</th><th colspan="2">Отправитель</th><th colspan="2">Получатель</th><th>Ответственный за поставку (Ф.И.О.)</th></tr>
     <tr><th></th><th></th><th>структурное подразделение</th><th>вид деятельности</th><th>структурное подразделение</th><th>вид деятельности</th><th></th></tr>
     <tr>${td(d)}${td(x.opCode)}${td(x.sender)}${td('')}${td(x.receiver)}${td('')}${td(x.via)}</tr></table>
@@ -3947,8 +3960,10 @@ document.addEventListener('input', e => { const k = e.target?.dataset?.m15; if (
   if (f === 'name') { const it = S.stock.find(s2 => s2.name === e.target.value); if (it) { L[+i].unit = it.unit || L[+i].unit; if (it.price != null) L[+i].price = it.price; if (it.sku) L[+i].code = it.sku; const tr = e.target.closest('tr'); tr.querySelector('[data-m15$="|unit"]').value = L[+i].unit || ''; tr.querySelector('[data-m15$="|price"]').value = String(L[+i].price ?? '').replace('.', ','); tr.querySelector('[data-m15$="|code"]').value = L[+i].code || ''; } }
   const vat = $('m15-vat')?.value || 'none', C = m15Calc({ lines: L.map(l => ({ ...l, qty: num(l.qty), price: num(l.price) })), vat });
   C.forEach((l, j) => { const c = document.querySelector(`[data-m15sum="${j}"]`); if (c) c.textContent = money(l.total); }); const t = $('m15-tot'); if (t) t.textContent = money(C.reduce((a, l) => a + l.total, 0)); });
-document.addEventListener('change', e => { const id = e.target?.id; if ((id === 'm15-cp' || id === 'm15-job') && ui.drawer?.kind === 'm15') { const d = ui.drawer; const was = jobOf(d.ctx?.jobId ?? (M15 || []).find(e => e.id === d.id)?.jobId), b = $('m15-basis'); d.ctx = { ...(d.ctx || {}), cpId: $('m15-cp').value, jobId: $('m15-job').value };
-    if (id === 'm15-job' && b && (!b.value.trim() || b.value === m15Basis(was) || (was && b.value === was.title))) { const nb = m15Basis(jobOf(d.ctx.jobId)); b.value = nb; b.defaultValue = nb; }
+document.addEventListener('change', async e => { const kj = e.target?.dataset?.kjob; if (!kj) return; const [cid, kid] = kj.split('|'), c = cpOf(cid); if (!c) return;
+  try { await upd('counterparties', cid, { contracts: (c.contracts || []).map(k => k.id === kid ? { ...k, jobId: e.target.value || null } : k) }); toast(e.target.value ? 'Договор привязан к работе' : 'Договор отвязан от работы'); render(); } catch(err) { toast(errText(err)); } });
+document.addEventListener('change', e => { const id = e.target?.id; if ((id === 'm15-cp' || id === 'm15-job') && ui.drawer?.kind === 'm15') { const d = ui.drawer; const x0 = (M15 || []).find(e => e.id === d.id), was = jobOf(d.ctx?.jobId ?? x0?.jobId), wasCp = d.ctx?.cpId ?? x0?.cpId, b = $('m15-basis'); d.ctx = { ...(d.ctx || {}), cpId: $('m15-cp').value, jobId: $('m15-job').value };
+    if (b && (!b.value.trim() || b.value === m15Basis(was, wasCp) || b.value === m15Basis(was) || (was && b.value === was.title))) { const nb = m15Basis(jobOf(d.ctx.jobId), d.ctx.cpId); b.value = nb; b.defaultValue = nb; if (x0) x0.basis = nb; }
     e.target.blur(); renderDrawer(); return; } });
 document.addEventListener('change', e => { if (e.target?.id === 'm15-vat') { ui.m15Vat = e.target.value; e.target.blur(); renderDrawer(); } });
 function vEtJobs(){
@@ -9042,6 +9057,7 @@ function renderDrawer(){
       <label>Номер договора<input class="in" id="k-num"></label>
       <label>Дата<input class="in" type="date" id="k-date" value="${today()}"></label>
       <label class="wide">Предмет договора<input class="in" id="k-subj"></label>
+      <label class="wide">К какой работе относится<select class="in" id="k-job"><option value="">— не к работе —</option>${S.jobs.filter(j => j.status !== 'done').slice().sort((a, b) => a.title.localeCompare(b.title, 'ru')).map(j => `<option value="${j.id}">${esc(j.title)}</option>`).join('')}</select></label>
       <label class="wide">Файл договора<input class="in" type="file" id="k-file" required></label></div>
       <p class="hint" style="margin:0">Любой формат: скан PDF, Word, изображение. До 50 МБ.</p>
       <div class="err" id="ferr"></div>
@@ -9366,6 +9382,7 @@ function renderDrawer(){
       ${isOps(j) ? jobReqBox(j) : ''}
       ${jobListBox(j, 'todo')}
       ${jobListBox(j, 'buy')}
+      ${jobContractsBox(j)}
       ${jobToCpBox(j)}
       ${jobInvBox(j)}
       <div class="box"><h4>Документы${(j.docs || []).length ? ' · ' + j.docs.length : ''}</h4>
@@ -9679,7 +9696,7 @@ async function onSubmit(e){
       fail('Загружаем файл…');
       const up = await upload(file);
       const c = cpOf(d.id);
-      await upd('counterparties', d.id, { contracts:[...(c.contracts||[]), { id:uid(), number:val('k-num'), date:val('k-date'), subject:val('k-subj'), file:up, at:now }] });
+      await upd('counterparties', d.id, { contracts:[...(c.contracts||[]), { id:uid(), number:val('k-num'), date:val('k-date'), subject:val('k-subj'), jobId:val('k-job') || null, file:up, at:now }] });
       closeDrawer(); render(); toast('Договор загружен');
     }
     if (kind === 'addrImport') { const A = ui.addrImp; if (!A || !A.aoa) return fail('Выберите файл.'); if (!A.job) return fail('Выберите работу.');
