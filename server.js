@@ -2797,7 +2797,7 @@ async function apiInner(req, res, url) {
       const it = { id: newId(), no, ...c, at: now, by: user.id }; L.push(it); saveDb(); return send(res, 200, { item: it, rev: db.rev }); }
     const x = p[2] && L.find(e => e.id === p[2]); if (!x) return fail(res, 404, 'Накладная не найдена');
     if (m === 'PATCH') { const b = await readJsonBody(req) || {}; Object.assign(x, clean(b, x), { upd: now, updBy: user.id }); if (b.no && Number(b.no) > 0) { const n2 = Math.round(Number(b.no)); if (L.some(e => e !== x && e.no === n2)) return fail(res, 409, `Накладная № ${String(n2).padStart(5, '0')} уже есть`); x.no = n2; } saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
-    if (m === 'DELETE') { L.splice(L.indexOf(x), 1); saveDb(); return send(res, 200, { ok: true, rev: db.rev }); }
+    if (m === 'DELETE') { if (user.role !== 'admin') return fail(res, 403, 'Удалять накладные может только администратор'); L.splice(L.indexOf(x), 1); saveDb(); return send(res, 200, { ok: true, rev: db.rev }); }
     return fail(res, 405, 'Метод не поддерживается');
   }
   if (p[1] === 'etasks') {

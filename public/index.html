@@ -3110,7 +3110,7 @@ function cpM15Box(c){
   return `<section class="card"><div class="ch"><h3>📄 Накладные М-15 <span class="dim">${W.length || ''}</span></h3><button class="btn sm primary" data-act="m15New" data-id="${esc(c.id)}|">＋ Накладная</button></div>
     ${W.length ? `<div class="tscroll"><table class="comp"><thead><tr><th>№</th><th>Дата</th><th>Работа</th><th class="r">Позиций</th><th class="r">Сумма, ₽</th><th></th></tr></thead><tbody>
       ${W.map(x => `<tr><td><button class="linkish mono" data-act="m15Open" data-id="${x.id}">${m15No(x.no)}</button></td><td>${x.date ? fmtD(x.date) : '—'}</td><td>${jobOf(x.jobId) ? `<button class="linkish" data-act="openJob" data-id="${x.jobId}">${esc(jobOf(x.jobId).title)}</button>` : '<span class="dim">—</span>'}</td>
-        <td class="r mono">${(x.lines || []).length}</td><td class="r mono">${money(sumOf(x))}</td><td><button class="btn sm" data-act="m15Print" data-id="${x.id}" title="Печать">🖨</button></td></tr>`).join('')}
+        <td class="r mono">${(x.lines || []).length}</td><td class="r mono">${money(sumOf(x))}</td><td class="nowrap"><button class="btn sm" data-act="m15Print" data-id="${x.id}" title="Печать">🖨</button>${isAdmin() ? ' ' + armBtn('m15:' + x.id, '✕', 'm15Remove', x.id, 'btn sm danger') : ''}</td></tr>`).join('')}
       <tr><td colspan="4" class="r"><b>Итого</b></td><td class="r mono"><b>${money(tot)}</b></td><td></td></tr></tbody></table></div>
       <details style="margin-top:8px"><summary><b>Всего выдано по позициям · ${T.length}</b></summary><div class="tscroll"><table class="comp"><thead><tr><th>Наименование</th><th>Ед.</th><th class="r">Кол-во</th><th class="r">Сумма, ₽</th><th class="r">Накладных</th></tr></thead><tbody>
         ${T.map(g => `<tr><td>${esc(g.name)}</td><td>${esc(g.unit)}</td><td class="r mono">${fmtQty(Math.round(g.qty * 1000) / 1000)}</td><td class="r mono">${money(g.sum)}</td><td class="r mono">${g.n}</td></tr>`).join('')}</tbody></table></div></details>`
@@ -3861,7 +3861,7 @@ function m15Form(d){
     <div class="form"><label>Отпуск разрешил<input class="in" id="m15-allowed" value="${esc(x?.allowed ?? (or.head || ''))}"></label><label>Главный бухгалтер<input class="in" id="m15-chief" value="${esc(x?.chief ?? (or.acct || ''))}"></label>
       <label>Отпустил<input class="in" id="m15-issued" value="${esc(x?.issued ?? '')}"></label><label>Получил<input class="in" id="m15-received" value="${esc(x?.received ?? '')}"></label></div>
     <div class="err" id="ferr"></div>
-    <div class="row-g"><button class="btn primary" type="submit">${x ? 'Сохранить' : 'Создать накладную'}</button>${x ? `<button type="button" class="btn" data-act="m15Print" data-id="${x.id}">🖨 Печать</button>${armBtn('m15:' + x.id, 'Удалить', 'm15Remove', x.id, 'btn danger')}` : ''}<button class="btn" type="button" data-act="close">Закрыть</button></div></form>`;
+    <div class="row-g"><button class="btn primary" type="submit">${x ? 'Сохранить' : 'Создать накладную'}</button>${x ? `<button type="button" class="btn" data-act="m15Print" data-id="${x.id}">🖨 Печать</button>${isAdmin() ? armBtn('m15:' + x.id, 'Удалить', 'm15Remove', x.id, 'btn danger') : ''}` : ''}<button class="btn" type="button" data-act="close">Закрыть</button></div></form>`;
 }
 function m15Read(){ const g = id => $(id)?.value ?? ''; return { no: Number(String(g('m15-no')).replace(/\D/g, '')) || '', date: g('m15-date'), cpId: g('m15-cp'), jobId: g('m15-job'), basis: g('m15-basis'), sender: g('m15-sender'), receiver: g('m15-receiver'), via: g('m15-via'), opCode: g('m15-op'), corr: g('m15-corr'), corrCode: g('m15-corrCode'), vat: g('m15-vat'),
   allowed: g('m15-allowed'), chief: g('m15-chief'), issued: g('m15-issued'), received: g('m15-received'), lines: (ui.m15Lines || []).filter(l => String(l.name || '').trim()).map(l => ({ ...l, qty: num(l.qty), price: num(l.price) })) }; }
@@ -10090,7 +10090,7 @@ async function act(el){
     case 'm15Add': (ui.m15Lines = ui.m15Lines || []).push({ name: '', unit: 'шт', qty: 1, price: 0 }); return renderDrawer();
     case 'm15Del': (ui.m15Lines || []).splice(Number(id), 1); return renderDrawer();
     case 'm15Print': { const x = (M15 || []).find(e => e.id === id); if (x) m15Print(x); return; }
-    case 'm15Remove': try { await api('DELETE', '/api/m15/' + id); await m15Load(); closeDrawer(); return toast('Накладная удалена'); } catch(e) { return toast(errText(e)); }
+    case 'm15Remove': try { await api('DELETE', '/api/m15/' + id); await m15Load(); if (ui.drawer?.kind === 'm15') closeDrawer(); render(); return toast('Накладная удалена'); } catch(e) { return toast(errText(e)); }
     case 'd2Add': { const v = ($('d2-new')?.value || '').trim(); if (!v) return toast('Впишите бригаду, как в Д2'); ui.d2Extra = [...new Set([...(ui.d2Extra || []), v])]; return render(); }
     case 'd2Del': { const d = { ...(ui.d2Draft || {}) }; delete d[id]; ui.d2Draft = d; ui.d2Extra = (ui.d2Extra || []).filter(x => x !== id); if (D2?.map?.[id]) { D2.map = { ...D2.map }; } return render(); }
     case 'd2Save': try { const map = Object.fromEntries(Object.entries(ui.d2Draft || {}).filter(([, v]) => v)); const r = await api('PUT', '/api/d2/map', { map }); D2.map = r.map; D2.log = r.log; ui.d2Draft = { ...r.map }; render(); return toast('Сопоставление сохранено'); } catch(e) { return toast(errText(e)); }
