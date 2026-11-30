@@ -3684,8 +3684,8 @@ function vEtJobs(){
   if (!DT.loaded && !ui.etjDtAsk) { ui.etjDtAsk = true; loadDt().then(() => { if (ui.view === 'etasks' && ui.etTab === 'jobs') render(); }).catch(() => {}); }
   const rows = new Map(), row = uid => { if (!rows.has(uid)) rows.set(uid, { uid, jobs: new Map(), map: 0 }); return rows.get(uid); };
   S.jobs.filter(j => open ? j.status !== 'done' : true).forEach(j => {
-    const P = j.places || [], single = (j.workers || []).length === 1 ? j.workers[0] : null;
-    P.forEach(pl => { const u = pl.assignee || single; if (!u) return; const r = row(u), x = r.jobs.get(j.id) || { j, pts: [] }; x.pts.push(pl); r.jobs.set(j.id, x); });
+    const P = j.places || [];
+    P.forEach(pl => { const u = pl.assignee; if (!u) return; const r = row(u), x = r.jobs.get(j.id) || { j, pts: [] }; x.pts.push(pl); r.jobs.set(j.id, x); });
     (j.workers || []).forEach(u => { const r = row(u); if (!r.jobs.has(j.id)) r.jobs.set(j.id, { j, pts: [] }); });
   });
   const inJobs = new Set(S.jobs.flatMap(j => (j.places || []).map(pl => pl.dtNo).filter(Boolean)));
@@ -3913,7 +3913,7 @@ function wlPanel(j){
 const actingWorker = () => !!(me && ui.asWorker && !me.sys && !reqMode() && me.role !== 'worker' && me.role !== 'contractor');
 const isWorker = () => me && !reqMode() && (me.role === 'worker' || me.role === 'contractor' || actingWorker());   // «Сотрудник» и «Подрядчик»
 // the works of the current user as an employee: the server gives an employee only his works and points, a manager in the employee's interface gets the same here
-const myPlaces = j => (j.places || []).filter(x => x.assignee ? x.assignee === me.id : (j.workers || []).length === 1);
+const myPlaces = j => (j.places || []).filter(x => x.assignee === me.id);   // only the points assigned to him
 const wJobs = () => !actingWorker() ? S.jobs : S.jobs.filter(j => (j.workers || []).includes(me.id) || (j.places || []).some(x => x.assignee === me.id)).map(j => ({ ...j, places: myPlaces(j) }));
 // what is assigned to a manager himself: works where he is a worker or the executor of points, and tasks of the plan
 const myAssigned = () => !me || me.sys || reqMode() ? { jobs: [], tasks: [], et: [] } : {
@@ -4122,7 +4122,7 @@ const isAdmin = () => me && me.role === 'admin';
 const HEADish = () => me && (me.role === 'admin' || me.role === 'head' || me.role === 'office');
 // a closed point: the administrator always, the one who closed it — for 24 hours; «Руководитель» only looks
 const canReport = (j, pl) => me && (pl.doneAt ? isAdmin() || (pl.doneBy === me.id && Date.now() - Date.parse(pl.doneAt) < 864e5)
-  : (mayEditJob(j) || j.leaderId === me.id || ((j.workers || []).includes(me.id) && (pl.assignee ? pl.assignee === me.id : (j.workers || []).length === 1))));
+  : (mayEditJob(j) || j.leaderId === me.id || pl.assignee === me.id));
 function placeUpdate(jid, place){
   const j = jobOf(jid); if (!j) return; const k = (j.places || []).findIndex(x => x.id === place.id); if (k >= 0) j.places[k] = place;
   if (ui.drawer?.kind === 'place' || ui.drawer?.kind === 'wdo') renderDrawer();
