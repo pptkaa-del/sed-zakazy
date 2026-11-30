@@ -2743,7 +2743,7 @@ function jobHistDlg(jid){
   const j = jobOf(jid); if (!j) return; document.getElementById('jhDlg')?.remove();
   const H = (j.history || []).slice().reverse(), d = document.createElement('dialog'); d.id = 'jhDlg'; d.className = 'snlbl jhdlg'; document.body.appendChild(d);
   let day = '';
-  d.innerHTML = `<h3>🕘 Изменения · № ${esc(String(jobNo(j)))} · ${esc(j.title)}</h3>
+  d.innerHTML = `<h3>🕘 Изменения · ${esc(j.title)}</h3>
     ${H.length ? `<ol class="jhlist">${H.map(e => { const dd = (e.at || '').slice(0, 10), head = dd !== day ? (day = dd, `<li class="jhday">${fmtD(dd)}</li>`) : '';
       return head + `<li><span class="jhwho"><b>${esc(who(e.by))}</b> <span class="dim">${esc((fmtDT(e.at) || '').slice(-5))}</span></span><div>${jhLine(e)}</div></li>`; }).join('')}</ol>` : '<p class="dim">Изменений пока нет — история записывается с этого обновления программы.</p>'}
     <div class="row-g" style="justify-content:flex-end;margin-top:10px"><button class="btn" data-jh="close">Закрыть</button></div>`;
@@ -2754,7 +2754,7 @@ function jobHistDlg(jid){
 function jgPick(jid){
   const j = jobOf(jid); if (!j) return; document.getElementById('jgPick')?.remove();
   const d = document.createElement('dialog'); d.id = 'jgPick'; d.className = 'snlbl jgdlg'; document.body.appendChild(d);
-  d.innerHTML = `<h3>📁 Группа работы</h3><p class="dim" style="margin:4px 0 10px">№ ${esc(String(jobNo(j)))} · ${esc(j.title)}</p>
+  d.innerHTML = `<h3>📁 Группа работы</h3><p class="dim" style="margin:4px 0 10px">${esc(j.title)}</p>
     <div class="jgpick">${jgSorted().map(g => `<button class="btn ${j.groupId === g.id ? 'primary' : ''}" data-pg="${g.id}">📁 ${esc(g.name)} <span class="dim">${S.jobs.filter(x => x.groupId === g.id).length}</span></button>`).join('')}${j.groupId ? '<button class="btn ghost" data-pg="">✕ Убрать из группы</button>' : ''}</div>
     <div class="row-g" style="margin-top:10px"><input class="in" id="jgp-new" maxlength="100" placeholder="Новая группа — название" style="flex:1 1 200px" data-ph-keep><button class="btn" data-pg="new">+ Создать и добавить</button></div>
     <div class="row-g" style="justify-content:flex-end;margin-top:10px"><button class="btn" data-pg="close">Закрыть</button></div>`;
@@ -2812,7 +2812,7 @@ function orderDetail(o, win){
   <div class="ohead">
     <div style="min-width:0">
       <h2>${esc(o.number)} · <span ${edAttr('orders', o.id, 'title')}>${esc(o.title)}</span>${exTag(o)}</h2>
-      <div class="dim">${[o.orderNo && 'Номер заказа: <b style="color:var(--ink)">'+esc(o.orderNo)+'</b>', custName(o) && 'Заказчик: '+(o.customerId && cpOf(o.customerId) ? `<a href="#cps" data-act="gotoCp" data-id="${o.customerId}">${esc(custName(o))}</a>` : esc(custName(o))), o.deadline && 'Срок сдачи: '+fmtD(o.deadline), jobOf(o.jobId) && (win ? `Работа: № ${jobNo(jobOf(o.jobId))} · ${esc(jobOf(o.jobId).title)}` : `Работа: <a href="#works" data-act="openJob" data-id="${o.jobId}">№ ${jobNo(jobOf(o.jobId))} · ${esc(jobOf(o.jobId).title)}</a>`)].filter(Boolean).join(' · ')}</div>
+      <div class="dim">${[o.orderNo && 'Номер заказа: <b style="color:var(--ink)">'+esc(o.orderNo)+'</b>', custName(o) && 'Заказчик: '+(o.customerId && cpOf(o.customerId) ? `<a href="#cps" data-act="gotoCp" data-id="${o.customerId}">${esc(custName(o))}</a>` : esc(custName(o))), o.deadline && 'Срок сдачи: '+fmtD(o.deadline), jobOf(o.jobId) && (win ? `Работа: ${esc(jobOf(o.jobId).title)}` : `Работа: <a href="#works" data-act="openJob" data-id="${o.jobId}">${esc(jobOf(o.jobId).title)}</a>`)].filter(Boolean).join(' · ')}</div>
       <div class="bill">${billText(o) ? `Выставлен счёт заказчику <b>№ <span class="mono">${esc(o.billNo)}</span></b>${o.billDate?' от '+fmtD(o.billDate):''}` : '<span class="dim">Счёт заказчику не выставлен</span>'}</div></div>
     <div class="row-g">${jj ? `<span class="chip ${JOB_CHIP[jj.status] || ''}">${esc(JOB_ST[jj.status] || '')}</span>` : `<span class="chip c-${o.status}">${ORDER_ST[o.status]||''}</span>`}${win ? '' : `<button class="btn sm" data-act="editOrder" data-id="${o.id}">Изменить</button>`}<button class="btn sm" data-act="writeoff" data-id="${o.id}">Список для списания${o.writeoff ? ' ✓' : ''}</button></div>
   </div>
@@ -3170,14 +3170,14 @@ function jobReport(j, day){
 }
 async function exportJobReport(j, day){
   const X = await loadSheetJS(), R = jobReport(j, day), wb = X.utils.book_new();
-  const a = [['Отчёт по работе № ' + jobNo(j) + ' · ' + j.title], ['Контрагент: ' + (cpOf(j.customerId)?.name || '—') + (j.due ? ' · срок ' + fmtD(j.due) : '')], ['Сформирован: ' + fmtDT(new Date().toISOString())], [],
+  const a = [['Отчёт по работе: ' + j.title], ['Контрагент: ' + (cpOf(j.customerId)?.name || '—') + (j.due ? ' · срок ' + fmtD(j.due) : '')], ['Сформирован: ' + fmtDT(new Date().toISOString())], [],
     ['Исполнитель', 'Роль', 'Назначено точек', 'Выполнено за ' + fmtD(day), 'Выполнено за всё время', 'Осталось', 'Из них «не работает»', 'Последняя закрытая'],
     ...R.rows.map(r => [r.name, r.role, r.assigned, r.day, r.total, r.left, r.nw, r.last ? fmtDT(r.last) : '']),
     ['Итого', '', R.sum.assigned, R.sum.day, R.sum.total, R.sum.assigned - R.sum.total, R.sum.nw, '']];
   const ws = X.utils.aoa_to_sheet(a); ws['!cols'] = [28, 14, 14, 18, 20, 10, 18, 18].map(w => ({ wch: w })); X.utils.book_append_sheet(wb, ws, 'По исполнителям');
   const b = [['Дата', ...R.ids.map(who), 'Всего'], ...R.byDay.map(x => [fmtD(x.d), ...R.ids.map(id => x.per[id]), x.all])];
   const ws2 = X.utils.aoa_to_sheet(b); ws2['!cols'] = [12, ...R.ids.map(() => ({ wch: 16 })), 8].map(w => typeof w === 'number' ? { wch: w } : w); X.utils.book_append_sheet(wb, ws2, 'По дням');
-  X.writeFile(wb, `Отчёт — работа № ${jobNo(j)} — ${today()}.xlsx`);
+  X.writeFile(wb, `Отчёт — ${String(j.title||'работа').replace(/[\\/:*?"<>|]/g,' ')} — ${today()}.xlsx`);
 }
 function vWorkList(){
   const q = (ui.wlq || '').trim().toLowerCase(), K = ui.wlKind || 'all', St = ui.wlSt || 'active';
@@ -3194,7 +3194,7 @@ function vWorkList(){
     ${canEdit() ? '<button class="btn primary" data-act="newJob">+ Работа</button>' : ''}</div>`;
   if (!S.jobs.length) return head + `<div class="empty"><h3>Работ пока нет</h3>${canEdit() ? 'Создайте работу: тип (производство, монтаж или оба), контрагент, название проекта, документы и срок окончания. Для монтажа точки добавляются на вкладке «Карта объектов».' : 'Работы создаёт администратор.'}</div>`;
   const WP = canEdit() ? S.jobs.filter(warrantyPending) : [];
-  const warn = WP.length ? `<div class="box wpend"><b>Выполнены работы — установите гарантийный срок:</b>${WP.map(j => ` <button class="btn sm" data-act="warrOpen" data-id="${j.id}">№ ${jobNo(j)} · ${esc(j.title)}</button>`).join('')}</div>` : '';
+  const warn = WP.length ? `<div class="box wpend"><b>Выполнены работы — установите гарантийный срок:</b>${WP.map(j => ` <button class="btn sm" data-act="warrOpen" data-id="${j.id}">${esc(j.title)}</button>`).join('')}</div>` : '';
   if (!L.length) return head + warn + '<div class="empty"><h3>Ничего не найдено</h3>Измените фильтр или строку поиска.</div>';
   return head + warn + `<section class="card wtable"><div class="wjr whead"><span>Работа</span><span>Что происходит</span><span>Что нужно сделать</span><span>Что нужно купить</span><span>Сроки</span><span>Выполнено</span><span>Статус</span></div>
     ${wlRows(L)}</section>`;
@@ -3784,8 +3784,8 @@ function m15Form(d){
   return `<form class="d-body" data-form="m15" data-keep><div class="form">
     <label>Номер<input class="in mono" id="m15-no" value="${m15No(x ? x.no : m15Next())}" inputmode="numeric" title="Ставится сам по порядку; можно изменить"></label><label>Дата составления<input class="in" type="date" id="m15-date" value="${esc(x?.date || today())}"></label>
     <label class="wide">Получатель (подрядчик)<select class="in" id="m15-cp">${cpContractors().map(e => `<option value="${e.id}" ${e.id === cpId ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></label>
-    <label class="wide">Работа<select class="in" id="m15-job"><option value="">— без работы —</option>${S.jobs.map(e => `<option value="${e.id}" ${e.id === jobId ? 'selected' : ''}>№ ${jobNo(e)} · ${esc(e.title)}</option>`).join('')}</select></label>
-    <label class="wide">Основание<input class="in" id="m15-basis" value="${esc(x?.basis ?? (j ? `Работа № ${jobNo(j)} «${j.title}»` : ''))}" placeholder="Договор № …, работа № …"></label>
+    <label class="wide">Работа<select class="in" id="m15-job"><option value="">— без работы —</option>${S.jobs.map(e => `<option value="${e.id}" ${e.id === jobId ? 'selected' : ''}>${esc(e.title)}</option>`).join('')}</select></label>
+    <label class="wide">Основание<input class="in" id="m15-basis" value="${esc(x?.basis ?? (j ? j.title : ''))}" placeholder="Договор № …, работа № …"></label>
     <label>Отправитель (подразделение)<input class="in" id="m15-sender" value="${esc(x?.sender ?? 'Склад')}"></label><label>Получатель (подразделение)<input class="in" id="m15-receiver" value="${esc(x?.receiver ?? '')}"></label>
     <label>Через кого<input class="in" id="m15-via" value="${esc(x?.via ?? '')}" placeholder="ФИО, доверенность"></label><label>Код вида операции<input class="in mono" id="m15-op" value="${esc(x?.opCode ?? '')}"></label>
     <label class="wide">НДС<select class="in" id="m15-vat">${Object.entries(M15_VAT).map(([k, l]) => `<option value="${k}" ${vat === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
@@ -3868,7 +3868,7 @@ function vEtJobs(){
     ${L.map(r => { const J = [...r.jobs.values()].sort((a, b) => (a.j.due || '9').localeCompare(b.j.due || '9')), all = J.flatMap(x => x.pts), left = all.filter(pl => !pl.doneAt);
       return `<tr class="etjg"><td colspan="${cols - 1}"><b>${r.cp ? '🏢' : '👷'} ${esc(r.u.name)}</b> <small class="dim">${r.cp ? 'подрядчик (контрагент)' : esc(ROLE_NAMES[r.u.role] || '')}</small>${r.cp ? ` · <button class="linkish" data-act="m15New" data-id="${esc(r.cp.id)}|">📄 Накладная М-15</button>${m15Of(r.cp.id).length ? ` · накладных: ${m15Of(r.cp.id).map(x => `<button class="linkish" data-act="m15Open" data-id="${x.id}">№ ${m15No(x.no)}</button>`).join(', ')}` : ''}` : ''} · точек ${all.length}, осталось ${left.length}${r.map && !r.cp ? ` · <button class="linkish" data-act="etjMap" data-id="${r.uid}" title="Назначены на «Карте объектов», но ещё не добавлены в работу">🗺 на карте, не в работе: ${r.map}</button>` : ''}</td><td class="r"><b>${left.length}</b> <small class="dim">осталось</small></td></tr>
         ${J.map(({ j, pts }) => { const lf = pts.filter(pl => !pl.doneAt);
-          return `<tr><td><button class="linkish" data-act="openJob" data-id="${j.id}">№ ${jobNo(j)} · ${esc(j.title)}</button>${r.cp ? ` <button class="btn sm" data-act="m15New" data-id="${esc(r.cp.id)}|${j.id}" title="Накладная на отпуск материалов подрядчику по этой работе">📄 М-15</button>${m15Of(r.cp.id, j.id).map(x => ` <button class="linkish" data-act="m15Open" data-id="${x.id}">№ ${m15No(x.no)}</button>`).join('')}` : ''} <span class="chip ${JOB_CHIP[j.status]}">${JOB_ST[j.status]}</span>${j.due ? ` <small class="${overdue(j) ? 'bad-t' : 'dim'}">срок ${fmtD(j.due)}</small>` : ''}</td>
+          return `<tr><td><button class="linkish" data-act="openJob" data-id="${j.id}">${esc(j.title)}</button>${r.cp ? ` <button class="btn sm" data-act="m15New" data-id="${esc(r.cp.id)}|${j.id}" title="Накладная на отпуск материалов подрядчику по этой работе">📄 М-15</button>${m15Of(r.cp.id, j.id).map(x => ` <button class="linkish" data-act="m15Open" data-id="${x.id}">№ ${m15No(x.no)}</button>`).join('')}` : ''} <span class="chip ${JOB_CHIP[j.status]}">${JOB_ST[j.status]}</span>${j.due ? ` <small class="${overdue(j) ? 'bad-t' : 'dim'}">срок ${fmtD(j.due)}</small>` : ''}</td>
             <td class="r">${pts.length ? cell(pts) : '<small class="dim">работник, точек нет</small>'}</td>${typeCells(pts)}
             <td class="r etjleft">${lf.length ? `<details><summary><b class="${overdue(j) ? 'bad-t' : ''}">${lf.length}</b> <small class="dim">из ${pts.length}</small></summary><div class="etjp">${lf.slice(0, 30).map(pl => `<button class="etpt" data-act="etjPt" data-id="${j.id}|${pl.id}" title="Открыть точку">${esc(pl.label || 'точка')}</button>`).join('')}${lf.length > 30 ? `<span class="dim">и ещё ${lf.length - 30}</span>` : ''}</div></details>` : pts.length ? '<span class="ok-t">0 · все выполнены</span>' : '<span class="dim">—</span>'}</td></tr>`; }).join('')}`; }).join('')}
     ${L.length > 1 ? (() => { const all = L.flatMap(r => [...r.jobs.values()].flatMap(x => x.pts)); return `<tr class="etjtot"><td><b>Итого</b></td><td class="r">${cell(all)}</td>${typeCells(all)}<td class="r"><b>${all.filter(pl => !pl.doneAt).length}</b> <small class="dim">из ${all.length}</small></td></tr>`; })() : ''}
@@ -3951,9 +3951,9 @@ function myItems(){
   const out = [], mine = j => (j.workers || []).includes(me.id) || (j.places || []).some(x => x.assignee === me.id) || j.leaderId === me.id;
   (typeof ETASKS !== 'undefined' ? ETASKS : []).filter(t => t.assignee === me.id && !t.done).forEach(t => out.push({ key: 'et:' + t.id, kind: 'Задача', title: t.title, sub: [etDates(t), (t.vehicle === 'self' ? '🚶 ' : '🚗 ') + (etVeh(t) || ''), 'поставил ' + who(t.assignedBy || t.by)].filter(Boolean).join(' · '), at: t.assignedAt || t.at }));
   S.jobs.filter(j => j.status !== 'done' && mine(j)).forEach(j => { const n = myPlaces(j).filter(x => !x.doneAt).length;
-    out.push({ key: 'job:' + j.id, kind: 'Работа', title: '№ ' + jobNo(j) + ' · ' + j.title, sub: [j.leaderId === me.id && !(j.workers || []).includes(me.id) ? 'вы руководитель' : '', n ? 'точек: ' + n : '', j.due ? 'срок ' + fmtD(j.due) : ''].filter(Boolean).join(' · '), at: j.createdAt }); });
+    out.push({ key: 'job:' + j.id, kind: 'Работа', title: j.title, sub: [j.leaderId === me.id && !(j.workers || []).includes(me.id) ? 'вы руководитель' : '', n ? 'точек: ' + n : '', j.due ? 'срок ' + fmtD(j.due) : ''].filter(Boolean).join(' · '), at: j.createdAt }); });
   NOTES.filter(n => n.type === 'shared' && n.assignee === me.id && !n.done).forEach(n => out.push({ key: 'note:' + n.id, kind: 'Общая задача', title: String(n.text || '').slice(0, 140), sub: [n.due ? 'срок ' + dueTxt(n) : '', 'поставил ' + who(n.by)].filter(Boolean).join(' · '), at: n.at }));
-  S.tasks.filter(t => !t.done && (t.staff || []).includes(me.id)).forEach(t => out.push({ key: 'task:' + t.id, kind: 'План-график', title: t.title, sub: [fmtD(t.start) + ' – ' + fmtD(t.end), jobOf(t.jobId) ? '№ ' + jobNo(jobOf(t.jobId)) + ' · ' + jobOf(t.jobId).title : ''].filter(Boolean).join(' · '), at: t.createdAt }));
+  S.tasks.filter(t => !t.done && (t.staff || []).includes(me.id)).forEach(t => out.push({ key: 'task:' + t.id, kind: 'План-график', title: t.title, sub: [fmtD(t.start) + ' – ' + fmtD(t.end), jobOf(t.jobId) ? jobOf(t.jobId).title : ''].filter(Boolean).join(' · '), at: t.createdAt }));
   return out;
 }
 async function seenMark(keys){ try { const r = await api('POST', '/api/seen', { keys }); SEEN = { init: r.init, keys: new Set(r.keys) }; } catch(e) {} }
@@ -4037,7 +4037,7 @@ function wlRow(j){
   const left = j.due && j.status !== 'done' ? Math.round((Date.parse(j.due) - Date.parse(today())) / 864e5) : null;
   // a click opens the card of the work as a window over the list — everything is seen and changed there
   return `<div class="wjr click" data-act="openJob" data-id="${j.id}" role="button" tabindex="0" title="Открыть работу">
-    <div class="wl-name ${jobPrio(j) ? 'isprio' : ''}">${prioMark(j)}<span class="chip ${WORK_CHIP[j.kind || 'mount']}">${esc(WORK_KIND[j.kind || 'mount'])}</span><b>№ ${jobNo(j)} · ${esc(j.title)}${j.kind === 'prod' && j.qty ? ` <span class="wlqty">· ${fmtQty(j.qty)} шт</span>` : ''}</b><small>${cp ? esc(cp.name) : 'контрагент не указан'}${jgOf(j.groupId) && ui.wlByGroup === false ? ` · 📁 ${esc(jgOf(j.groupId).name)}` : ''}</small></div>
+    <div class="wl-name ${jobPrio(j) ? 'isprio' : ''}">${prioMark(j)}<span class="chip ${WORK_CHIP[j.kind || 'mount']}">${esc(WORK_KIND[j.kind || 'mount'])}</span><b>${esc(j.title)}${j.kind === 'prod' && j.qty ? ` <span class="wlqty">· ${fmtQty(j.qty)} шт</span>` : ''}</b><small>${cp ? esc(cp.name) : 'контрагент не указан'}${jgOf(j.groupId) && ui.wlByGroup === false ? ` · 📁 ${esc(jgOf(j.groupId).name)}` : ''}</small></div>
     <div class="wl-happen wl-ed" data-l="Что происходит" data-act="wlCell" ${canEdit() ? edAttr('jobs', j.id, 'happening', true) : ''}>${j.happening ? esc(j.happening) : '<span class="dim">—</span>'}</div>
     <div class="wl-list wl-ed" data-l="Сделать" data-act="wlCell" ${mayEditJob(j) || onJob(j) ? `data-wlist="${j.id}|todo" title="Дважды щёлкните, чтобы изменить или добавить пункт"` : ''}>${wlBrief(j.todo, 'сделано')}</div>
     <div class="wl-list wl-ed" data-l="Купить" data-act="wlCell" ${mayEditJob(j) || onJob(j) ? `data-wlist="${j.id}|buy" title="Дважды щёлкните, чтобы изменить или добавить пункт"` : ''}>${wlBrief(j.buy, 'куплено')}</div>
@@ -4542,7 +4542,7 @@ function renderDt(){
   const JW = ui.dtJob && jobOf(ui.dtJob), have = new Set(P.map(p => p.no)), off = JW ? (JW.places || []).filter(x => x.dtNo && !have.has(x.dtNo)).length : 0;
   $('dtTools').innerHTML = `
     <span data-keep style="display:contents"><input class="in" id="dtq" type="search" aria-label="Поиск по номеру объекта" value="${esc(ui.dtQ || '')}" style="flex:0 1 200px;min-width:0"></span>
-    ${(() => { const MJ = S.jobs.filter(isMount), nf = dtFreeNos().size; return `<select class="f dtjob" id="dtJob" aria-label="Показать точки работы">${nf || !MJ.length ? `<option value="_free" ${ui.dtJob === '_free' ? 'selected' : ''}>🆕 Новые точки (не в работах) — ${nf} т.</option>` : ''}${MJ.map(j => `<option value="${j.id}" ${ui.dtJob === j.id ? 'selected' : ''}>Работа № ${jobNo(j)} · ${esc(j.title)} — ${(j.places || []).length} т.${j.status === 'done' ? ' (выполнена)' : ''}</option>`).join('')}</select>`; })()}
+    ${(() => { const MJ = S.jobs.filter(isMount), nf = dtFreeNos().size; return `<select class="f dtjob" id="dtJob" aria-label="Показать точки работы">${nf || !MJ.length ? `<option value="_free" ${ui.dtJob === '_free' ? 'selected' : ''}>🆕 Новые точки (не в работах) — ${nf} т.</option>` : ''}${MJ.map(j => `<option value="${j.id}" ${ui.dtJob === j.id ? 'selected' : ''}>${esc(j.title)} — ${(j.places || []).length} т.${j.status === 'done' ? ' (выполнена)' : ''}</option>`).join('')}</select>`; })()}
     ${P.length ? (() => { const types = ['road', 'mkad', 'ttk', 'bridge', ...(cnt('other') ? ['other'] : [])], on = types.filter(k => DT_SHOW[k]).length, nOn = ['none', ...Object.keys(DT_NEED)].filter(k => DT_SHOW['n_' + k] !== false).length;
       const nc = k => PB.filter(p => (DT_NEED[p.need] ? p.need : 'none') === k).length;
       return `<details class="dtrad" data-menu="show" ${ui.dtMenu === 'show' ? 'open' : ''}><summary class="btn">Показать: ${nOn === Object.keys(DT_NEED).length + 1 ? 'все пометки' : 'пометки ' + nOn + ' из ' + (Object.keys(DT_NEED).length + 1)} ▾</summary><div class="dtrad-pop wide">
@@ -4917,7 +4917,7 @@ function renderW(){
   $('wlist').innerHTML = (wt || `<h3>${done ? 'Выполненные точки' : 'Работы'}</h3>`) + `
     ${jobs.length ? `<button class="witem ${!ui.wJob ? 'on' : ''}" data-act="wJob" data-id=""><b>Все работы</b><small>${all.length} ${done ? 'закрыто' : 'точек осталось'}</small></button>
     ${jobs.map(j => { const n = cnt(j), tot = (j.places || []).length; return `<button class="witem ${ui.wJob === j.id ? 'on' : ''} ${overdue(j) && !done ? 'late' : ''}" data-act="wJob" data-id="${j.id}">
-      <b>№ ${jobNo(j)} · ${esc(j.title)}</b><small>${done ? `закрыто ${n} из ${tot}` : `осталось ${n} из ${tot}`}${j.due ? ` · срок ${fmtD(j.due)}${overdue(j) && !done ? ' — просрочено' : ''}` : ''}</small>
+      <b>${esc(j.title)}</b><small>${done ? `закрыто ${n} из ${tot}` : `осталось ${n} из ${tot}`}${j.due ? ` · срок ${fmtD(j.due)}${overdue(j) && !done ? ' — просрочено' : ''}` : ''}</small>
       ${tot ? `<span class="wbar"><i style="width:${Math.round(((j.places || []).filter(x => x.doneAt).length / tot) * 100)}%"></i></span>` : ''}</button>`; }).join('')}`
     : `<div class="empty" style="border:0;padding:16px">${done ? 'Закрытых точек пока нет.' : 'Вам пока не назначено задач.'}</div>`}
     ${done ? '' : kitWHtml(jobs)}
@@ -5160,7 +5160,7 @@ function vPay(){
     const o = ord(k), is = groups.get(k).sort(sorter);
     const due = sum(is.filter(i => i.status==='topay'), i => i.amount);
     const gj = k.startsWith('job:') ? jobOf(k.slice(4)) : null;
-    return `<section class="pproj"><div class="pp-h"><h3>${k.startsWith('for:') ? esc('Закупка: ' + INV_FOR[k.slice(4)]) : gj ? `<button class="linkish" data-act="openJob" data-id="${gj.id}">${esc('Работа № ' + jobNo(gj) + ' · ' + gj.title)}</button>` : `<button class="linkish" data-act="gotoOrder" data-id="${k}">${esc(ordName(o))}</button>`}</h3>
+    return `<section class="pproj"><div class="pp-h"><h3>${k.startsWith('for:') ? esc('Закупка: ' + INV_FOR[k.slice(4)]) : gj ? `<button class="linkish" data-act="openJob" data-id="${gj.id}">${esc(gj.title)}</button>` : `<button class="linkish" data-act="gotoOrder" data-id="${k}">${esc(ordName(o))}</button>`}</h3>
       <span class="dim">${o?.billNo?`выставлен счёт № ${esc(o.billNo)}${o.billDate?' от '+fmtD(o.billDate):''} · `:''}к оплате <span class="mono" style="color:var(--ink)">${money(due)}</span></span></div>
       <div class="ilist">${is.map(i => invRow(i,true)).join('')}</div></section>`;
   }).join('');
@@ -5371,7 +5371,7 @@ const lblSerial = (t, n) => typeof n === 'string' ? n : (t.serial?.prefix || '')
 const snInfo = sn => { const x = LABEL_SN[sn]; if (!x) return null; const t = LABELS.find(l => l.id === x[0]); return `${fmtDT(x[1])}${x[2] ? ', ' + who(x[2]) : ''}${t ? ` · этикетка «${t.name}»` : ''}`; };
 function lblCtx(t){
   const r = t.ref, o = r?.type === 'order' ? ord(r.id) : null, j = r?.type === 'job' ? jobOf(r.id) : null;
-  return { name: o ? o.title : j ? j.title : '', order: o ? o.number : j ? '№ ' + jobNo(j) : '', customer: o ? custName(o) : j ? (cpOf(j.customerId)?.name || '') : '' };
+  return { name: o ? o.title : j ? j.title : '', order: o ? o.number : j ? '' : '', customer: o ? custName(o) : j ? (cpOf(j.customerId)?.name || '') : '' };
 }
 const lblFill = (s, t, n, c) => String(s || '').replace(/\{serial\}/g, lblSerial(t, n)).replace(/\{date\}/g, fmtD(c.date || today())).replace(/\{name\}/g, c.name).replace(/\{order\}/g, c.order).replace(/\{customer\}/g, c.customer).replace(/\{scan\}/g, c.scan || '');
 // the label in millimetres; the same markup goes to the preview and to the printer
@@ -5528,7 +5528,7 @@ function lblForm(t){
   const sel = (t.items || []).find(x => x.id === ui.lblSel);
   const n = (k, v, extra = '') => `<input class="in mono" data-lb="${k}" value="${esc(v)}" inputmode="decimal" ${extra}>`;
   const refOpts = `<option value="">— без привязки —</option>` + ordersSorted().map(o => `<option value="order:${o.id}" ${t.ref?.type === 'order' && t.ref.id === o.id ? 'selected' : ''}>Заказ ${esc(ordName(o))}</option>`).join('')
-    + S.jobs.filter(j => j.kind === 'prod' || j.kind === 'both').map(j => `<option value="job:${j.id}" ${t.ref?.type === 'job' && t.ref.id === j.id ? 'selected' : ''}>Работа № ${jobNo(j)} · ${esc(j.title)}</option>`).join('');
+    + S.jobs.filter(j => j.kind === 'prod' || j.kind === 'both').map(j => `<option value="job:${j.id}" ${t.ref?.type === 'job' && t.ref.id === j.id ? 'selected' : ''}>${esc(j.title)}</option>`).join('');
   return `<div class="form">
     <label class="wide">Название<input class="in" data-lb="name" value="${esc(t.name)}"></label>
     <label class="wide">Заказ или работа (для полей {name}, {order}, {customer})<select class="in" data-lb="ref">${refOpts}</select></label>
@@ -5923,7 +5923,7 @@ function sgAssigned(u, day){
     if (off) continue;
     if (!((j.workers || []).includes(u.id) || (j.places || []).some(x => x.assignee === u.id))) continue;
     const [s, e] = jobSpan(j), end = j.status !== 'done' && e < tn ? tn : e;
-    if (n >= s && n <= end) out.push(`работа № ${jobNo(j)} · ${j.title}`);
+    if (n >= s && n <= end) out.push(`работа «${j.title}»`);
   }
   const did = S.jobs.reduce((a, j) => a + (j.places || []).filter(x => x.doneAt && localDay(x.doneAt) === day && (x.doneBy === u.id || (!x.doneBy && x.assignee === u.id))).length, 0);
   if (did) out.push(`сделано точек: ${did}`);
@@ -6110,7 +6110,7 @@ function vChecks(){
       <div class="row-g"><button class="btn primary" data-act="ckSave" data-id="fuel">Загрузить чек</button></div></section>`
     : `<section class="card ckform" data-keep>
       <h3>Чек за покупку</h3>
-      <div class="form"><label class="wide"><span>На какой вид работ <em class="req-star">*</em></span><select class="in" id="ck-job"><option value="">— выберите работу —</option>${jobs.map(j => `<option value="${j.id}" ${ui.ckJob === j.id ? 'selected' : ''}>${esc('№ ' + jobNo(j) + ' · ' + j.title + ' · ' + (WORK_KIND[j.kind || 'mount'] || ''))}</option>`).join('')}<option value="_" ${ui.ckJob === '_' ? 'selected' : ''}>Другое…</option></select></label>
+      <div class="form"><label class="wide"><span>На какой вид работ <em class="req-star">*</em></span><select class="in" id="ck-job"><option value="">— выберите работу —</option>${jobs.map(j => `<option value="${j.id}" ${ui.ckJob === j.id ? 'selected' : ''}>${esc(j.title + ' · ' + (WORK_KIND[j.kind || 'mount'] || ''))}</option>`).join('')}<option value="_" ${ui.ckJob === '_' ? 'selected' : ''}>Другое…</option></select></label>
         ${ui.ckJob === '_' ? `<label class="wide">Вид работ<input class="in" id="ck-work" maxlength="200" value="${esc(ui.ckWork || '')}" placeholder="Например: хозяйственные нужды офиса"></label>` : ''}</div>
       ${ckPhotos()}
       <div class="form"><label>Дата покупки<input class="in" type="date" id="ck-date" value="${esc(ui.ckDate || today())}" max="${today()}"></label>
@@ -6128,7 +6128,7 @@ function vChecks(){
       <div class="ckph">${(x.files || []).map(f => `<a href="/files/${esc(f.id)}" target="_blank" rel="noopener"><img src="/files/${esc(f.id)}" alt="Чек" loading="lazy"></a>`).join('')}</div>
       <div class="ckb"><div class="row-g" style="justify-content:space-between"><b>${fmtD(x.date)}${x.sum != null ? ' · ' + ckMoney(x.sum) + ' ₽' : ''}</b>${x.by === me.id || isHead() ? armBtn('ckd:' + x.id, '✕', 'ckDel', x.id, 'btn sm ghost') : ''}</div>
         ${x.kind === 'fuel' ? `<div>⛽ ${esc(vehLabel(x.vehicleId))}${x.liters ? ` · ${String(x.liters).replace('.', ',')} л` : ''}</div>`
-          : `<div>${x.jobId ? esc(jobOf(x.jobId) ? '№ ' + jobNo(jobOf(x.jobId)) + ' · ' + jobOf(x.jobId).title : 'работа удалена') : esc(x.work)}</div><small class="dim">Куплено у: ${esc(x.seller)}</small>
+          : `<div>${x.jobId ? esc(jobOf(x.jobId) ? jobOf(x.jobId).title : 'работа удалена') : esc(x.work)}</div><small class="dim">Куплено у: ${esc(x.seller)}</small>
             <ul class="ckul">${(x.items || []).map(it => `<li>${esc(it.name)} — ${String(it.qty).replace('.', ',')} ${esc(it.unit || '')} × ${ckMoney(it.price)} = <b>${ckMoney(it.qty * it.price)}</b></li>`).join('')}</ul>`}
         ${ckSeeAll() ? `<small class="dim">${esc(who(x.by))} · загружен ${esc(fmtDT(x.at))}</small>` : `<small class="dim">загружен ${esc(fmtDT(x.at))}</small>`}</div></div>`).join('')}</div>`
       : `<div class="empty">${tab === 'fuel' ? 'Чеков заправки пока нет.' : 'Чеков за покупки пока нет.'}</div>`}`;
@@ -6262,13 +6262,13 @@ function pfCell(u, day){
     if (n >= a && n <= end && jm > min) { min = jm; from = j; }
   }
   const col = !min ? '' : did < min ? 'red' : did >= min * 1.5 ? 'dg' : 'lg';
-  const tip = [`${fmtD(day)} — ${DAY_KIND[kind]}`, `сделано точек: ${did}`, min ? `минимум ${min} — ${jobMinSrc(from, u.id)} (работа № ${jobNo(from)} · ${from.title})` : away ? MARK_T[away.type] : 'минимум не задан'].join('\n');
+  const tip = [`${fmtD(day)} — ${DAY_KIND[kind]}`, `сделано точек: ${did}`, min ? `минимум ${min} — ${jobMinSrc(from, u.id)} (работа «${from.title}»)` : away ? MARK_T[away.type] : 'минимум не задан'].join('\n');
   return { did, min, col, tip, away, off: kind !== 'work' };
 }
 /* ===== «Справочники»: файлы и текст по проектам, по своим разделам и «Общая информация»; руководитель ведёт, остальные читают ===== */
 let REFS = [];
 const refGroupKey = r => r.scope?.type === 'job' ? 'j:' + r.scope.jobId : r.scope?.type === 'other' ? 'o:' + r.scope.name.toLowerCase() : 'common';
-const refGroupName = r => r.scope?.type === 'job' ? (jobOf(r.scope.jobId) ? `№ ${jobNo(jobOf(r.scope.jobId))} · ${jobOf(r.scope.jobId).title}` : r.scope.name) : r.scope?.type === 'other' ? r.scope.name : 'Общая информация';
+const refGroupName = r => r.scope?.type === 'job' ? (jobOf(r.scope.jobId) ? `${jobOf(r.scope.jobId).title}` : r.scope.name) : r.scope?.type === 'other' ? r.scope.name : 'Общая информация';
 const fileIco = f => { const e = ((f.name || '').split('.').pop() || '').toLowerCase(); return /^image\//.test(f.type || '') ? '🖼' : e === 'pdf' ? '📕' : /^(xlsx?|csv|ods)$/.test(e) ? '📊' : /^(docx?|odt|rtf)$/.test(e) ? '📄' : '📎'; };
 /* ===== «Справочники и инструменты»: справочники, рисовалка, личное хранилище ===== */
 /* ===== «Этикетки для модемов»: IMEI + SN from the scanner, then the ICCID of the SIM card — one row of the table ===== */
@@ -6894,8 +6894,8 @@ function d2Plan(r){
   const uid = (D2.map || {})[r.brigade]; if (!uid) return ['nobrigade', 'бригада не сопоставлена', 'c-warn'];
   const L = []; S.jobs.forEach(j => (j.places || []).forEach(pl => { const keys = [pl.dtNo, String(pl.label || '').split(' · ')[0]].filter(Boolean).map(x => String(x).trim()); if (keys.some(k => k === r.no || k.split('/').map(x => x.trim()).includes(r.no))) L.push({ j, pl }); }));
   if (!L.length) return ['nopoint', 'нет в работах', 'c-bad'];
-  const open = L.filter(x => !x.pl.doneAt); if (!open.length) return ['already', `уже выполнена (№ ${jobNo(L[0].j)})`, 'c-ok'];
-  return ['done', `будет выполнена: ${who(uid)} · работа № ${jobNo(open[0].j)}`, 'c-info'];
+  const open = L.filter(x => !x.pl.doneAt); if (!open.length) return ['already', `уже выполнена (${L[0].j.title})`, 'c-ok'];
+  return ['done', `будет выполнена: ${who(uid)} · ${open[0].j.title}`, 'c-info'];
 }
 function vD2(){
   if (!D2) { d2Load(); return '<p class="dim">Загружаем…</p>'; }
@@ -7255,7 +7255,7 @@ function refFormHtml(r){
   return `<div class="d-body"><div class="form" data-keep>
       <label class="wide"><span>Название <em class="req-star">*</em></span><input class="in" id="rf-title" maxlength="300" value="${esc(d.title)}" placeholder="Например: Схема подключения камер, Регламент доступа на объект"></label>
       <div class="wide"><span class="flab">Относится к</span><div class="seg" role="radiogroup">${[['job', '🏗 Проекту'], ['other', '📁 Другое — вписать'], ['common', '📚 Общая информация']].map(([k, l]) => `<button type="button" data-act="rfScope" data-id="${k}" class="${sc === k ? 'on' : ''}" aria-pressed="${sc === k}">${l}</button>`).join('')}</div></div>
-      ${sc === 'job' ? `<label class="wide">Проект<select class="in" id="rf-job"><option value="">— выберите работу —</option>${jobs.map(j => `<option value="${j.id}" ${d.scope.jobId === j.id ? 'selected' : ''}>${esc('№ ' + jobNo(j) + ' · ' + j.title)}${j.status === 'done' ? ' (выполнена)' : ''}</option>`).join('')}</select></label>`
+      ${sc === 'job' ? `<label class="wide">Проект<select class="in" id="rf-job"><option value="">— выберите работу —</option>${jobs.map(j => `<option value="${j.id}" ${d.scope.jobId === j.id ? 'selected' : ''}>${esc(j.title)}${j.status === 'done' ? ' (выполнена)' : ''}</option>`).join('')}</select></label>`
         : sc === 'other' ? `<label class="wide">К чему относится<input class="in" id="rf-other" maxlength="200" list="rf-others" value="${esc(d.scope.name || '')}" placeholder="Например: Охрана труда, Транспорт, Поставщики"><datalist id="rf-others">${[...new Set(REFS.filter(x => x.scope?.type === 'other').map(x => x.scope.name))].map(n => `<option value="${esc(n)}"></option>`).join('')}</datalist></label>` : ''}
       <label class="wide">Текст<textarea class="in" id="rf-text" rows="6" maxlength="20000" placeholder="Справочная информация: контакты, порядок действий, коды доступа к шкафам…">${esc(d.text)}</textarea></label>
       <div class="wide"><span class="flab">Файлы</span><div class="row-g">${d.files.map((f, i) => `<span class="chip c-mute">${fileIco(f)} ${esc(f.name)} <button type="button" class="linkish" data-act="rfFileDel" data-id="${i}" aria-label="Убрать файл">✕</button></span>`).join('')}<label class="btn sm">📎 Загрузить файлы<input type="file" data-up="rfFile" multiple hidden></label></div>
@@ -7328,7 +7328,7 @@ function vTrips(){
   const all = isHead() || me?.role === 'accountant', ym = ui.tpMonth || today().slice(0, 7);
   const jobs = transMode() ? TORDERS.filter(x => x.status !== 'cancel' && (isWorker() ? x.driverId === me.id : true) && (torOpen(x) || x.date >= dstr(dnum(today()) - 30))).sort((a, b) => b.date.localeCompare(a.date)).map(x => ({ id: x.id, no: x.no, title: `${torWhen(x)} · ${x.clientName}`, tor: true }))
     : S.jobs.filter(j => j.status !== 'done' || (ui.tpJob === j.id)).sort((a, b) => jobNo(b) - jobNo(a));
-  const jlabel = j => j.tor ? `Заказ № ${j.no} · ${j.title}` : '№ ' + jobNo(j) + ' · ' + j.title, tripRef = x => { if (x.orderId) { const o = TORDERS.find(y => y.id === x.orderId); return o ? `Заказ № ${o.no} · ${torWhen(o)} · ${o.clientName}` : null; } const j = jobOf(x.jobId); return j ? '№ ' + jobNo(j) + ' · ' + j.title : null; };
+  const jlabel = j => j.tor ? `Заказ № ${j.no} · ${j.title}` : j.title, tripRef = x => { if (x.orderId) { const o = TORDERS.find(y => y.id === x.orderId); return o ? `Заказ № ${o.no} · ${torWhen(o)} · ${o.clientName}` : null; } const j = jobOf(x.jobId); return j ? j.title : null; };
   const form = `<section class="card ckform" data-keep>
       <h3>${all ? 'Загрузить путевой лист' : 'Путевой лист'}</h3>
       <div class="row-g">${(ui.tpFiles || []).map((f, i) => `<span class="tw rqthumb"><img src="/files/${esc(f.id)}" alt="${esc(f.name)}"><button type="button" class="btn sm ghost" data-act="tpFileDel" data-id="${i}" aria-label="Убрать">✕</button></span>`).join('')}
@@ -7347,7 +7347,7 @@ function vTrips(){
   const authors = [...new Set(TRIPS.map(x => x.by))];
   const filters = all ? `<div class="toolbar" style="margin-top:16px"><h3 style="margin:0">Путевые листы <span class="dim">${L.length}</span></h3>
       <div class="row-g"><button class="btn sm" data-act="tpMonth" data-id="${shift(-1)}" aria-label="Предыдущий месяц">‹</button><b>${otMonth(ym)}</b><button class="btn sm" data-act="tpMonth" data-id="${shift(1)}" aria-label="Следующий месяц">›</button></div>
-      <select class="f" id="tp-fjob" aria-label="Работа"><option value="">${transMode() ? 'Все заказы' : 'Все работы'}</option>${(transMode() ? TORDERS.slice().sort((a, b) => b.no - a.no).map(o => [o.id, `Заказ № ${o.no} · ${o.clientName}`]) : S.jobs.slice().sort((a, b) => jobNo(b) - jobNo(a)).map(j => [j.id, '№ ' + jobNo(j) + ' · ' + j.title])).map(([id, l]) => `<option value="${id}" ${ui.tpFJob === id ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+      <select class="f" id="tp-fjob" aria-label="Работа"><option value="">${transMode() ? 'Все заказы' : 'Все работы'}</option>${(transMode() ? TORDERS.slice().sort((a, b) => b.no - a.no).map(o => [o.id, `Заказ № ${o.no} · ${o.clientName}`]) : S.jobs.slice().sort((a, b) => jobNo(b) - jobNo(a)).map(j => [j.id, j.title])).map(([id, l]) => `<option value="${id}" ${ui.tpFJob === id ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
       <select class="f" id="tp-fwho" aria-label="Сотрудник"><option value="">Все сотрудники</option>${authors.map(id => `<option value="${id}" ${ui.tpFWho === id ? 'selected' : ''}>${esc(who(id))}</option>`).join('')}</select></div>`
     : `<h3 style="margin:16px 0 8px">Мои путевые листы <span class="dim">${L.length}</span></h3>`;
   const list = L.length ? `<div class="cklist">${L.map(x => { const j = jobOf(x.jobId); return `<div class="card ckcard">
@@ -7611,10 +7611,10 @@ const staffCardHtml = (r, day) => `<section class="card staffc">
     <div class="ch"><div><h3 style="margin:0">${esc(r.u.name)}</h3><small class="dim">${esc(ROLE_NAMES[r.u.role] || '')}</small>${(() => { const x = markOn(r.u.id, day); return x ? ` <span class="chip ${MARK_C[x.type]}">${x.type === 'sick' ? 'на больничном' : x.type === 'vacation' ? 'в отпуске' : 'не вышел'}</span>` : ''; })()}
       <div style="margin-top:6px"><button class="btn sm" data-act="smNew" data-id="${r.u.id}">+ Отметка</button></div></div>
       <div class="stnums"><div><b class="${r.doneDay.length ? 'ok-t' : ''}">${r.doneDay.length}</b><small>сделано за ${day === today() ? 'сегодня' : fmtD(day)}</small></div><div><b>${r.open}</b><small>точек в работе</small></div><div><b>${r.doneAll.length}</b><small>всего сделано</small></div>${r.otM ? `<div><b>${otDur(r.otM)}</b><small>сверх графика за месяц</small></div>` : ''}</div></div>
-    ${r.jobs.length ? `<h4 class="sub-h">Назначено</h4><ul class="stlist">${r.jobs.map(j => { const m = r.mine(j), left = m.filter(x => !x.doneAt), cp = cpOf(j.customerId); return `<li><button class="linkish" data-act="openJob" data-id="${j.id}"><b>№ ${jobNo(j)} · ${esc(j.title)}</b></button> <span class="chip ${JOB_CHIP[j.status]}">${JOB_ST[j.status]}</span>
+    ${r.jobs.length ? `<h4 class="sub-h">Назначено</h4><ul class="stlist">${r.jobs.map(j => { const m = r.mine(j), left = m.filter(x => !x.doneAt), cp = cpOf(j.customerId); return `<li><button class="linkish" data-act="openJob" data-id="${j.id}"><b>${esc(j.title)}</b></button> <span class="chip ${JOB_CHIP[j.status]}">${JOB_ST[j.status]}</span>
       <small class="dim">${[cp && cp.name, m.length ? `точек ${m.length}, осталось ${left.length}` : '', j.due && 'срок ' + fmtD(j.due)].filter(Boolean).map(esc).join(' · ')}</small>
       ${left.length ? `<small class="dim">Где: ${left.slice(0, 4).map(x => esc(x.label || (x.lat.toFixed(4) + ', ' + x.lng.toFixed(4)))).join('; ')}${left.length > 4 ? ` и ещё ${left.length - 4}` : ''}</small>` : ''}</li>`; }).join('')}</ul>` : ''}
-    ${r.tasks.length ? `<h4 class="sub-h">В план-графике</h4><ul class="stlist">${r.tasks.map(t => `<li><button class="linkish" data-act="editTask" data-id="${t.id}"><b>${esc(t.title)}</b></button> <small class="dim">${esc([KIND[t.kind], jobOf(t.jobId) && '№ ' + jobNo(jobOf(t.jobId)) + ' · ' + jobOf(t.jobId).title, fmtD(t.start) + ' – ' + fmtD(t.end)].filter(Boolean).join(' · '))}</small></li>`).join('')}</ul>` : ''}
+    ${r.tasks.length ? `<h4 class="sub-h">В план-графике</h4><ul class="stlist">${r.tasks.map(t => `<li><button class="linkish" data-act="editTask" data-id="${t.id}"><b>${esc(t.title)}</b></button> <small class="dim">${esc([KIND[t.kind], jobOf(t.jobId) && jobOf(t.jobId).title, fmtD(t.start) + ' – ' + fmtD(t.end)].filter(Boolean).join(' · '))}</small></li>`).join('')}</ul>` : ''}
     ${r.doneDay.length ? `<h4 class="sub-h">Сделано за ${day === today() ? 'сегодня' : fmtD(day)}</h4><ul class="stlist">${r.doneDay.sort((a, b) => b.x.doneAt.localeCompare(a.x.doneAt)).map(({ j, x }) => `<li><small><b>${esc(fmtDT(x.doneAt).slice(-5))}</b> · ${esc(x.label || 'точка')} · ${esc(j.title)}${x.notWorking ? ' · <span style="color:var(--bad)">не работает</span>' : ''}</small></li>`).join('')}</ul>` : ''}
     ${(() => { const L = ETASKS.filter(t => t.assignee === r.u.id && !t.done); return L.length ? `<h4 class="sub-h">Задачи сотрудникам</h4><ul class="stlist">${L.map(t => `<li><button class="linkish" data-act="etGo" data-id="${t.id}"><b>${esc(t.title)}</b></button> <small class="dim">${esc([etDates(t), (t.vehicle === 'self' ? '🚶 ' : '🚗 ') + (etVeh(t) || '—')].join(' · '))}</small></li>`).join('')}</ul>` : ''; })()}
     ${otStaffBlock(r.u, day)}
@@ -7648,8 +7648,8 @@ function staffDayHtml(uid, day){
     ${ot.length ? `<div class="box"><h4>Ненормированный рабочий день</h4>${ot.map(x => `<div class="sdrow"><div><b>${otSpan(x)}</b> · ${otDur(otMin(x))}${otExtra(x) ? ` · сверх графика <b>${otDur(otExtra(x))}</b>` : ''}${x.note ? `<div class="otn">${esc(x.note)}</div>` : ''}<small class="dim">внесено ${esc(fmtDT(x.at))}${x.updatedAt ? ', изменено ' + esc(fmtDT(x.updatedAt)) : ''}</small></div><button class="btn sm" data-act="otHEdit" data-id="${x.id}">Изменить</button></div>`).join('')}</div>` : ''}
     ${etDay(uid, day)}
     ${tasks.length || jobs.length || did.length ? `<div class="box"><h4>Назначено</h4><ul class="stlist">
-      ${tasks.map(t => `<li><button class="linkish" data-act="editTask" data-id="${t.id}"><b>${esc(t.title)}</b></button> <small class="dim">${esc([KIND[t.kind], jobOf(t.jobId) && '№ ' + jobNo(jobOf(t.jobId)) + ' · ' + jobOf(t.jobId).title, fmtD(t.start) + ' – ' + fmtD(t.end)].filter(Boolean).join(' · '))}</small></li>`).join('')}
-      ${jobs.map(j => { const m = (j.places || []).filter(x => x.assignee === uid); return `<li><button class="linkish" data-act="openJob" data-id="${j.id}"><b>№ ${jobNo(j)} · ${esc(j.title)}</b></button> <span class="chip ${JOB_CHIP[j.status]}">${JOB_ST[j.status]}</span><small class="dim">${[m.length ? `точек ${m.length}, осталось ${m.filter(x => !x.doneAt).length}` : '', j.due && 'срок ' + fmtD(j.due)].filter(Boolean).join(' · ')}</small></li>`; }).join('')}
+      ${tasks.map(t => `<li><button class="linkish" data-act="editTask" data-id="${t.id}"><b>${esc(t.title)}</b></button> <small class="dim">${esc([KIND[t.kind], jobOf(t.jobId) && jobOf(t.jobId).title, fmtD(t.start) + ' – ' + fmtD(t.end)].filter(Boolean).join(' · '))}</small></li>`).join('')}
+      ${jobs.map(j => { const m = (j.places || []).filter(x => x.assignee === uid); return `<li><button class="linkish" data-act="openJob" data-id="${j.id}"><b>${esc(j.title)}</b></button> <span class="chip ${JOB_CHIP[j.status]}">${JOB_ST[j.status]}</span><small class="dim">${[m.length ? `точек ${m.length}, осталось ${m.filter(x => !x.doneAt).length}` : '', j.due && 'срок ' + fmtD(j.due)].filter(Boolean).join(' · ')}</small></li>`; }).join('')}
       ${did.length ? `<li><small><b>Сделано точек: ${did.length}</b> — ${did.map(({ j, x }) => esc((x.label || 'точка') + ' · ' + j.title)).join('; ')}</small></li>` : ''}</ul></div>` : ''}
     ${!mk.length && !ot.length && !tasks.length && !jobs.length && !did.length && !idle ? '<p class="dim" style="margin:0">В этот день ничего нет.</p>' : ''}
     <div class="row-g"><button class="btn" data-act="smNew" data-id="${uid}" data-day="${day}">+ Отметка на этот день</button><button class="btn" data-act="stCard" data-id="${uid}">Карточка сотрудника</button><button class="btn" data-act="close">Закрыть</button></div></div>`;
@@ -7685,7 +7685,7 @@ function vStaffProj(){
   const pName = p === 'all' ? 'всего' : p === 'day' ? 'сегодня' : p === 'week' ? 'за 7 дней' : 'в этом месяце';
   const sum = L => L.reduce((a, r) => ({ assigned: a.assigned + r.assigned, left: a.left + r.left, done: a.done + r.done, tOpen: a.tOpen + r.tOpen.length, tDone: a.tDone + r.tDone }), { assigned: 0, left: 0, done: 0, tOpen: 0, tDone: 0 });
   const bar = r => r.assigned ? `<div class="spbar" title="Сделано ${r.assigned - r.left} из ${r.assigned}"><i style="width:${Math.round((r.assigned - r.left) / r.assigned * 100)}%"></i></div>` : '';
-  const jobCell = j => { const cp = cpOf(j.customerId); return `<button class="linkish" data-act="openJob" data-id="${j.id}"><b>№ ${jobNo(j)} · ${esc(j.title)}</b></button> <span class="chip ${JOB_CHIP[j.status]}">${JOB_ST[j.status]}</span>${cp || j.due ? `<small>${esc([cp && cp.name, j.due && 'срок ' + fmtD(j.due)].filter(Boolean).join(' · '))}</small>` : ''}`; };
+  const jobCell = j => { const cp = cpOf(j.customerId); return `<button class="linkish" data-act="openJob" data-id="${j.id}"><b>${esc(j.title)}</b></button> <span class="chip ${JOB_CHIP[j.status]}">${JOB_ST[j.status]}</span>${cp || j.due ? `<small>${esc([cp && cp.name, j.due && 'срок ' + fmtD(j.due)].filter(Boolean).join(' · '))}</small>` : ''}`; };
   const userCell = u => `<b style="font-weight:500">${esc(u.name)}</b><small>${esc(ROLE_NAMES[u.role] || '')}</small>`;
   const tasksCell = r => r.tOpen.length ? r.tOpen.map(t => `<button class="linkish" data-act="editTask" data-id="${t.id}">${esc(t.title)}</button><small>${esc([KIND[t.kind], fmtD(t.start) + ' – ' + fmtD(t.end)].filter(Boolean).join(' · '))}</small>`).join('') : '<span class="dim">—</span>';
   const row = (r, first) => `<tr><td class="jt-t">${first(r)}</td><td class="jt-a" data-l="Назначено точек">${r.assigned || '<span class="dim">—</span>'}${bar(r)}</td><td class="jt-a" data-l="Сделано ${pName}"><b class="${r.done ? 'ok-t' : ''}">${r.done}</b>${p !== 'all' && r.doneAll !== r.done ? `<small>всего ${r.doneAll}</small>` : ''}</td><td class="jt-a" data-l="Осталось">${r.left || '<span class="dim">0</span>'}</td><td data-l="Задачи">${tasksCell(r)}${r.tDone ? `<small class="ok-t">выполнено задач: ${r.tDone}</small>` : ''}</td></tr>`;
@@ -7711,7 +7711,7 @@ function vStaffProj(){
 function vWoList(){
   const f = ui.woF || 'all';
   const rows = [
-    ...S.jobs.filter(j => isMount(j) && ((j.materials || []).length || woFullOn(j))).map(j => ({ col: 'jobs', id: j.id, src: j, kind: 'Работа', title: `№ ${jobNo(j)} · ${j.title}`, sub: cpOf(j.customerId)?.name || '', doc: jobWoDoc(j) })),
+    ...S.jobs.filter(j => isMount(j) && ((j.materials || []).length || woFullOn(j))).map(j => ({ col: 'jobs', id: j.id, src: j, kind: 'Работа', title: `${j.title}`, sub: cpOf(j.customerId)?.name || '', doc: jobWoDoc(j) })),
     ...S.orders.filter(o => woFullOn(o) || (o.products || []).some(p => (p.components || []).length)).map(o => ({ col: 'orders', id: o.id, src: o, kind: 'Производство', title: ordName(o), sub: custName(o) || '', doc: o })),
   ].map(r => { const L = writeoffLines(r.doc); return { ...r, n: L.length, bad: L.filter(x => x.source !== 'acct').length }; })
    .filter(r => f === 'all' || (f === 'saved' ? r.src.writeoff : !r.src.writeoff))
@@ -7729,8 +7729,8 @@ function vWoList(){
 function myWorkBox(){
   const a = myAssigned(); if (!a.jobs.length && !a.tasks.length && !a.et.length) return '';
   return `<section class="card mywork"><div class="row-g" style="justify-content:space-between"><h3 style="margin:0">Назначено мне</h3><button class="btn sm primary" data-act="roleSw">👷 Открыть в интерфейсе сотрудника</button></div>
-    <ul class="stlist">${a.jobs.map(j => { const m = myPlaces(j), left = m.filter(x => !x.doneAt).length; return `<li><button class="linkish" data-act="openJob" data-id="${j.id}"><b>№ ${jobNo(j)} · ${esc(j.title)}</b></button> <span class="chip ${JOB_CHIP[j.status]}">${JOB_ST[j.status]}</span><small class="dim">${[WORK_KIND[j.kind || 'mount'], m.length ? `моих точек ${m.length}, осталось ${left}` : '', j.due && 'срок ' + fmtD(j.due)].filter(Boolean).map(esc).join(' · ')}</small></li>`; }).join('')}
-      ${a.tasks.map(t => `<li><button class="linkish" data-act="editTask" data-id="${t.id}"><b>${esc(t.title)}</b></button> <small class="dim">${esc(['план-график', KIND[t.kind], jobOf(t.jobId) && '№ ' + jobNo(jobOf(t.jobId)) + ' · ' + jobOf(t.jobId).title, fmtD(t.start) + ' – ' + fmtD(t.end)].filter(Boolean).join(' · '))}</small></li>`).join('')}${a.et.map(t => `<li><b>${esc(t.title)}</b> <small class="dim">${esc(['задача сотрудникам', etDates(t), (t.vehicle === 'self' ? '🚶 ' : '🚗 ') + (etVeh(t) || '—'), 'поставил ' + who(t.assignedBy || t.by)].filter(Boolean).join(' · '))}</small>${t.note ? `<small class="dim">${esc(t.note.slice(0, 200))}</small>` : ''} <button class="btn sm ok" data-etact="done" data-id="${t.id}">✓ Выполнено</button></li>`).join('')}</ul></section>`;
+    <ul class="stlist">${a.jobs.map(j => { const m = myPlaces(j), left = m.filter(x => !x.doneAt).length; return `<li><button class="linkish" data-act="openJob" data-id="${j.id}"><b>${esc(j.title)}</b></button> <span class="chip ${JOB_CHIP[j.status]}">${JOB_ST[j.status]}</span><small class="dim">${[WORK_KIND[j.kind || 'mount'], m.length ? `моих точек ${m.length}, осталось ${left}` : '', j.due && 'срок ' + fmtD(j.due)].filter(Boolean).map(esc).join(' · ')}</small></li>`; }).join('')}
+      ${a.tasks.map(t => `<li><button class="linkish" data-act="editTask" data-id="${t.id}"><b>${esc(t.title)}</b></button> <small class="dim">${esc(['план-график', KIND[t.kind], jobOf(t.jobId) && jobOf(t.jobId).title, fmtD(t.start) + ' – ' + fmtD(t.end)].filter(Boolean).join(' · '))}</small></li>`).join('')}${a.et.map(t => `<li><b>${esc(t.title)}</b> <small class="dim">${esc(['задача сотрудникам', etDates(t), (t.vehicle === 'self' ? '🚶 ' : '🚗 ') + (etVeh(t) || '—'), 'поставил ' + who(t.assignedBy || t.by)].filter(Boolean).join(' · '))}</small>${t.note ? `<small class="dim">${esc(t.note.slice(0, 200))}</small>` : ''} <button class="btn sm ok" data-etact="done" data-id="${t.id}">✓ Выполнено</button></li>`).join('')}</ul></section>`;
 }
 // the sub-tabs of «Задачи»: notes, shared tasks, the drawing board and «Разработки»
 function notesTabsBar(tab){
@@ -7999,7 +7999,7 @@ function kitBox(j){
 function kitWHtml(jobs){
   const J = jobs.filter(j => (j.kind || 'mount') !== 'prod' && (j.kit || []).length && (!ui.wJob || ui.wJob === j.id)); if (!J.length) return '';
   return J.map(j => { const L = j.kit, n = L.filter(kitMine).length;
-    return `<div class="wkit"><h3>🎒 Взять с собой${J.length > 1 || !ui.wJob ? ` · № ${jobNo(j)}` : ''} <span class="dim">${n} из ${L.length}</span></h3>
+    return `<div class="wkit"><h3>🎒 Взять с собой${J.length > 1 || !ui.wJob ? ` · ${esc(j.title)}` : ''} <span class="dim">${n} из ${L.length}</span></h3>
       <ul>${L.map(x => `<li><label class="${kitMine(x) ? 'got' : ''}"><input type="checkbox" data-kit="${j.id}|${x.id}" ${kitMine(x) ? 'checked' : ''}> <span>${esc(x.text)}</span></label></li>`).join('')}</ul>
       ${n ? `<button class="linkish" data-act="kitReset" data-id="${j.id}">Снять отметки</button>` : ''}${n === L.length ? ' <span class="ok-t">✓ всё собрано</span>' : ''}</div>`; }).join('');
 }
@@ -8112,7 +8112,7 @@ function vPlan(){
   const tasks = S.tasks.filter(t => t.start && t.end && (!ui.planOrd || (ui.planOrd === '_' ? !jobOf(t.jobId) : t.jobId === ui.planOrd)) && (!ui.planKind || t.kind === ui.planKind) && inWho(t) && inVeh(t));
   const PJ = planJobs();
   const head0 = `<div class="toolbar">
-    <select class="f" id="planOrd" aria-label="Работа"><option value="">Все работы</option>${PJ.map(j => `<option value="${j.id}" ${ui.planOrd===j.id?'selected':''}>${esc('№ ' + jobNo(j) + ' · ' + j.title)}</option>`).join('')}<option value="_" ${ui.planOrd==='_'?'selected':''}>Без работы</option></select>
+    <select class="f" id="planOrd" aria-label="Работа"><option value="">Все работы</option>${PJ.map(j => `<option value="${j.id}" ${ui.planOrd===j.id?'selected':''}>${esc(j.title)}</option>`).join('')}<option value="_" ${ui.planOrd==='_'?'selected':''}>Без работы</option></select>
     <select class="f" id="planWho" aria-label="Сотрудник"><option value="">Все сотрудники</option>${STAFF.slice().sort((a, b) => a.name.localeCompare(b.name, 'ru')).map(u => `<option value="${u.id}" ${ui.planWho===u.id?'selected':''}>${esc(u.name)}</option>`).join('')}</select>
     ${VEH_BRIEF.length ? `<select class="f" id="planVeh" aria-label="Транспорт"><option value="">Весь транспорт</option>${VEH_BRIEF.map(v => `<option value="${v.id}" ${ui.planVeh === v.id ? 'selected' : ''}>${esc(v.name + (v.plate ? ' · ' + v.plate : ''))}</option>`).join('')}</select>` : ''}
     <div class="seg"><button data-act="planKind" data-id="" class="${!ui.planKind?'on':''}">Все</button><button data-act="planKind" data-id="prod" class="${ui.planKind==='prod'?'on':''}">Производство</button><button data-act="planKind" data-id="mount" class="${ui.planKind==='mount'?'on':''}">Монтаж</button></div>
@@ -8146,8 +8146,8 @@ function vPlan(){
   const head = (k, d) => `<th class="${k !== 'work' ? 'off' : ''} ${d === today() ? 'tod' : ''} ${dnum(d) < tn ? 'ppast' : ''}" title="${esc(DAY_KIND[k])}">${Number(d.slice(8))}<small>${wd[dayOf(d).getDay()]}</small></th>`;
   // a task of a work: the first row of the work carries its name (and the flag of its due date), the next ones — only the type
   // the type and the dates are not written in the cell — they come up when the cursor is over it; the type is written only for «Производство и монтаж» (two rows)
-  const taskRow = (t, jj, first) => { const kind = (t.done ? '✓ ' : '') + (t.kind === 'prod' ? 'Производство' : 'Монтаж'), hint = `${jj ? `№ ${jobNo(jj)} · ${jj.title}\n` : ''}${kind} · ${taskTerm(t).replace(/<[^>]+>/g, '')}${jj && jj.due ? ' · срок работ ' + fmtD(jj.due) : ''}\n${tip(t)}`, showKind = !jj || jj.kind === 'both' || !first;   // the extra tasks of a work of one type — the type, so the row is not empty
-    return `<tr class="ptask ${jj && first ? 'pjfirst' : ''}"><th class="sgname plname" data-act="editTask" data-id="${t.id}" role="button" tabindex="0" title="${esc(hint)}">${jj && first ? `<span class="pjname" data-act="openJob" data-id="${jj.id}" title="${esc(hint)}">№ ${jobNo(jj)} · ${esc(jj.title)}</span>` : ''}${showKind ? `<span class="pjkind">${kind}${exTag(t)}</span>` : ''}${!jj ? `<small>${taskTerm(t)}</small>` : ''}</th>${days.map((d, i) => { const c = cellOf(t, d, i); return jj && first && jj.due === d ? c.replace('</td>', `<span class="pdue" title="${esc('Срок окончания работ ' + fmtD(jj.due))}">⚑</span></td>`) : c; }).join('')}</tr>` + (t.vehicles || []).map(vid => vehRow(t, vid)).join(''); };
+  const taskRow = (t, jj, first) => { const kind = (t.done ? '✓ ' : '') + (t.kind === 'prod' ? 'Производство' : 'Монтаж'), hint = `${jj ? `${jj.title}\n` : ''}${kind} · ${taskTerm(t).replace(/<[^>]+>/g, '')}${jj && jj.due ? ' · срок работ ' + fmtD(jj.due) : ''}\n${tip(t)}`, showKind = !jj || jj.kind === 'both' || !first;   // the extra tasks of a work of one type — the type, so the row is not empty
+    return `<tr class="ptask ${jj && first ? 'pjfirst' : ''}"><th class="sgname plname" data-act="editTask" data-id="${t.id}" role="button" tabindex="0" title="${esc(hint)}">${jj && first ? `<span class="pjname" data-act="openJob" data-id="${jj.id}" title="${esc(hint)}">${esc(jj.title)}</span>` : ''}${showKind ? `<span class="pjkind">${kind}${exTag(t)}</span>` : ''}${!jj ? `<small>${taskTerm(t)}</small>` : ''}</th>${days.map((d, i) => { const c = cellOf(t, d, i); return jj && first && jj.due === d ? c.replace('</td>', `<span class="pdue" title="${esc('Срок окончания работ ' + fmtD(jj.due))}">⚑</span></td>`) : c; }).join('')}</tr>` + (t.vehicles || []).map(vid => vehRow(t, vid)).join(''); };
   const groupRow = (label, act, id, due, dueTitle) => `<tr class="pgroup"><th class="sgname plname" ${act ? `data-act="${act}" data-id="${id}" role="button" tabindex="0"` : ''}>${label}</th>${days.map(d => `<td class="${dayKind(d) !== 'work' ? 'off' : ''}" ${due === d ? `title="${esc(dueTitle)}"` : ''}>${due === d ? '<span class="pdue">⚑</span>' : ''}</td>`).join('')}</tr>`;
   const byStart = (a, b) => a.start.localeCompare(b.start);
   let rows = '';
@@ -8210,7 +8210,7 @@ function invTargetOpts(i, ctx){
   const cj = String(ctx || '').startsWith('job:') ? jobOf(String(ctx).slice(4)) : null;
   const sel = i ? (INV_FOR[i.forKind] ? 'for:' + i.forKind : i.orderId || (i.jobId ? 'job:' + i.jobId : '')) : cj ? (cj.orderId && ord(cj.orderId) ? cj.orderId : 'job:' + cj.id) : ctx;
   const J = S.jobs.filter(j => !(j.orderId && ord(j.orderId)) && (j.status !== 'done' || 'job:' + j.id === sel)).sort((a, b) => (b.no || 0) - (a.no || 0));
-  return `<option value="">— выберите —</option><optgroup label="Производство (заказы)">${orderOpts(sel)}</optgroup>${J.length ? `<optgroup label="Работы">${J.map(j => `<option value="job:${j.id}" ${sel === 'job:' + j.id ? 'selected' : ''}>${esc('№ ' + jobNo(j) + ' · ' + j.title)}</option>`).join('')}</optgroup>` : ''}<optgroup label="Другие закупки">${Object.entries(INV_FOR).map(([k, l]) => `<option value="for:${k}" ${sel === 'for:' + k ? 'selected' : ''}>${l}${k === 'dev' ? ' (указать какое)' : k === 'other' ? ' (указать что именно)' : ''}</option>`).join('')}</optgroup>`;
+  return `<option value="">— выберите —</option><optgroup label="Производство (заказы)">${orderOpts(sel)}</optgroup>${J.length ? `<optgroup label="Работы">${J.map(j => `<option value="job:${j.id}" ${sel === 'job:' + j.id ? 'selected' : ''}>${esc(j.title)}</option>`).join('')}</optgroup>` : ''}<optgroup label="Другие закупки">${Object.entries(INV_FOR).map(([k, l]) => `<option value="for:${k}" ${sel === 'for:' + k ? 'selected' : ''}>${l}${k === 'dev' ? ' (указать какое)' : k === 'other' ? ' (указать что именно)' : ''}</option>`).join('')}</optgroup>`;
 }
 const invJob = i => i && (jobOf(i.jobId) || S.jobs.find(j => j.orderId && j.orderId === i.orderId)) || null;
 const orderOpts = sel => ordersSorted().map(o => `<option value="${o.id}" ${o.id===sel?'selected':''}>${esc(o.number+' · '+o.title)}</option>`).join('');
@@ -8717,7 +8717,7 @@ function renderDrawer(){
     const L = writeoffLines(o, ui.woMap), A = META.acct, bad = L.filter(x => x.source !== 'acct'), ed = canEdit();
     const dirty = JSON.stringify(ui.woMap) !== JSON.stringify(o.woMap || {});
     const full = woFullOn(o) || ui.woMode === 'full' || !!(o.woDraft && o.woDraft.full), fullBox = woFullHtml(o, ed, col), draftBox = ed ? woDraftBox(col, src) : '';
-    D.innerHTML = dh('Список для списания · ' + esc(col === 'jobs' ? `работа № ${jobNo(src)} · ${src.title}` : ordName(o))) + `<div class="d-body">
+    D.innerHTML = dh('Список для списания · ' + esc(col === 'jobs' ? `работа «${src.title}»` : ordName(o))) + `<div class="d-body">
       <p class="dim" style="margin:0">Строки берутся из <b>бухгалтерских остатков</b> (${A ? 'загружены ' + esc(fmtDT(A.at)) + (A.file ? ', «' + esc(A.file) + '»' : '') : 'ещё не загружались'}). ${full ? (col === 'jobs' ? 'Количество — из списка <b>на весь объём работы</b>; материалы из карточки работы не учитываются.' : 'Количество — из списка <b>на весь объём</b>; изделия заказа не учитываются.') : col === 'jobs' ? 'Количество — из списка материалов работы.' : 'Количество — сумма по всем изделиям заказа.'}</p>
       ${draftBox}${fullBox}
       ${o.writeoff ? `<p class="box" style="margin:0;border-color:${woStale(o, L) || dirty ? 'var(--warn)' : 'var(--ok)'};background:${woStale(o, L) || dirty ? 'var(--warn-soft)' : 'var(--ok-soft)'}">Список сохранён ${esc(fmtDT(o.writeoff.at))} · ${esc(who(o.writeoff.by))}${dirty ? ' — <b>есть несохранённые изменения</b>' : ''}${woStale(o, L) ? '<br><b>Список изменён после сохранения списания</b> — нажмите «Сохранить список» внизу, чтобы списание с бухгалтерского склада совпало со списком (убранные позиции вернутся на остаток).' : ''}</p>` : ''}
@@ -8956,7 +8956,7 @@ function renderDrawer(){
           `<label class="chk" style="flex-direction:row;display:flex;gap:8px"><input type="radio" name="dtw" value="${k}" ${which === k ? 'checked' : ''}> ${l} <b class="mono">${n}</b></label>`).join('')}</div>
       <div class="box"><h4>В какие работы</h4>
         <span data-keep style="display:contents"><input class="in" id="dt-jq" type="search" aria-label="Поиск работы" value="${esc(ui.dtJq || '')}"></span>
-        ${J.length ? `<ul class="dtjobs">${J.map(j => `<li><label class="chk" style="flex-direction:row;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" name="dtj" value="${j.id}" ${(ui.dtJobs || []).includes(j.id) ? 'checked' : ''}><span><b style="font-weight:500">№ ${jobNo(j)} · ${esc(j.title)}</b><small class="dim">${esc(WORK_KIND[j.kind || 'mount'])} · ${esc(cpOf(j.customerId)?.name || 'контрагент не указан')} · ${esc(JOB_ST[j.status])} · точек: ${(j.places || []).length}</small></span></label></li>`).join('')}</ul>` : `<p class="dim" style="margin:0">${q ? 'Не найдено.' : 'Работ с монтажом пока нет — создайте работу типа «Монтаж» или «Производство и монтаж» на вкладке «Работы».'}</p>`}
+        ${J.length ? `<ul class="dtjobs">${J.map(j => `<li><label class="chk" style="flex-direction:row;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" name="dtj" value="${j.id}" ${(ui.dtJobs || []).includes(j.id) ? 'checked' : ''}><span><b style="font-weight:500">${esc(j.title)}</b><small class="dim">${esc(WORK_KIND[j.kind || 'mount'])} · ${esc(cpOf(j.customerId)?.name || 'контрагент не указан')} · ${esc(JOB_ST[j.status])} · точек: ${(j.places || []).length}</small></span></label></li>`).join('')}</ul>` : `<p class="dim" style="margin:0">${q ? 'Не найдено.' : 'Работ с монтажом пока нет — создайте работу типа «Монтаж» или «Производство и монтаж» на вкладке «Работы».'}</p>`}
 </div>
       <div class="box"><h4>Как записать</h4>
         <label class="chk" style="flex-direction:row;display:flex;gap:8px"><input type="radio" name="dtm" value="add" checked> Добавить к местам работы (точки, которые уже есть, не повторяются)</label>
@@ -9069,7 +9069,7 @@ function renderDrawer(){
   if (d.kind === 'warranty') { const j = jobOf(d.id); if (!j) { D.innerHTML = dh('Гарантия') + '<div class="d-body"><p>Работа не найдена</p></div>'; return; }
     const from = (j.doneAt || '').slice(0, 10) || today(), add = m => { const t = new Date(from + 'T00:00:00'); t.setMonth(t.getMonth() + m); t.setDate(t.getDate() - 1); return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`; };
     D.innerHTML = dh('Гарантийный срок') + `<div class="d-body">
-      <p style="margin:0"><b>№ ${jobNo(j)} · ${esc(j.title)}</b><br><span class="dim">Работа выполнена ${fmtD(from)}. Установите, до какого числа действует гарантия: работа будет в списке «На гарантии», а после окончания гарантии уйдёт в «Архив».</span></p>
+      <p style="margin:0"><b>${esc(j.title)}</b><br><span class="dim">Работа выполнена ${fmtD(from)}. Установите, до какого числа действует гарантия: работа будет в списке «На гарантии», а после окончания гарантии уйдёт в «Архив».</span></p>
       <div class="row-g">${[[6, '6 месяцев'], [12, '1 год'], [24, '2 года'], [36, '3 года'], [60, '5 лет']].map(([m, l]) => `<button type="button" class="btn sm" data-act="warrQuick" data-id="${add(m)}">${l}</button>`).join('')}</div>
       <div class="form" data-keep><label>Гарантия до (включительно)<input class="in" type="date" id="wr-until" value="${esc(j.warrantyUntil || add(12))}" min="${from}"></label>
         <label class="wide">Условия гарантии <small class="dim">— необязательно</small><input class="in" id="wr-note" maxlength="500" value="${esc(j.warrantyNote || '')}" placeholder="Например: на смонтированное оборудование и кабельные линии"></label></div>
@@ -9121,7 +9121,7 @@ function renderDrawer(){
         ${pl.comment ? `<p class="jdesc" style="margin:0">${esc(pl.comment)}</p>` : ''}
         ${P.length ? `<div class="thumbs">${P.map(f => `<span class="tw" title="${esc(f.cap)}">${thumb(f)}<small class="dim">${esc(f.cap)}</small></span>`).join('')}</div>` : '<small class="dim">Фото нет</small>'}
         <div class="row-g"><button class="btn sm" data-act="openPlace" data-id="${j.id}|${pl.id}">${isAdmin() ? 'Изменить' : 'Подробнее'}</button>${isAdmin() ? armBtn('jdclear:' + pl.id, 'Удалить выполнение', 'placeClear', j.id + '|' + pl.id, 'btn sm') : ''}</div></li>`; };
-    D.innerHTML = dh(`Выполненные точки · № ${jobNo(j)}`) + `<div class="d-body">
+    D.innerHTML = dh(`Выполненные точки · ${esc(j.title)}`) + `<div class="d-body">
       <p style="margin:0"><b>${esc(j.title)}</b> · закрыто ${done.length} из ${(j.places || []).length}</p>
       <div class="row-g"><select class="in" id="jd-who" style="width:auto"><option value="">Все исполнители</option>${ppl.map(id => `<option value="${esc(id)}" ${ui.jdWho === id ? 'selected' : ''}>${esc(id ? who(id) : 'Без исполнителя')} · ${done.filter(x => (x.doneBy || x.assignee || '') === id).length}</option>`).join('')}</select>
         <input class="in" type="date" id="jd-day" value="${esc(ui.jdDay || '')}" max="${today()}" style="width:auto" aria-label="День">${ui.jdDay ? '<button class="btn sm ghost" data-act="jdDayClear">Все дни</button>' : ''}</div>
@@ -9133,7 +9133,7 @@ function renderDrawer(){
   if (d.kind === 'jobReport') {
     const j = jobOf(d.id); if (!j) return closeDrawer();
     const day = ui.repDay || today(), R = jobReport(j, day), isToday = day === today();
-    D.innerHTML = dh(`Отчёт · работа № ${jobNo(j)}`) + `<div class="d-body">
+    D.innerHTML = dh(`Отчёт · ${esc(j.title)}`) + `<div class="d-body">
       <p style="margin:0"><b>${esc(j.title)}</b>${cpOf(j.customerId) ? ' · ' + esc(cpOf(j.customerId).name) : ''}${j.due ? ' · срок ' + fmtD(j.due) : ''}</p>
       <div class="row-g"><label style="display:flex;gap:8px;align-items:center;font-size:14px">День<input class="in" type="date" id="rep-day" value="${day}" max="${today()}" style="width:auto"></label>
         <button class="btn sm" data-act="repDay" data-id="${today()}" ${isToday ? 'disabled' : ''}>Сегодня</button>
@@ -9156,7 +9156,7 @@ function renderDrawer(){
     const byPerson = {}; P.forEach(x => { const k = x.assignee || ''; (byPerson[k] = byPerson[k] || { t:0, c:0 }).t++; if (x.doneAt) byPerson[k].c++; });
     if (ui.jtabFor !== j.id) { ui.jtabFor = j.id; ui.jtab = 'main'; }
     const tab = ui.jtab === 'staff' ? 'staff' : 'main';
-    D.innerHTML = dh(`${esc(WORK_KIND[j.kind || 'mount'])} · № ${jobNo(j)}`) + `<div class="d-body">
+    D.innerHTML = dh(`${esc(WORK_KIND[j.kind || 'mount'])} · ${esc(j.title)}`) + `<div class="d-body">
       ${jobTabs(j, tab === 'staff' ? 'staff' : 'work')}
       <div class="row-g"><span class="chip ${WORK_CHIP[j.kind || 'mount']}">${esc(WORK_KIND[j.kind || 'mount'])}</span><span class="chip ${JOB_CHIP[j.status]}">${JOB_ST[j.status]}</span>${overdue(j) ? '<span class="chip c-bad">Срок прошёл</span>' : ''}${ed ? `<button class="btn sm ${jgOf(j.groupId) ? '' : 'ghost'}" data-act="jgPick" data-id="${j.id}" title="Добавить работу в группу">📁 ${jgOf(j.groupId) ? esc(jgOf(j.groupId).name) : 'В группу'}</button><button class="btn sm ghost" data-act="jobHist" data-id="${j.id}" title="Кто и что менял в работе">🕘 Изменения${(j.history || []).length ? ' · ' + j.history.length : ''}</button><button class="btn sm ${j.priority ? 'prioon' : 'ghost'}" data-act="jobPrio" data-id="${j.id}" title="${j.priority ? 'Снять приоритет' : 'Сделать работу приоритетной — она встанет в начало списка'}">❗ ${j.priority ? 'Приоритетная' : 'Приоритет'}</button>` : j.priority ? '<span class="chip c-bad">❗ Приоритетная</span>' : ''}${mount ? `<button class="btn sm primary jmapbtn" data-act="gotoDtJob" data-id="${j.id}" title="Открыть «Карту объектов» с точками этой работы">🗺 Карта${P.length ? ' · ' + P.length + ' ' + plural(P.length, 'точка', 'точки', 'точек') : ''}</button>` : ''}</div>
       ${tab === 'staff' ? jobStaffTab(j) : ''}<div class="jmain" ${tab === 'staff' ? 'hidden' : ''}>
@@ -9263,7 +9263,7 @@ function renderDrawer(){
     D.innerHTML = dh(`Счёт № ${esc(i.number)} от ${fmtD(i.date)}`) + `<div class="d-body">
       <div><span class="chip ${cc}">${cl}</span>${exTag(i)}</div>
       <dl class="kv">
-        ${INV_FOR[i.forKind] ? `<dt>Закупка для</dt><dd>${esc(invForLabel(i))}</dd>` : ''}${INV_FOR[i.forKind] ? '' : o || !invJob(i) ? `<dt>Заказ</dt><dd><a href="#orders" data-act="gotoOrder" data-id="${i.orderId}">${esc(o ? o.number+' · '+o.title : '—')}</a></dd>` : ''}${invJob(i) ? `<dt>Работа</dt><dd><a href="#works" data-act="openJob" data-id="${invJob(i).id}">${esc('№ ' + jobNo(invJob(i)) + ' · ' + invJob(i).title)}</a></dd>` : ''}
+        ${INV_FOR[i.forKind] ? `<dt>Закупка для</dt><dd>${esc(invForLabel(i))}</dd>` : ''}${INV_FOR[i.forKind] ? '' : o || !invJob(i) ? `<dt>Заказ</dt><dd><a href="#orders" data-act="gotoOrder" data-id="${i.orderId}">${esc(o ? o.number+' · '+o.title : '—')}</a></dd>` : ''}${invJob(i) ? `<dt>Работа</dt><dd><a href="#works" data-act="openJob" data-id="${invJob(i).id}">${esc(invJob(i).title)}</a></dd>` : ''}
         <dt>Поставщик</dt><dd>${esc(i.supplier)}</dd>
         <dt>Назначение</dt><dd>${esc(i.purpose||'—')}</dd>
         <dt>Сумма</dt><dd class="mono"><b>${money(i.amount)}</b></dd>
@@ -9303,7 +9303,7 @@ function renderDrawer(){
     const legacy = t && !jobOf(t.jobId) && ord(t.orderId);
     const st = t?.start || today();
     D.innerHTML = dh(t ? 'Задача план-графика' : 'Новая задача') + `<form class="d-body" data-form="task"><div class="form">
-      <label class="wide">Работа<select class="in" id="t-job"><option value="">— выберите работу —</option>${planJobs().map(j => `<option value="${j.id}" ${j.id === jsel ? 'selected' : ''}>${esc('№ ' + jobNo(j) + ' · ' + j.title + ' · ' + WORK_KIND[j.kind || 'mount'])}</option>`).join('')}</select>
+      <label class="wide">Работа<select class="in" id="t-job"><option value="">— выберите работу —</option>${planJobs().map(j => `<option value="${j.id}" ${j.id === jsel ? 'selected' : ''}>${esc(j.title + ' · ' + WORK_KIND[j.kind || 'mount'])}</option>`).join('')}</select>
         ${legacy ? `<small class="dim" style="font-size:12px">Задача внесена раньше по заказу ${esc(ordName(ord(t.orderId)))} — выберите работу.</small>` : ''}</label>
       <div class="wide"><span style="font-size:13px;color:var(--ink-2)">Тип</span><div class="seg kindseg" role="radiogroup" style="margin-top:6px">${Object.entries(kinds).map(([k, n]) => `<label class="${k === ksel ? 'on' : ''}"><input type="radio" name="t-kind" value="${k}" ${k === ksel ? 'checked' : ''}> ${n}</label>`).join('')}</div>
         ${J && (J.kind || 'mount') !== 'both' ? `<small class="dim" style="font-size:12px">Работа «${esc(WORK_KIND[J.kind || 'mount'])}» — доступен только этот тип.</small>` : ''}</div>
