@@ -122,6 +122,7 @@ function cleanJob(d){
       ...(x.assignee && users.some(u => u.id === x.assignee) ? { assignee: String(x.assignee) } : {}),
       ...(isNeed(x.need) ? { need: x.need } : {}),
       ...(x.ptype ? { ptype: String(x.ptype).trim().slice(0, 100) } : {}),
+      ...(x.cpAssignee && db.counterparties && db.counterparties[x.cpAssignee] ? { cpAssignee: String(x.cpAssignee) } : {}),
       ...(x.dtNo ? { dtNo: String(x.dtNo).slice(0, 60), cats: (Array.isArray(x.cats) ? x.cats : []).filter(c => ['mkad', 'ttk', 'bridge', 'other', 'check'].includes(c)), road: String(x.road || '').slice(0, 200) } : {}) }));
   if ('report' in d) out.report = String(d.report || '').slice(0, 4000);
   // the key features of a work and what is happening with it now; the percent done by hand (when the work has no points)
@@ -759,7 +760,7 @@ const INLINE = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/gif
    what (added / changed / deleted / an action) and the fields; secrets (passwords, keys, the vault) are never written */
 const AUDIT_SKIP = new Set(['seen', 'login', 'logout', 'rev', 'setup', 'trial', 'msgs', 'chat', 'prefs', 'sn-guest', 'audit', 'act-as', 'acting']);
 const AUDIT_SEC = { jobs: 'Работы', orders: 'Заказы', invoices: 'Счета', tasks: 'План-график', counterparties: 'Контрагенты', points: 'Точки', stock: 'Склад', products: 'Продукция', projects: 'Проекты',
-  receipts: 'Приходы', d2: 'Отчёты из Д2', users: 'Пользователи', files: 'Файлы', notes: 'Мои задачи', etasks: 'Задачи сотрудникам', est: 'Быстрая смета', snmap: 'Этикетки для модемов', dt: 'Карта объектов', vehicles: 'Транспорт',
+  receipts: 'Приходы', d2: 'Отчёты из Д2', m15: 'Накладные М-15', orgreq: 'Реквизиты организации', users: 'Пользователи', files: 'Файлы', notes: 'Мои задачи', etasks: 'Задачи сотрудникам', est: 'Быстрая смета', snmap: 'Этикетки для модемов', dt: 'Карта объектов', vehicles: 'Транспорт',
   parts: 'Запчасти', checks: 'Чеки', trips: 'Путевые листы', refs: 'Справочники', labels: 'Печать этикеток', netshare: 'Сетевая папка', ssh: 'SSH-консоль', devs: 'Разработки', jobgroups: 'Группы работ',
   cal: 'Мой календарь', overtime: 'Ненорм. день', vault: 'Личное хранилище', orgs: 'Организации', password: 'Пароль', requests: 'Заявки', reqEquip: 'Оборудование', staffMarks: 'Отметки сотрудников', workCal: 'График работы', tor: 'Заказы транспорта' };
 const AUDIT_SUB = { done: 'отметил выполнение', move: 'скорректировал местоположение', income: 'оприходовал', moves: 'движение по складу', reqs: 'требования', writeoff: 'список списания', comment: 'комментарий', guest: 'гостевая страница', 'api-key': 'ключ доступа', cfg: 'конфигурация модема', read: 'прочитано' };
@@ -2155,23 +2156,27 @@ async function apiInner(req, res, url) {
       if (!canEdit(user)) return fail(res, 403, 'Назначать исполнителя может администратор');
       const b = await readJsonBody(req), P = db.dt && db.dt.points;
       if (!P) return fail(res, 409, 'Точек нет');
-      const who = b.assignee ? orgUsers().find(u => u.id === b.assignee && !u.blocked) : null;
-      if (b.assignee && !who) return fail(res, 400, 'Исполнитель не найден');
+      // «cp:<id>» — a contractor of «Контрагенты»; a user tied to that counterparty (a contractor user) gets the points too
+      const cpId = String(b.assignee || '').startsWith('cp:') ? String(b.assignee).slice(3) : null, cp = cpId && db.counterparties[cpId];
+      if (cpId && !cp) return fail(res, 400, 'Подрядчик не найден в контрагентах');
+      const who = cp ? orgUsers().find(u => u.cpId === cpId && !u.blocked) || null : b.assignee ? orgUsers().find(u => u.id === b.assignee && !u.blocked) : null;
+      if (b.assignee && !cp && !who) return fail(res, 400, 'Исполнитель не найден');
       const nos = new Set((Array.isArray(b.nos) ? b.nos : []).map(String));
       if (!nos.size) return fail(res, 400, 'Не выделено ни одной точки');
       const at = new Date().toISOString(); let n = 0;
+      const put = x => { if (cp) x.cpAssignee = cpId; else delete x.cpAssignee; if (who) x.assignee = who.id; else delete x.assignee; };
       for (const x of P) if (nos.has(x.no)) {
-        if (who) Object.assign(x, { assignee: who.id, assignedAt: at, assignedBy: user.id }); else { delete x.assignee; delete x.assignedAt; delete x.assignedBy; }
+        put(x); if (who || cp) Object.assign(x, { assignedAt: at, assignedBy: user.id }); else { delete x.assignedAt; delete x.assignedBy; }
         n++;
       }
       // the same points already written into works get the same executor
       let inJobs = 0;
       for (const j of Object.values(db.jobs)) for (const pl of j.places || []) if (pl.dtNo && nos.has(pl.dtNo)) {
-        if (who) { pl.assignee = who.id; if (!(j.workers || []).includes(who.id) && FIELD(who)) j.workers = [...(j.workers || []), who.id]; } else delete pl.assignee;
+        put(pl); if (who && !(j.workers || []).includes(who.id) && FIELD(who)) j.workers = [...(j.workers || []), who.id];
         inJobs++;
       }
       saveDb();
-      return send(res, 200, { ok: true, count: n, inJobs, rev: db.rev });
+      return send(res, 200, { ok: true, count: n, inJobs, rev: db.rev, linked: who ? who.id : null });
     }
     /* own marks: a name and a colour; deleting one removes it from the points */
     if (p[2] === 'needs') {
@@ -2763,6 +2768,31 @@ async function apiInner(req, res, url) {
       saveDb(); return send(res, 200, { ...sum, results: res2, rev: db.rev });
     }
     return fail(res, 404, 'Не найдено');
+  }
+  /* the requisites of the own organization (the administrator): for the documents — накладная М-15 and others */
+  if (p[1] === 'orgreq') {
+    if (m === 'GET') return send(res, 200, { req: (db.meta || {}).orgReq || {} });
+    if (m === 'PUT') { if (user.role !== 'admin') return fail(res, 403, 'Реквизиты организации вносит администратор');
+      const b = await readJsonBody(req) || {}, out = {}; for (const [k, v] of Object.entries(b.req || {}).slice(0, 40)) if (/^[a-zA-Z]{2,20}$/.test(k)) out[k] = String(v ?? '').trim().slice(0, 500);
+      db.meta = db.meta || {}; db.meta.orgReq = { ...out, at: new Date().toISOString(), by: user.id }; saveDb(); return send(res, 200, { req: db.meta.orgReq, rev: db.rev }); }
+    return fail(res, 405, 'Метод не поддерживается');
+  }
+  /* «Накладная на отпуск материалов на сторону» (форма М-15) — to a contractor of «Контрагенты» for a work */
+  if (p[1] === 'm15') {
+    if (!HEAD(user)) return fail(res, 403, 'Накладные М-15 оформляет руководитель или администратор');
+    const L = db.m15 = Array.isArray(db.m15) ? db.m15 : [], now = new Date().toISOString(), str = (v, n) => String(v ?? '').trim().slice(0, n);
+    const clean = (b, o = {}) => ({ date: /^\d{4}-\d{2}-\d{2}$/.test(b.date ?? '') ? b.date : o.date || now.slice(0, 10), cpId: b.cpId !== undefined ? (db.counterparties[b.cpId] ? String(b.cpId) : '') : o.cpId || '', jobId: b.jobId !== undefined ? (db.jobs[b.jobId] ? String(b.jobId) : '') : o.jobId || '',
+      vat: ['20', '10', '0', 'none', 'in20'].includes(String(b.vat ?? o.vat ?? 'none')) ? String(b.vat ?? o.vat ?? 'none') : 'none',
+      basis: str(b.basis ?? o.basis, 300), via: str(b.via ?? o.via, 200), sender: str(b.sender ?? o.sender, 200), receiver: str(b.receiver ?? o.receiver, 200), opCode: str(b.opCode ?? o.opCode, 20),
+      allowed: str(b.allowed ?? o.allowed, 200), chief: str(b.chief ?? o.chief, 200), issued: str(b.issued ?? o.issued, 200), received: str(b.received ?? o.received, 200),
+      lines: (Array.isArray(b.lines) ? b.lines : o.lines || []).slice(0, 300).map(x => ({ name: str(x.name, 300), code: str(x.code, 60), unit: str(x.unit, 20), qty: Math.max(0, Number(x.qty) || 0), price: Math.max(0, Number(x.price) || 0), acct: str(x.acct, 20) })).filter(x => x.name) });
+    if (m === 'GET') return send(res, 200, { list: L.slice(-500).reverse() });
+    if (m === 'POST' && !p[2]) { const b = await readJsonBody(req) || {}, c = clean(b); if (!c.cpId) return fail(res, 400, 'Выберите подрядчика (получателя)'); if (!c.lines.length) return fail(res, 400, 'Добавьте хотя бы один материал');
+      const it = { id: newId(), no: Math.max(0, ...L.map(x => x.no || 0)) + 1, ...c, at: now, by: user.id }; L.push(it); saveDb(); return send(res, 200, { item: it, rev: db.rev }); }
+    const x = p[2] && L.find(e => e.id === p[2]); if (!x) return fail(res, 404, 'Накладная не найдена');
+    if (m === 'PATCH') { const b = await readJsonBody(req) || {}; Object.assign(x, clean(b, x), { upd: now, updBy: user.id }); if (b.no && Number(b.no) > 0) x.no = Math.round(Number(b.no)); saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
+    if (m === 'DELETE') { L.splice(L.indexOf(x), 1); saveDb(); return send(res, 200, { ok: true, rev: db.rev }); }
+    return fail(res, 405, 'Метод не поддерживается');
   }
   if (p[1] === 'etasks') {
     const L = db.etasks = Array.isArray(db.etasks) ? db.etasks : [], now = new Date().toISOString(), str = (v, n) => String(v ?? '').trim().slice(0, n);
