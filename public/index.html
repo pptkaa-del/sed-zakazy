@@ -3850,7 +3850,8 @@ const M15_CORR = '10.07';   // the corresponding account of М-15 (счёт, с�
 // the contract of a counterparty for a work (the latest one); the basis of М-15 names the work and the contract
 const cpJobContract = (cpId, jobId) => (cpOf(cpId)?.contracts || []).filter(k => jobId && k.jobId === jobId).sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0] || null;
 const kTxt = k => `договор № ${k.number || 'б/н'}${k.date ? ' от ' + fmtD(k.date) : ''}`;
-const m15Basis = (j, cpId) => { if (!j) return ''; const k = cpId && cpJobContract(cpId, j.id); return 'Выполнение работ по ' + j.title + (k ? ', ' + kTxt(k) : ''); };
+// with a contract of the contractor for the work — only the contract: «Договор подряда № … от …»; without it — «Выполнение работ по <работа>»
+const m15Basis = (j, cpId) => { if (!j) return ''; const k = cpId && cpJobContract(cpId, j.id); return k ? `Договор подряда № ${k.number || 'б/н'}${k.date ? ' от ' + fmtD(k.date) : ''}` : 'Выполнение работ по ' + j.title; };
 const M15_OKPO = '69569156';
 const m15FromCp = x => ({ name: x.name, code: x.code || '', unit: x.unit || 'шт', qty: x.qty, price: x.price || 0 });
 /* «Передаём подрядчику» in the card of a work: what the contractor gets (from the warehouse or typed by hand) with the price; «передано» — by the waybills М-15 of the work */
