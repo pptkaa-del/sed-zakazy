@@ -1334,7 +1334,7 @@ body.no-edit .g-task .g-lab,body.no-edit .bar,body.no-edit .tlist li{pointer-eve
 .elres div{display:flex;flex-direction:column}.elres small{color:var(--ink-2);font-size:12px}.elres b{font-size:22px}
 .elres.ok{background:rgba(46,160,67,.10);border-color:rgba(46,160,67,.45)}.elres.warn{background:rgba(214,150,0,.12);border-color:rgba(214,150,0,.5)}.elres.bad{background:rgba(211,47,47,.10);border-color:rgba(211,47,47,.5)}
 .elpts{margin-bottom:10px}.elpts summary{cursor:pointer;margin-bottom:6px}
-.dtnos{display:inline-flex;gap:6px;align-items:center}.dtnos .in{width:min(320px,60vw)}.etjt td.r,.etjt th.r{text-align:right;white-space:nowrap}.etjt .etjof{text-align:center;border-bottom:1px solid var(--rule-2)}.etjt tr.etjg td{background:var(--paper);padding-top:10px}.etjt .etjleft summary{cursor:pointer;list-style:none}.etjt .etjleft summary::-webkit-details-marker{display:none}.etjt .etjleft b{font-size:16px}.etjt .etjleft .etjp{justify-content:flex-end;margin-top:4px}.etjt tr.etjtot td{border-top:2px solid var(--rule)}.etjl{display:flex;flex-direction:column;gap:10px}.etj{padding:12px 14px}.etjh{display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap}.etjw{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}.etjw li{border-top:1px solid var(--rule-2);padding-top:8px;display:flex;flex-direction:column;gap:3px}.etjp{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}.etpt{border:1px solid var(--rule);background:var(--paper);border-radius:999px;padding:1px 9px;font-size:13px;cursor:pointer;color:inherit}.etpt small{color:var(--ink-2)}.etlist{display:flex;flex-direction:column;gap:10px}.etcard{background:var(--sheet);color:var(--ink);border:1px solid var(--rule);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.dtnos{display:inline-flex;gap:6px;align-items:center}.dtnos .in{width:min(320px,60vw)}.etjt td.r,.etjt th.r{text-align:right;white-space:nowrap}.etjt .etjof{text-align:center;border-bottom:1px solid var(--rule-2)}.etjt tr.etjg td{background:var(--paper);padding-top:10px}.etjt .etjleft summary{cursor:pointer;list-style:none}.etjt .etjleft summary::-webkit-details-marker{display:none}.etjt .etjleft b{font-size:16px}.etjt .etjleft .etjp{justify-content:flex-end;margin-top:4px}.etjt tr.etjtot td{border-top:2px solid var(--rule)}.d2box{margin-bottom:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}.d2box h3{margin:0}.d2map select{min-width:240px}.d2sum{flex-wrap:wrap;gap:6px}.etjl{display:flex;flex-direction:column;gap:10px}.etj{padding:12px 14px}.etjh{display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap}.etjw{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}.etjw li{border-top:1px solid var(--rule-2);padding-top:8px;display:flex;flex-direction:column;gap:3px}.etjp{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}.etpt{border:1px solid var(--rule);background:var(--paper);border-radius:999px;padding:1px 9px;font-size:13px;cursor:pointer;color:inherit}.etpt small{color:var(--ink-2)}.etlist{display:flex;flex-direction:column;gap:10px}.etcard{background:var(--sheet);color:var(--ink);border:1px solid var(--rule);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
 .etcard.done{opacity:.8}.eth{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.etnote{white-space:pre-wrap;font-size:14px}.etmeta{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;font-size:14px}
 .etform{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px 12px;align-items:end;border-top:1px dashed var(--rule);padding-top:8px}.etform label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--ink-2)}
 .etform .wide,.etform .row-g,.etform .etwarn{grid-column:1/-1}.etwarn{margin:0;color:var(--warn);font-size:13px}.etact{flex-wrap:wrap}
@@ -1826,7 +1826,7 @@ const SECTIONS_UI = [['works', 'Работы', [['works', 'Работы']]], ['p
 const can = key => { const H = (me && me.hide) || [], top = key.split(':')[0]; return !H.includes(key) && !H.includes(top); };
 // a tab of the menu is shown when it is open and at least one of its sub-tabs is
 const tabOpen = top => { const g = SECTIONS_UI.find(x => x[0] === top); return can(top) && (!g || !g[2] || !g[2].length || g[2].some(([s]) => can(top + ':' + s))); };   // a tab without sub-tabs is open by itself
-const VIEW_KEY = { etasks: 'etasks', msgs: 'msgs', prodscr: 'prodscr', works: 'works:works', orders: 'works:works', labels: 'refs:labels', stock: 'stock:stock', inc: 'stock:inc', wo: 'stock:wo', pay: 'stock:pay', cps: 'cps', staff: 'staff', staffp: 'staffp', plan: 'plan', dt: 'dt', devs: 'devs', notes: 'notes', transport: 'transport:cars', tparts: 'transport:parts', refs: 'refs:list', draw: 'refs:draw', vault: 'refs:vault', netshare: 'refs:netshare', est: 'refs:est', calc: 'refs:calc', ssh: 'refs:ssh', snmap: 'refs:mods', match: 'refs:mods', mods: 'refs:mods' };
+const VIEW_KEY = { etasks: 'etasks', msgs: 'msgs', prodscr: 'prodscr', works: 'works:works', orders: 'works:works', labels: 'refs:labels', stock: 'stock:stock', inc: 'stock:inc', wo: 'stock:wo', pay: 'stock:pay', cps: 'cps', staff: 'staff', staffp: 'staffp', plan: 'plan', dt: 'dt', devs: 'devs', notes: 'notes', transport: 'transport:cars', tparts: 'transport:parts', refs: 'refs:list', draw: 'refs:draw', vault: 'refs:vault', netshare: 'refs:netshare', est: 'refs:est', calc: 'refs:calc', ssh: 'refs:ssh', snmap: 'refs:mods', match: 'refs:mods', d2: 'refs:mods', mods: 'refs:mods' };
 // «Чеки» and «Путевые листы» of field staff and of a transport organization are always theirs; an office user may have them hidden
 const ckView = v => (v === 'checks' || v === 'trips') && !isWorker() && !transMode();
 const viewOk = v => ckView(v) ? can('stock:' + v) : !VIEW_KEY[v] || (v === 'notes' ? tabOpen('notes') : can(VIEW_KEY[v]));
@@ -1977,7 +1977,7 @@ function render(){
   if (onMap) { V.innerHTML = ''; if (changed) animateView($('mapView')); return renderMap(); }
   if (onDt) { V.innerHTML = ''; if (changed) animateView($('dtView')); return renderDt(); }
   if (onW) { V.innerHTML = ''; if (changed) { animateView($('wView')); wFitted = false; } return renderW(); }
-  V.innerHTML = IP_VIEWS.includes(ui.view) ? vIp(ui.view) : (inStockGroup(ui.view) ? stockTabs() : PLAN_VIEWS.includes(ui.view) && !isWorker() ? planTabs() : ui.view === 'devs' && !isWorker() ? notesTabsBar('devs') : ADMIN_VIEWS.includes(ui.view) ? adminTabs() : TR_VIEWS.includes(ui.view) ? trTabs() : REF_VIEWS.includes(ui.view) ? refTabs() : '') + (ui.view === 'draw' ? vDraw() : ui.view === 'vault' ? vVault() : ui.view === 'netshare' ? vNetshare() : ui.view === 'ssh' ? vSsh() : ui.view === 'snmap' ? modsBar('snmap') + vSnmap() : ui.view === 'match' ? modsBar('match') + vMatch() : ui.view === 'mods' ? vMods() : ui.view === 'admInit' ? vAdmInit() : ui.view === 'reqeq' ? vReqEq() : ui.view === 'tor' ? vTor() : ui.view === 'disp' ? vDisp() : ui.view === 'trep' ? vTrep() : ui.view === 'tmine' ? vTmine() : ui.view === 'trips' ? vTrips() : ui.view === 'refs' ? vRefs() : ui.view === 'checks' ? vChecks() : ui.view === 'transport' ? vTransport() : ui.view === 'tparts' ? vParts() : ui.view === 'wover' ? vWOver() : ui.view === 'reqdocs' ? vReqDocs() : ui.view === 'mytasks' ? vWorkerMy() : ui.view === 'msgs' ? vMsgs() : ui.view === 'etasks' ? vETasks() : ui.view === 'est' ? vEst() : ui.view === 'calc' ? vCalc() : ui.view === 'prodscr' ? vProdScr() : ui.view === 'admFiles' ? vAdmFiles() : ui.view === 'audit' ? vAudit() : ui.view === 'pay' ? vPay() : ui.view === 'plan' ? vPlan() : ui.view === 'users' ? vUsers() : ui.view === 'cps' ? vCps() : ui.view === 'works' ? vWorkList() : ui.view === 'stock' ? vStock() : ui.view === 'orgs' ? vOrgs() : ui.view === 'trials' ? vTrials() : ui.view === 'server' ? vServer() : ui.view === 'notes' ? vNotes() : ui.view === 'wo' ? vWoList() : ui.view === 'staff' ? vStaff() : ui.view === 'staffp' ? vStaffProj() : ui.view === 'req' ? vReq() : ui.view === 'labels' ? vLabels() : ui.view === 'devs' ? vDevs() : ui.view === 'inc' ? vIncView() : vOrders());
+  V.innerHTML = IP_VIEWS.includes(ui.view) ? vIp(ui.view) : (inStockGroup(ui.view) ? stockTabs() : PLAN_VIEWS.includes(ui.view) && !isWorker() ? planTabs() : ui.view === 'devs' && !isWorker() ? notesTabsBar('devs') : ADMIN_VIEWS.includes(ui.view) ? adminTabs() : TR_VIEWS.includes(ui.view) ? trTabs() : REF_VIEWS.includes(ui.view) ? refTabs() : '') + (ui.view === 'draw' ? vDraw() : ui.view === 'vault' ? vVault() : ui.view === 'netshare' ? vNetshare() : ui.view === 'ssh' ? vSsh() : ui.view === 'snmap' ? modsBar('snmap') + vSnmap() : ui.view === 'match' ? modsBar('match') + vMatch() : ui.view === 'd2' ? modsBar('d2') + (isHead() ? vD2() : '<div class="empty">Модуль для руководителя</div>') : ui.view === 'mods' ? vMods() : ui.view === 'admInit' ? vAdmInit() : ui.view === 'reqeq' ? vReqEq() : ui.view === 'tor' ? vTor() : ui.view === 'disp' ? vDisp() : ui.view === 'trep' ? vTrep() : ui.view === 'tmine' ? vTmine() : ui.view === 'trips' ? vTrips() : ui.view === 'refs' ? vRefs() : ui.view === 'checks' ? vChecks() : ui.view === 'transport' ? vTransport() : ui.view === 'tparts' ? vParts() : ui.view === 'wover' ? vWOver() : ui.view === 'reqdocs' ? vReqDocs() : ui.view === 'mytasks' ? vWorkerMy() : ui.view === 'msgs' ? vMsgs() : ui.view === 'etasks' ? vETasks() : ui.view === 'est' ? vEst() : ui.view === 'calc' ? vCalc() : ui.view === 'prodscr' ? vProdScr() : ui.view === 'admFiles' ? vAdmFiles() : ui.view === 'audit' ? vAudit() : ui.view === 'pay' ? vPay() : ui.view === 'plan' ? vPlan() : ui.view === 'users' ? vUsers() : ui.view === 'cps' ? vCps() : ui.view === 'works' ? vWorkList() : ui.view === 'stock' ? vStock() : ui.view === 'orgs' ? vOrgs() : ui.view === 'trials' ? vTrials() : ui.view === 'server' ? vServer() : ui.view === 'notes' ? vNotes() : ui.view === 'wo' ? vWoList() : ui.view === 'staff' ? vStaff() : ui.view === 'staffp' ? vStaffProj() : ui.view === 'req' ? vReq() : ui.view === 'labels' ? vLabels() : ui.view === 'devs' ? vDevs() : ui.view === 'inc' ? vIncView() : vOrders());
   if (changed) animateView(V);
   if (ui.view === 'draw') setTimeout(initDraw, 0);
   if (V.querySelector('.wtable')) wlClamp();
@@ -2418,6 +2418,14 @@ function loadSheetJS(){
   sheetLib = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = '/vendor/sheetjs/xlsx.full.min.js'; sc.onload = () => res(window.XLSX); sc.onerror = () => { sheetLib = null; rej(new Error('Не удалось загрузить модуль чтения Excel')); }; document.head.appendChild(sc); });
   return sheetLib;
 }
+/* some programs (Д2, among them) write an empty shared string as «<si/>»; the table library skips it and every next string moves by one —
+   it is put back as an empty string before reading */
+function xlsxFixSi(X, buf){
+  try { const C = X.CFB, z = C.read(buf, { type: 'array' }), i = z.FullPaths.findIndex(p => p.endsWith('/xl/sharedStrings.xml')); if (i < 0) return buf;
+    const e = z.FileIndex[i], t = new TextDecoder().decode(e.content); if (!/<si\s*\/>/.test(t)) return buf;
+    e.content = new TextEncoder().encode(t.replace(/<si\s*\/>/g, '<si><t></t></si>')); e.size = e.content.length;
+    return new Uint8Array(C.write(z, { type: 'array', fileType: 'zip' })); } catch(err) { return buf; }
+}
 async function readTable(file, opt = {}){
   const X = await loadSheetJS();
   const buf = new Uint8Array(await file.arrayBuffer());
@@ -2426,7 +2434,7 @@ async function readTable(file, opt = {}){
     let text; try { text = new TextDecoder('utf-8', { fatal:true }).decode(buf); } catch(e) { text = new TextDecoder('windows-1251').decode(buf); }
     // the cells stay text: «6375,50» is not read as 637550 (a comma is the decimal one here); the numbers are parsed by the program
     wb = X.read(text.replace(/^﻿/, ''), { type:'string', raw:true });
-  } else wb = X.read(buf, { type:'array', cellStyles: !!opt.fills });
+  } else wb = X.read(xlsxFixSi(X, buf), { type:'array', cellStyles: !!opt.fills });
   // the sheet with the most filled rows
   let best = null, bestWs = null;
   for (const n of wb.SheetNames) { const aoa = X.utils.sheet_to_json(wb.Sheets[n], { header:1, raw:true, defval:'' }); if (!best || aoa.length > best.length) { best = aoa; bestWs = wb.Sheets[n]; } }
@@ -6611,12 +6619,12 @@ async function snXlsx(){
   for (let r = 1; r < a.length; r++) for (let c = 0; c < 4; c++) { const ref = X.utils.encode_cell({ r, c }); if (ws[ref]) { ws[ref].t = 's'; ws[ref].z = '@'; } }
   X.utils.book_append_sheet(wb, ws, 'Этикетки для модемов'); X.writeFile(wb, `Этикетки для модемов — ${today()}.xlsx`);
 }
-const REF_VIEWS = ['refs', 'draw', 'vault', 'labels', 'netshare', 'ssh', 'est', 'calc', 'mods', 'snmap', 'match'];
+const REF_VIEWS = ['refs', 'draw', 'vault', 'labels', 'netshare', 'ssh', 'est', 'calc', 'mods', 'snmap', 'match', 'd2'];
 const REF_TABS = [['refs', 'list', '📚 Справочники'], ['draw', 'draw', '✏️ Рисовалка'], ['vault', 'vault', '🔒 Личное хранилище'], ['labels', 'labels', '🏷 Печать этикеток'], ['netshare', 'netshare', '🗄 Сетевая папка'], ['ssh', 'ssh', '💻 SSH-консоль'], ['est', 'est', '🧮 Быстрая смета'], ['calc', 'calc', '🔢 Калькуляторы'], ['mods', 'mods', '🧩 Дополнительные модули']];
 const refTabsList = () => REF_TABS.filter(([, k]) => can('refs:' + k) && (k !== 'labels' || !isWorker()) && (k !== 'netshare' || isHead() || NETSHARES.length > 0) && (k !== 'ssh' || isHead()));
 const refTabs = () => { const cur = MOD_VIEWS.includes(ui.view) ? 'mods' : ui.view; return `<nav class="seg stabs" aria-label="Справочники и инструменты">${refTabsList().map(([v, , l]) => `<a href="#${v}" class="${cur === v ? 'on' : ''}" ${cur === v ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`; };
 /* «Дополнительные модули»: separate tools of their own; each opens on its own page under this tab */
-const MODULES = [['match', '🎯', 'Поиск совпадений', 'Вставьте список номеров в столбик и сканируйте — при совпадении экран становится красным.'], ['snmap', '🔗', 'Этикетки для модемов', 'IMEI и SN устройства со сканера, ICCID сим-карты и IP-адрес — в одной таблице; этикетки с QR-кодом, Excel, JSON и доступ для другого сервера.']];
+const MODULES = [['match', '🎯', 'Поиск совпадений', 'Вставьте список номеров в столбик и сканируйте — при совпадении экран становится красным.'], ['snmap', '🔗', 'Этикетки для модемов', 'IMEI и SN устройства со сканера, ICCID сим-карты и IP-адрес — в одной таблице; этикетки с QR-кодом, Excel, JSON и доступ для другого сервера.'], ['d2', '📥', 'Отчёты из Д2', 'Загрузите таблицу отчётов из Д2 — точки со статусом «Работы приняты» отмечаются выполненными сотрудником бригады, с датой и временем отчёта.']];
 const MOD_VIEWS = MODULES.map(m => m[0]);
 /* ===== «Поиск совпадений»: the list of numbers (one in a line) is kept in the browser; every scan is looked for in it — a match turns the screen red ===== */
 const mtNorm = v => String(v || '').replace(/\s+/g, '').toUpperCase();
@@ -6658,9 +6666,66 @@ function mtScan(t){
 }
 document.addEventListener('keydown', e => { if (e.target?.id === 'mt-scan' && e.key === 'Enter') { e.preventDefault(); mtScan(e.target); } });
 document.addEventListener('input', e => { if (e.target?.id === 'mt-list') { MT.text = e.target.value; mtSet('matchList', MT.text); const c = $('mt-cnt'); if (c) c.textContent = mtList().length; } });
-const modsBar = cur => `<nav class="seg stabs modsbar" aria-label="Дополнительные модули"><a href="#mods">← Все модули</a>${MODULES.map(([v, i, l]) => `<a href="#${v}" class="${cur === v ? 'on' : ''}">${i} ${l}</a>`).join('')}</nav>`;
+const modList = () => MODULES.filter(m => m[0] !== 'd2' || isHead());
+const modsBar = cur => `<nav class="seg stabs modsbar" aria-label="Дополнительные модули"><a href="#mods">← Все модули</a>${modList().map(([v, i, l]) => `<a href="#${v}" class="${cur === v ? 'on' : ''}">${i} ${l}</a>`).join('')}</nav>`;
+/* ===== «Отчёты из Д2» (Дополнительные модули, руководитель): the table of reports from Д2 → the points of works are marked done.
+   A row counts when its report is «Работы приняты»; the employee is the user set for its «Бригада»; the time is «Дата/время создания отчёта» ===== */
+let D2 = null;
+async function d2Load(){ try { D2 = { ...(await api('GET', '/api/d2/map')), file: D2?.file || null }; } catch(e) { D2 = { map: {}, log: [], err: errText(e) }; } if (ui.view === 'd2') render(); }
+const D2_COLS = { no: /номер объекта/, brigade: /^бригада$/, rep: /статус отч[её]та/, req: /статус заявки/, at: /дата\/?время создания отч[её]та|дата.*создания|дата.*выполн/, link: /ссылка на отч[её]т/, type: /тип заявки/ };
+function d2Date(v, X){
+  if (v == null || v === '') return null;
+  if (v instanceof Date) return v;
+  if (typeof v === 'number' && X) { const c = X.SSF.parse_date_code(v); if (c) return new Date(c.y, c.m - 1, c.d, c.H, c.M, Math.floor(c.S)); }
+  const m = String(v).match(/(\d{1,2})\.(\d{1,2})\.(\d{4})(?:[ T,]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/); if (m) return new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+  const t = Date.parse(v); return isNaN(t) ? null : new Date(t);
+}
+async function d2Read(file){
+  const aoa = await readTable(file), X = await loadSheetJS(), low = v => String(v ?? '').trim().toLowerCase();
+  const h = aoa.findIndex((r, i) => i < 40 && r.some(v => D2_COLS.no.test(low(v))));
+  if (h < 0) throw new Error('В файле не найдена колонка «Номер объекта»');
+  const H = aoa[h].map(low), col = re => H.findIndex(v => re.test(v)), C = Object.fromEntries(Object.entries(D2_COLS).map(([k, re]) => [k, col(re)]));
+  if (C.brigade < 0) throw new Error('В файле не найдена колонка «Бригада»');
+  const rows = aoa.slice(h + 1).map(r => { const at = d2Date(C.at >= 0 ? r[C.at] : null, X);
+    return { no: String(r[C.no] ?? '').trim(), brigade: String(r[C.brigade] ?? '').trim(), status: [C.rep >= 0 ? r[C.rep] : '', C.req >= 0 ? r[C.req] : ''].map(x => String(x || '').trim()).filter(Boolean).join(' / '), at: at ? at.toISOString() : '', link: C.link >= 0 ? String(r[C.link] ?? '').trim() : '', type: C.type >= 0 ? String(r[C.type] ?? '').trim() : '' }; }).filter(r => r.no);
+  return { name: file.name, rows, noAt: C.at < 0 };
+}
+// what will happen to a row — the same rules as the server
+function d2Plan(r){
+  if (!/работы приняты/i.test(r.status)) return ['notaccepted', 'не «Работы приняты»', 'c-mute'];
+  const uid = (D2.map || {})[r.brigade]; if (!uid) return ['nobrigade', 'бригада не сопоставлена', 'c-warn'];
+  const L = []; S.jobs.forEach(j => (j.places || []).forEach(pl => { const keys = [pl.dtNo, String(pl.label || '').split(' · ')[0]].filter(Boolean).map(x => String(x).trim()); if (keys.some(k => k === r.no || k.split('/').map(x => x.trim()).includes(r.no))) L.push({ j, pl }); }));
+  if (!L.length) return ['nopoint', 'нет в работах', 'c-bad'];
+  const open = L.filter(x => !x.pl.doneAt); if (!open.length) return ['already', `уже выполнена (№ ${jobNo(L[0].j)})`, 'c-ok'];
+  return ['done', `будет выполнена: ${who(uid)} · работа № ${jobNo(open[0].j)}`, 'c-info'];
+}
+function vD2(){
+  if (!D2) { d2Load(); return '<p class="dim">Загружаем…</p>'; }
+  if (D2.err) return `<div class="empty"><h3>Раздел недоступен</h3>${esc(D2.err)}</div>`;
+  const M = D2.map || {}, F = D2.file, fromFile = F ? [...new Set(F.rows.map(r => r.brigade).filter(Boolean))] : [];
+  const brig = [...new Set([...Object.keys(M), ...fromFile, ...(ui.d2Extra || [])])].sort((a, b) => a.localeCompare(b, 'ru'));
+  const ppl = STAFF.slice().sort((a, b) => (['worker', 'contractor'].includes(b.role) - ['worker', 'contractor'].includes(a.role)) || a.name.localeCompare(b.name, 'ru'));
+  const draft = ui.d2Draft || (ui.d2Draft = { ...M }), dirty = JSON.stringify(Object.fromEntries(Object.entries(draft).filter(([, v]) => v))) !== JSON.stringify(M);
+  const plan = F ? F.rows.map(r => ({ r, p: d2Plan(r) })) : [], cnt = k => plan.filter(x => x.p[0] === k).length;
+  return `<section class="card d2box"><h3>⚙ Настройка: бригада в Д2 → пользователь в системе</h3>
+      ${brig.length ? `<table class="comp d2map"><thead><tr><th>Бригада в Д2</th><th>Пользователь в системе</th><th></th></tr></thead><tbody>${brig.map(k => `<tr><td class="mono">${esc(k)}${fromFile.includes(k) && !M[k] ? ' <span class="chip c-warn">из файла</span>' : ''}</td>
+        <td><select class="in" data-d2map="${esc(k)}"><option value="">— не сопоставлена —</option>${ppl.map(u => `<option value="${u.id}" ${draft[k] === u.id ? 'selected' : ''}>${esc(u.name)} — ${esc(ROLE_NAMES[u.role] || '')}</option>`).join('')}</select></td>
+        <td><button class="icon" data-act="d2Del" data-id="${esc(k)}" title="Убрать">✕</button></td></tr>`).join('')}</tbody></table>` : '<p class="dim">Сопоставлений пока нет — загрузите отчёт, бригады из него появятся здесь, или добавьте бригаду вручную.</p>'}
+      <div class="row-g"><span data-keep style="display:contents"><input class="in mono" id="d2-new" placeholder="Бригада, например: ДТ ТИ-0007" style="flex:1 1 240px;max-width:340px"></span><button class="btn sm" data-act="d2Add">＋ Бригада</button><button class="btn sm primary" data-act="d2Save" ${dirty ? '' : 'disabled'}>Сохранить сопоставление</button></div></section>
+    <section class="card d2box"><h3>📥 Загрузить отчёт из Д2</h3>
+      <label class="btn primary">Выбрать файл (Excel)<input type="file" id="d2-file" accept=".xlsx,.xls,.csv" hidden></label>
+      <small class="dim">Из таблицы берутся «Номер объекта», «Бригада», «Статус отчёта» / «Статус заявки» и «Дата/время создания отчёта». Точки со статусом «Работы приняты» отмечаются выполненными сотрудником бригады, с датой и временем отчёта.</small>
+      ${F ? `<p style="margin:10px 0 6px"><b>${esc(F.name)}</b> · строк: ${F.rows.length}${F.noAt ? ' · <span class="bad-t">нет колонки с датой — будет время загрузки</span>' : ''}</p>
+        <div class="row-g d2sum"><span class="chip c-info">будут выполнены: ${cnt('done')}</span><span class="chip c-ok">уже выполнены: ${cnt('already')}</span><span class="chip c-warn">бригада не сопоставлена: ${cnt('nobrigade')}</span><span class="chip c-bad">нет в работах: ${cnt('nopoint')}</span><span class="chip c-mute">не приняты: ${cnt('notaccepted')}</span></div>
+        <div class="tscroll" style="max-height:50vh"><table class="comp"><thead><tr><th>Номер объекта</th><th>Бригада</th><th>Статус</th><th>Дата/время отчёта</th><th>Что будет</th></tr></thead><tbody>${plan.map(({ r, p }) => `<tr><td class="mono">${esc(r.no)}</td><td class="mono">${esc(r.brigade)}</td><td><small>${esc(r.status)}</small></td><td><small>${r.at ? fmtDT(r.at) : '—'}</small></td><td><span class="chip ${p[2]}">${esc(p[1])}</span>${r.link ? ` <a href="${esc(r.link)}" target="_blank" rel="noopener" title="Отчёт в Д2">↗</a>` : ''}</td></tr>`).join('')}</tbody></table></div>
+        <div class="row-g" style="margin-top:10px"><button class="btn ok" data-act="d2Apply" ${cnt('done') && !dirty ? '' : 'disabled'}>✓ Отметить выполненными: ${cnt('done')}</button><button class="btn" data-act="d2Clear">Убрать файл</button>${dirty ? '<span class="warn-t">Сначала сохраните сопоставление</span>' : ''}</div>` : ''}</section>
+    ${(D2.log || []).length ? `<section class="card d2box"><h3>История загрузок</h3><ul class="stlist">${D2.log.map(x => `<li><small><b>${fmtDT(x.at)}</b> · ${esc(who(x.by))} · ${esc(x.file || '')} — выполнено ${x.done}, уже ${x.already}, не в работах ${x.nopoint}, без сопоставления ${x.nobrigade}, не приняты ${x.notaccepted}</small></li>`).join('')}</ul></section>` : ''}`;
+}
+document.addEventListener('change', async e => { const t = e.target; if (ui.view !== 'd2') return;
+  if (t.dataset?.d2map != null) { ui.d2Draft = { ...(ui.d2Draft || {}), [t.dataset.d2map]: t.value }; return render(); }
+  if (t.id === 'd2-file' && t.files[0]) { try { D2.file = await d2Read(t.files[0]); render(); } catch(err) { toast(err.message || errText(err)); } t.value = ''; } });
 function vMods(){
-  return `<div class="refgrid modgrid">${MODULES.map(([v, i, l, d]) => `<article class="card refcard modcard" data-act="go" data-id="${v}" role="button" tabindex="0"><b>${i} ${esc(l)}</b><div class="reftext">${esc(d)}</div><div class="row-g"><a class="btn sm primary" href="#${v}">Открыть</a></div></article>`).join('')}</div>`;
+  return `<div class="refgrid modgrid">${modList().map(([v, i, l, d]) => `<article class="card refcard modcard" data-act="go" data-id="${v}" role="button" tabindex="0"><b>${i} ${esc(l)}</b><div class="reftext">${esc(d)}</div><div class="row-g"><a class="btn sm primary" href="#${v}">Открыть</a></div></article>`).join('')}</div>`;
 }
 /* «Личное хранилище»: passwords (what for, login, password, link, note) and notes; only the user himself sees them, the server keeps them encrypted */
 let VAULT = null;
@@ -8772,6 +8837,7 @@ function renderDrawer(){
         ${pl.movedAt ? `<dt>Скорректирована</dt><dd>${esc(who(pl.movedBy))}, ${esc(fmtDT(pl.movedAt))}${pl.moveNote ? ' — ' + esc(pl.moveNote) : ''}${pl.orig ? `<br><small class="dim mono">было: ${pl.orig.lat.toFixed(6)}, ${pl.orig.lng.toFixed(6)}${(pl.moves || []).length > 1 ? ` · исправлений: ${pl.moves.length}` : ''}</small>` : ''}</dd>` : ''}
         ${pl.assignee ? `<dt>Исполнитель</dt><dd>${esc(who(pl.assignee))}</dd>` : ''}
         ${pl.reportAt ? `<dt>Отчёт</dt><dd>${esc(who(pl.reportBy))}, ${esc(fmtDT(pl.reportAt))}</dd>` : ''}
+        ${pl.d2 ? `<dt>Отчёт Д2</dt><dd>бригада <span class="mono">${esc(pl.d2.brigade || '')}</span>${pl.d2.link ? ` · <a href="${esc(pl.d2.link)}" target="_blank" rel="noopener">открыть в Д2</a>` : ''} <small class="dim">загружен ${esc(fmtDT(pl.d2.at))}</small></dd>` : ''}
         <dt>Статус</dt><dd>${pl.doneAt ? `<span class="chip c-ok">Закрыта</span> ${esc(fmtDT(pl.doneAt))} · ${esc(who(pl.doneBy))}${pl.notWorking ? ' · <span class="chip c-bad">Не работает</span>' : ''}${isAdmin() ? ` ${armBtn('clear:' + pid, 'Удалить выполнение', 'placeClear', jid + '|' + pid, 'btn sm')}` : ''}` : '<span class="chip c-info">Не закрыта</span>'}</dd></dl>
       ${(j.photoSpec || []).length ? `<div class="box"><h4>Нужные фото · ${r.got} из ${r.need}</h4>
         <ul class="slots">${j.photoSpec.map(n => `<li class="${ph[n] ? 'ok' : ''}"><div><b>${ph[n] ? '✓ ' : ''}${esc(n)}</b>${ph[n] ? `<small class="dim">${esc(who(ph[n].by))}, ${esc(fmtDT(ph[n].at))}</small>` : '<small class="dim">ещё нет фото</small>'}</div>
@@ -9738,6 +9804,11 @@ async function act(el){
     case 'vTab': ui.vtab = id; return render();
     case 'snCopy': { const [i, k] = id.split('|'), x = SNMAP.find(e => e.id === i); if (x) toast(await snCopyTxt(x[k]) ? `${({ imei: 'IMEI', sn: 'SN', iccid: 'ICCID', ip: 'IP-адрес' })[k]} скопирован` : 'Не удалось скопировать — выделите и скопируйте вручную'); return; }
     case 'snQr': ui.snQr = id; snRedraw(); return snQrCopy(id);
+    case 'd2Add': { const v = ($('d2-new')?.value || '').trim(); if (!v) return toast('Впишите бригаду, как в Д2'); ui.d2Extra = [...new Set([...(ui.d2Extra || []), v])]; return render(); }
+    case 'd2Del': { const d = { ...(ui.d2Draft || {}) }; delete d[id]; ui.d2Draft = d; ui.d2Extra = (ui.d2Extra || []).filter(x => x !== id); if (D2?.map?.[id]) { D2.map = { ...D2.map }; } return render(); }
+    case 'd2Save': try { const map = Object.fromEntries(Object.entries(ui.d2Draft || {}).filter(([, v]) => v)); const r = await api('PUT', '/api/d2/map', { map }); D2.map = r.map; D2.log = r.log; ui.d2Draft = { ...r.map }; render(); return toast('Сопоставление сохранено'); } catch(e) { return toast(errText(e)); }
+    case 'd2Clear': if (D2) D2.file = null; return render();
+    case 'd2Apply': { if (!D2?.file) return; try { const r = await api('POST', '/api/d2/apply', { file: D2.file.name, rows: D2.file.rows }); await refresh(); await d2Load(); toast(`Отмечено выполненными: ${r.done} (работ: ${r.jobs})${r.already ? ` · уже были: ${r.already}` : ''}${r.nopoint ? ` · нет в работах: ${r.nopoint}` : ''}${r.nobrigade ? ` · без сопоставления: ${r.nobrigade}` : ''}`); } catch(e) { toast(errText(e)); } return; }
     case 'etjMap': { ui.dtAsg = id; ui.dtJob = null; location.hash = '#dt'; return; }
     case 'etjPt': return openDrawer('place', id);
     case 'dtPTypeSel': return dtPTypeDlg();
