@@ -1334,7 +1334,7 @@ body.no-edit .g-task .g-lab,body.no-edit .bar,body.no-edit .tlist li{pointer-eve
 .elres div{display:flex;flex-direction:column}.elres small{color:var(--ink-2);font-size:12px}.elres b{font-size:22px}
 .elres.ok{background:rgba(46,160,67,.10);border-color:rgba(46,160,67,.45)}.elres.warn{background:rgba(214,150,0,.12);border-color:rgba(214,150,0,.5)}.elres.bad{background:rgba(211,47,47,.10);border-color:rgba(211,47,47,.5)}
 .elpts{margin-bottom:10px}.elpts summary{cursor:pointer;margin-bottom:6px}
-.etjl{display:flex;flex-direction:column;gap:10px}.etj{padding:12px 14px}.etjh{display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap}.etjw{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}.etjw li{border-top:1px solid var(--rule-2);padding-top:8px;display:flex;flex-direction:column;gap:3px}.etjp{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}.etpt{border:1px solid var(--rule);background:var(--paper);border-radius:999px;padding:1px 9px;font-size:13px;cursor:pointer;color:inherit}.etpt small{color:var(--ink-2)}.etlist{display:flex;flex-direction:column;gap:10px}.etcard{background:var(--sheet);color:var(--ink);border:1px solid var(--rule);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.dtnos{display:inline-flex;gap:6px;align-items:center}.dtnos .in{width:min(320px,60vw)}.etjt td.r,.etjt th.r{text-align:right;white-space:nowrap}.etjt .etjof{text-align:center;border-bottom:1px solid var(--rule-2)}.etjt tr.etjg td{background:var(--paper);padding-top:10px}.etjt tr.etjtot td{border-top:2px solid var(--rule)}.etjl{display:flex;flex-direction:column;gap:10px}.etj{padding:12px 14px}.etjh{display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap}.etjw{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}.etjw li{border-top:1px solid var(--rule-2);padding-top:8px;display:flex;flex-direction:column;gap:3px}.etjp{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}.etpt{border:1px solid var(--rule);background:var(--paper);border-radius:999px;padding:1px 9px;font-size:13px;cursor:pointer;color:inherit}.etpt small{color:var(--ink-2)}.etlist{display:flex;flex-direction:column;gap:10px}.etcard{background:var(--sheet);color:var(--ink);border:1px solid var(--rule);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
 .etcard.done{opacity:.8}.eth{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.etnote{white-space:pre-wrap;font-size:14px}.etmeta{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;font-size:14px}
 .etform{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px 12px;align-items:end;border-top:1px dashed var(--rule);padding-top:8px}.etform label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--ink-2)}
 .etform .wide,.etform .row-g,.etform .etwarn{grid-column:1/-1}.etwarn{margin:0;color:var(--warn);font-size:13px}.etact{flex-wrap:wrap}
@@ -3665,13 +3665,24 @@ function vEtJobs(){
   const tot = L.reduce((a, r) => a + [...r.jobs.values()].reduce((b, x) => b + x.pts.filter(pl => !pl.doneAt).length, 0), 0);
   const head = `<div class="toolbar"><label class="chk" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="etjDone" ${ui.etjDone ? 'checked' : ''}> Показывать и выполненные работы</label><span class="dim">Сотрудников: ${L.length} · открытых точек: ${tot}</span></div>`;
   if (!L.length) return head + `<div class="empty"><h3>${q ? 'Ничего не найдено' : 'Назначенных работ нет'}</h3>Работы и точки назначаются в карточке работы и на «Карте объектов» («Назначить исполнителя» → «Сохранить точки в БД»).</div>`;
-  return head + `<div class="etjl">${L.map(r => { const J = [...r.jobs.values()].sort((a, b) => (a.j.due || '9').localeCompare(b.j.due || '9')), left = J.reduce((a, x) => a + x.pts.filter(pl => !pl.doneAt).length, 0), done = J.reduce((a, x) => a + x.pts.filter(pl => pl.doneAt).length, 0);
-    return `<section class="card etj"><div class="etjh"><b>👷 ${esc(r.u.name)}</b><small class="dim">${esc(ROLE_NAMES[r.u.role] || '')}</small><span class="chip c-warn">точек в работе: ${left}</span>${done ? `<span class="chip c-ok">выполнено: ${done}</span>` : ''}
-        ${r.map ? `<button class="linkish" data-act="etjMap" data-id="${r.uid}" title="Назначены на «Карте объектов», но ещё не добавлены в работу">🗺 на карте, не в работе: ${r.map}</button>` : ''}</div>
-      ${J.length ? `<ul class="etjw">${J.map(({ j, pts }) => { const lf = pts.filter(pl => !pl.doneAt), dn = pts.length - lf.length;
-        return `<li><div><button class="linkish" data-act="openJob" data-id="${j.id}"><b>№ ${jobNo(j)} · ${esc(j.title)}</b></button> <span class="chip ${JOB_CHIP[j.status]}">${JOB_ST[j.status]}</span>${j.due ? ` <small class="${overdue(j) ? 'bad-t' : 'dim'}">срок ${fmtD(j.due)}</small>` : ''}</div>
-          <small class="dim">${pts.length ? `точек: ${pts.length} · осталось ${lf.length}${dn ? ' · выполнено ' + dn : ''}` : 'работник работы, точек на нём нет'}</small>
-          ${lf.length ? `<div class="etjp">${lf.slice(0, 30).map(pl => `<button class="etpt" data-act="etjPt" data-id="${j.id}|${pl.id}" title="Открыть точку">${esc(pl.label || 'точка')}${pl.ptype ? ` <small>${esc(pl.ptype)}</small>` : ''}</button>`).join('')}${lf.length > 30 ? `<span class="dim">и ещё ${lf.length - 30}</span>` : ''}</div>` : ''}</li>`; }).join('')}</ul>` : '<p class="dim" style="margin:6px 0 0">Работ нет — только точки на карте.</p>'}</section>`; }).join('')}</div>`;
+  // the type of a point: its own, or that of the same point of «Карты объектов»
+  const dtT = new Map((DT.points || []).map(p => [p.no, p.ptype || '']));
+  const ptOf = pl => pl.ptype || (pl.dtNo && dtT.get(pl.dtNo)) || '';
+  const TY = [...new Set(L.flatMap(r => [...r.jobs.values()].flatMap(x => x.pts.map(ptOf))))].filter(Boolean).sort((a, b) => a.localeCompare(b, 'ru'));
+  const noType = L.some(r => [...r.jobs.values()].some(x => x.pts.some(pl => !ptOf(pl))));
+  const cell = (pts) => { const lf = pts.filter(pl => !pl.doneAt).length; return pts.length ? `<b>${pts.length}</b>${lf !== pts.length ? `<small class="dim"> · осталось ${lf}</small>` : ''}` : '<span class="dim">—</span>'; };
+  const typeCells = pts => TY.map(t => { const n = pts.filter(pl => ptOf(pl) === t); return `<td class="r">${n.length ? cell(n) : '<span class="dim">—</span>'}</td>`; }).join('') + (noType ? `<td class="r">${(() => { const n = pts.filter(pl => !ptOf(pl)); return n.length ? cell(n) : '<span class="dim">—</span>'; })()}</td>` : '');
+  const cols = 3 + TY.length + (noType ? 1 : 0);
+  return head + `<div class="tblwrap card" style="padding:0"><table class="comp etjt"><thead><tr><th>Название работы</th><th class="r">Количество точек</th>${TY.length || noType ? `<th class="r etjof" colspan="${TY.length + (noType ? 1 : 0)}">из них по типу точки</th>` : ''}<th>Осталось точек</th></tr>
+      ${TY.length || noType ? `<tr><th></th><th></th>${TY.map(t => `<th class="r">${esc(t)}</th>`).join('')}${noType ? '<th class="r dim">без типа</th>' : ''}<th></th></tr>` : ''}</thead><tbody>
+    ${L.map(r => { const J = [...r.jobs.values()].sort((a, b) => (a.j.due || '9').localeCompare(b.j.due || '9')), all = J.flatMap(x => x.pts), left = all.filter(pl => !pl.doneAt);
+      return `<tr class="etjg"><td colspan="${cols}"><b>👷 ${esc(r.u.name)}</b> <small class="dim">${esc(ROLE_NAMES[r.u.role] || '')}</small> · точек ${all.length}, осталось ${left.length}${r.map ? ` · <button class="linkish" data-act="etjMap" data-id="${r.uid}" title="Назначены на «Карте объектов», но ещё не добавлены в работу">🗺 на карте, не в работе: ${r.map}</button>` : ''}</td></tr>
+        ${J.map(({ j, pts }) => { const lf = pts.filter(pl => !pl.doneAt);
+          return `<tr><td><button class="linkish" data-act="openJob" data-id="${j.id}">№ ${jobNo(j)} · ${esc(j.title)}</button> <span class="chip ${JOB_CHIP[j.status]}">${JOB_ST[j.status]}</span>${j.due ? ` <small class="${overdue(j) ? 'bad-t' : 'dim'}">срок ${fmtD(j.due)}</small>` : ''}</td>
+            <td class="r">${pts.length ? cell(pts) : '<small class="dim">работник, точек нет</small>'}</td>${typeCells(pts)}
+            <td>${lf.length ? `<div class="etjp">${lf.slice(0, 12).map(pl => `<button class="etpt" data-act="etjPt" data-id="${j.id}|${pl.id}" title="Открыть точку">${esc(pl.label || 'точка')}</button>`).join('')}${lf.length > 12 ? `<span class="dim">и ещё ${lf.length - 12}</span>` : ''}</div>` : '<span class="dim">—</span>'}</td></tr>`; }).join('')}`; }).join('')}
+    ${L.length > 1 ? (() => { const all = L.flatMap(r => [...r.jobs.values()].flatMap(x => x.pts)); return `<tr class="etjtot"><td><b>Итого</b></td><td class="r">${cell(all)}</td>${typeCells(all)}<td></td></tr>`; })() : ''}
+    </tbody></table></div>`;
 }
 function vETasks(){
   const tab = ui.etTab || 'free', q = (ui.etQ || '').trim().toLowerCase();
@@ -4252,6 +4263,16 @@ function dtCheckBox(p, i){
     ${ui.dtEdit === i ? `${done}<button class="linkish" data-act="dtReanswer" data-id="-1">Отмена</button>` : ''}
     ${canEdit() && ui.dtEdit === i ? armBtn('dtdel:' + i, 'Удалить точку', 'dtDel', String(i), 'btn sm danger') : ''}</div>`;
 }
+/* the selection mode: numbers typed through a space (or a comma, a new line) — those points are selected */
+function dtSelNos(text){
+  const T = [...new Set(String(text || '').split(/[\s,;]+/).map(x => x.trim()).filter(Boolean))]; if (!T.length) return toast('Введите номера точек через пробел');
+  const byNo = new Map(); DT.points.forEach(p => { const k = String(p.no).toLowerCase(); byNo.set(k, p); String(p.no).split('/').forEach(x => { if (!byNo.has(x.trim().toLowerCase())) byNo.set(x.trim().toLowerCase(), p); }); });
+  let n = 0, hid = 0; const miss = [];
+  T.forEach(t => { const p = byNo.get(t.toLowerCase()); if (!p) { miss.push(t); return; } if (!dtSel.has(p.no)) n++; dtSel.add(p.no); if (!dtMatch(p)) hid++; });
+  renderDt(); const i = $('dtNos'); if (i) { i.value = miss.join(' '); i.focus(); }
+  toast(`Выделено: ${n}${n !== T.length - miss.length ? ` (ещё ${T.length - miss.length - n} уже были выделены)` : ''} · всего выделено ${dtSel.size}${hid ? ` · не видны при текущем выборе: ${hid}` : ''}${miss.length ? ` · не найдены: ${miss.slice(0, 10).join(', ')}${miss.length > 10 ? '…' : ''}` : ''}`);
+}
+document.addEventListener('keydown', e => { if (e.target?.id === 'dtNos' && e.key === 'Enter') { e.preventDefault(); dtSelNos(e.target.value); } });
 function dtToggleSel(no, i){
   const on = !dtSel.has(no); if (on) dtSel.add(no); else dtSel.delete(no);
   renderDt();
@@ -4359,6 +4380,7 @@ function renderDt(){
     <div class="seg" role="group" aria-label="Цвет точек"><span class="seg-l">Цвет:</span>${[['type', 'по доступу'], ['ptype', 'по типу точки'], ['need', 'по пометкам'], ['person', 'по исполнителям']].map(([k, l]) => `<button data-act="dtColor" data-id="${k}" class="${dtMode() === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     ${lead ? `<span class="dtsep"></span>
     <button class="btn ${ui.dtLasso ? 'primary' : ''}" data-act="dtLasso">${ui.dtLasso ? 'Закончить выделение' : '◌ Режим выделения'}</button>
+    ${ui.dtLasso ? `<span class="dtnos"><span data-keep style="display:contents"><input class="in mono" id="dtNos" autocomplete="off" placeholder="Номера точек через пробел" aria-label="Номера точек через пробел" title="Например: 8357 8401 8402 — Enter"></span><button class="btn sm" data-act="dtNosSel">Выделить</button></span>` : ''}
     <span class="dtselcount">Выделено: <b>${dtSel.size}</b></span>
     <button class="btn" data-act="dtCopySel" ${dtSel.size ? '' : 'disabled'} title="Номера выделенных точек — каждый с новой строки (вставляются в Excel столбиком)">📋 Скопировать номера</button>
     <button class="btn" data-act="dtPTypeSel" ${dtSel.size ? '' : 'disabled'} title="Задать тип точки всем выделенным">🏷 Тип точки для выделенных</button>
@@ -9589,6 +9611,7 @@ async function act(el){
     case 'dtLegNeed': { const k = 'n_' + id; DT_SHOW[k] = DT_SHOW[k] === false; try { localStorage.setItem('sed-dt-show', JSON.stringify(DT_SHOW)); } catch(err){} prefsSave({ dtShow: { ...DT_SHOW } }); return renderDt(); }
     case 'dtNeedNew': return openDrawer('dtNeeds');
     case 'dtNeedDel': { try { const r = await api('DELETE', '/api/dt/needs/' + id); await refresh(); await loadDt(); renderDrawer(); toast('Пометка удалена' + (r.cleared ? ` — снята с точек: ${r.cleared}` : '')); } catch(e) { toast(errText(e)); } return; }
+    case 'dtNosSel': return dtSelNos($('dtNos')?.value || '');
     case 'dtLasso': ui.dtLasso = !ui.dtLasso; ui.dtAdding = false; dtMap?.closePopup(); return renderDt();
     case 'dtSelClear': dtSel.clear(); ui.dtOnlySel = false; return renderDt();
     case 'dtSelOne': { if (dtSel.has(id)) dtSel.delete(id); else dtSel.add(id); renderDt(); const k = DT.points.findIndex(p => p.no === id); const m = dtMarks.get(id + '|' + k); if (m && m.isPopupOpen()) m.setPopupContent(dtPopup(DT.points[k], k)); return; }
