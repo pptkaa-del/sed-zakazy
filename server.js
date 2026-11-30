@@ -141,6 +141,10 @@ function cleanJob(d){
   // materials for a montage work: warehouse positions and quantities to be written off
   if ('materials' in d) out.materials = (Array.isArray(d.materials) ? d.materials : []).slice(0, 500).filter(x => x && String(x.name || '').trim() && Number(x.qty) > 0)
     .map(x => ({ id: String(x.id || newId()).slice(0, 40), stockId: x.stockId && db.stock[x.stockId] ? x.stockId : null, name: String(x.name).trim().slice(0, 300), qty: Math.round(Number(x.qty) * 1000) / 1000, unit: String(x.unit || 'шт').slice(0, 20) }));
+  // what is given to the contractor for the work: warehouse positions or typed by hand, with the price (for the waybill М-15)
+  if ('toCp' in d) out.toCp = (Array.isArray(d.toCp) ? d.toCp : []).slice(0, 300).filter(x => x && String(x.name || '').trim())
+    .map(x => ({ id: String(x.id || newId()).slice(0, 40), stockId: x.stockId && db.stock[x.stockId] ? x.stockId : null, name: String(x.name).trim().slice(0, 300), code: String(x.code || '').trim().slice(0, 60), unit: String(x.unit || 'шт').trim().slice(0, 20),
+      qty: Math.max(0, Math.round((Number(x.qty) || 0) * 1000) / 1000), price: Math.max(0, Math.round((Number(x.price) || 0) * 100) / 100) }));
   if ('photoSpec' in d) out.photoSpec = [...new Set((Array.isArray(d.photoSpec) ? d.photoSpec : String(d.photoSpec || '').split('\n')).map(x => String(x).trim().slice(0, 80)).filter(Boolean))].slice(0, 20);
   if ('status' in d) out.status = d.status;
   return out;
@@ -2784,7 +2788,7 @@ async function apiInner(req, res, url) {
     const clean = (b, o = {}) => ({ date: /^\d{4}-\d{2}-\d{2}$/.test(b.date ?? '') ? b.date : o.date || now.slice(0, 10), cpId: b.cpId !== undefined ? (db.counterparties[b.cpId] ? String(b.cpId) : '') : o.cpId || '', jobId: b.jobId !== undefined ? (db.jobs[b.jobId] ? String(b.jobId) : '') : o.jobId || '',
       vat: ['20', '10', '0', 'none', 'in20'].includes(String(b.vat ?? o.vat ?? 'none')) ? String(b.vat ?? o.vat ?? 'none') : 'none',
       basis: str(b.basis ?? o.basis, 300), via: str(b.via ?? o.via, 200), sender: str(b.sender ?? o.sender, 200), receiver: str(b.receiver ?? o.receiver, 200), opCode: str(b.opCode ?? o.opCode, 20),
-      allowed: str(b.allowed ?? o.allowed, 200), chief: str(b.chief ?? o.chief, 200), issued: str(b.issued ?? o.issued, 200), received: str(b.received ?? o.received, 200),
+      corr: str(b.corr ?? o.corr, 40), corrCode: str(b.corrCode ?? o.corrCode, 40), allowed: str(b.allowed ?? o.allowed, 200), chief: str(b.chief ?? o.chief, 200), issued: str(b.issued ?? o.issued, 200), received: str(b.received ?? o.received, 200),
       lines: (Array.isArray(b.lines) ? b.lines : o.lines || []).slice(0, 300).map(x => ({ name: str(x.name, 300), code: str(x.code, 60), unit: str(x.unit, 20), qty: Math.max(0, Number(x.qty) || 0), price: Math.max(0, Number(x.price) || 0), acct: str(x.acct, 20), ...(x.ptype ? { ptype: str(x.ptype, 100) } : {}) })).filter(x => x.name) });
     if (m === 'GET') return send(res, 200, { list: L.slice(-500).reverse() });
     if (m === 'POST' && !p[2]) { const b = await readJsonBody(req) || {}, c = clean(b); if (!c.cpId) return fail(res, 400, 'Выберите подрядчика (получателя)'); if (!c.lines.length) return fail(res, 400, 'Добавьте хотя бы один материал');

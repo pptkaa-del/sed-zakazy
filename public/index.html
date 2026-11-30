@@ -3781,11 +3781,32 @@ function m15Eq(cpId, jobId, exceptId){
 }
 // the type of point a waybill line is for: the one kept with it, or the type with the same name
 const m15LT = (l, m) => { if (l.ptype && m.has(l.ptype)) return l.ptype; const n = String(l.name || '').trim().toLowerCase(); for (const k of m.keys()) if (k.toLowerCase() === n) return k; return ''; };
+const m15FromCp = x => ({ name: x.name, code: x.code || '', unit: x.unit || 'шт', qty: x.qty, price: x.price || 0 });
+/* «Передаём подрядчику» in the card of a work: what the contractor gets (from the warehouse or typed by hand) with the price; «передано» — by the waybills М-15 of the work */
+function jobToCpBox(j){
+  const L = j.toCp || [], ed = HEADish(); if (!L.length && !ed) return '';
+  if (M15 == null && !ui.m15Ask && L.length) { ui.m15Ask = true; m15Load().then(() => { if (ui.drawer?.kind === 'job') renderDrawer(); }); }
+  const W = (M15 || []).filter(x => x.jobId === j.id), given = n => W.reduce((a, x) => a + (x.lines || []).filter(l => String(l.name || '').trim().toLowerCase() === n.trim().toLowerCase()).reduce((b, l) => b + (Number(l.qty) || 0), 0), 0);
+  const tot = L.reduce((a, x) => a + (Number(x.qty) || 0) * (Number(x.price) || 0), 0);
+  return `<div class="box"><div class="ch"><h4>Передаём подрядчику${L.length ? ' · ' + L.length : ''}</h4>${ed ? `<div class="row-g"><button class="btn sm" data-act="jobToCp" data-id="${j.id}">${L.length ? 'Изменить' : '＋ Добавить'}</button></div>` : ''}</div>
+    ${L.length ? `<div class="tscroll"><table class="comp"><thead><tr><th>Наименование</th><th>Ед.</th><th class="r">Кол-во</th><th class="r">Цена, ₽</th><th class="r">Сумма, ₽</th><th class="r">Передано по М-15</th></tr></thead><tbody>
+      ${L.map(x => { const g = given(x.name); return `<tr><td>${esc(x.name)}${x.code ? ` <small class="dim mono">${esc(x.code)}</small>` : ''}${x.stockId ? '' : ' <small class="dim">вручную</small>'}</td><td>${esc(x.unit || 'шт')}</td><td class="r mono">${fmtQty(x.qty)}</td><td class="r mono">${money(x.price || 0)}</td><td class="r mono">${money((Number(x.qty) || 0) * (Number(x.price) || 0))}</td>
+        <td class="r mono ${g > x.qty ? 'bad-t' : g && g >= x.qty ? 'ok-t' : ''}">${g ? fmtQty(g) + ' из ' + fmtQty(x.qty) : '—'}</td></tr>`; }).join('')}
+      <tr><td colspan="4" class="r"><b>Итого</b></td><td class="r mono"><b>${money(tot)}</b></td><td></td></tr></tbody></table></div>`
+      : '<p class="dim" style="margin:0">Укажите, что передаётся подрядчику: позиции со склада или вручную, с ценой. Из этого списка заполняется накладная М-15.</p>'}</div>`;
+}
 const M15_VAT = { none: 'Без НДС', '20': 'НДС 20% сверх цены', in20: 'НДС 20% в т.ч. (цена с НДС)', '10': 'НДС 10% сверх цены', '0': 'НДС 0%' };
 function m15Calc(x){
   return (x.lines || []).map(l => { const s = Math.round((l.qty || 0) * (l.price || 0) * 100) / 100;
     if (x.vat === 'in20') { const v = Math.round(s * 20 / 120 * 100) / 100; return { ...l, sum: Math.round((s - v) * 100) / 100, vatSum: v, total: s }; }
     const rate = x.vat === '20' ? 20 : x.vat === '10' ? 10 : 0, v = Math.round(s * rate) / 100; return { ...l, sum: s, vatSum: v, total: Math.round((s + v) * 100) / 100 }; });
+}
+function m15LinesTable(L, vat = 'none'){ const calc = m15Calc({ lines: L.map(l => ({ ...l, qty: num(l.qty), price: num(l.price) })), vat }), tot = calc.reduce((a, l) => a + l.total, 0), tv = calc.reduce((a, l) => a + l.vatSum, 0);
+  return `<div class="tscroll"><table class="comp m15t"><thead><tr><th>Материал (наименование)</th><th>Номенкл. №</th><th>Ед.</th><th class="r">Кол-во</th><th class="r">Цена, ₽</th><th class="r">Сумма${vat !== 'none' && vat !== '0' ? ' с НДС' : ''}</th><th></th></tr></thead><tbody>
+      ${L.map((l, i) => `<tr><td><input class="in" list="m15-stock" data-m15="${i}|name" value="${esc(l.name || '')}" placeholder="Начните вводить — подсказки со склада"></td><td><input class="in mono" data-m15="${i}|code" value="${esc(l.code || '')}" style="width:110px"></td><td><input class="in" data-m15="${i}|unit" value="${esc(l.unit || '')}" style="width:60px"></td>
+        <td><input class="in mono r" data-m15="${i}|qty" value="${esc(String(l.qty ?? '').replace('.', ','))}" inputmode="decimal" style="width:80px"></td><td><input class="in mono r" data-m15="${i}|price" value="${esc(String(l.price ?? '').replace('.', ','))}" inputmode="decimal" style="width:100px"></td>
+        <td class="r mono" data-m15sum="${i}">${money(calc[i].total)}</td><td><button type="button" class="icon" data-act="m15Del" data-id="${i}" title="Убрать строку">✕</button></td></tr>`).join('')}
+      <tr><td colspan="5" class="r"><b>Всего${tv ? ` (в т.ч. НДС ${money(tv)})` : ''}</b></td><td class="r mono"><b id="m15-tot">${money(tot)}</b></td><td></td></tr></tbody></table></div>`;
 }
 function m15Form(d){
   const x = d.id ? (M15 || []).find(e => e.id === d.id) : null, c = d.ctx || {}, cpId = c.cpId ?? x?.cpId ?? '', jobId = c.jobId ?? x?.jobId ?? '', j = jobOf(jobId);
@@ -3800,15 +3821,12 @@ function m15Form(d){
     <label class="wide">Основание<input class="in" id="m15-basis" value="${esc(x?.basis ?? (j ? j.title : ''))}" placeholder="Договор № …, работа № …"></label>
     <label>Отправитель (подразделение)<input class="in" id="m15-sender" value="${esc(x?.sender ?? 'Склад')}"></label><label>Получатель (подразделение)<input class="in" id="m15-receiver" value="${esc(x?.receiver ?? '')}"></label>
     <label>Через кого<input class="in" id="m15-via" value="${esc(x?.via ?? '')}" placeholder="ФИО, доверенность"></label><label>Код вида операции<input class="in mono" id="m15-op" value="${esc(x?.opCode ?? '')}"></label>
+    <label>Корреспондирующий счёт (счёт, субсчёт)<input class="in mono" id="m15-corr" value="${esc(x?.corr ?? '')}" placeholder="например, 10.01"></label><label>Код аналитического учёта<input class="in mono" id="m15-corrCode" value="${esc(x?.corrCode ?? '')}"></label>
     <label class="wide">НДС<select class="in" id="m15-vat">${Object.entries(M15_VAT).map(([k, l]) => `<option value="${k}" ${vat === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
     <div class="box" style="font-size:13px"><b>Организация (отправитель):</b> ${esc(reqLine(or)) || '<span class="bad-t">реквизиты не заполнены — Администрирование → Реквизиты организации</span>'}<br><b>Получатель:</b> ${esc(reqLine(cr)) || '<span class="bad-t">реквизиты подрядчика не заполнены — Контрагенты → Изменить</span>'}</div>
     <datalist id="m15-stock">${S.stock.map(it => `<option value="${esc(it.name)}">${esc(it.unit || '')}${it.price != null ? ' · ' + money(it.price) : ''}</option>`).join('')}</datalist>
-    <div class="tscroll"><table class="comp m15t"><thead><tr><th>Материал (наименование)</th><th>Номенкл. №</th><th>Ед.</th><th class="r">Кол-во</th><th class="r">Цена, ₽</th><th class="r">Сумма${vat !== 'none' && vat !== '0' ? ' с НДС' : ''}</th><th></th></tr></thead><tbody>
-      ${L.map((l, i) => `<tr><td><input class="in" list="m15-stock" data-m15="${i}|name" value="${esc(l.name || '')}" placeholder="Начните вводить — подсказки со склада"></td><td><input class="in mono" data-m15="${i}|code" value="${esc(l.code || '')}" style="width:110px"></td><td><input class="in" data-m15="${i}|unit" value="${esc(l.unit || '')}" style="width:60px"></td>
-        <td><input class="in mono r" data-m15="${i}|qty" value="${esc(String(l.qty ?? '').replace('.', ','))}" inputmode="decimal" style="width:80px"></td><td><input class="in mono r" data-m15="${i}|price" value="${esc(String(l.price ?? '').replace('.', ','))}" inputmode="decimal" style="width:100px"></td>
-        <td class="r mono" data-m15sum="${i}">${money(calc[i].total)}</td><td><button type="button" class="icon" data-act="m15Del" data-id="${i}" title="Убрать строку">✕</button></td></tr>`).join('')}
-      <tr><td colspan="5" class="r"><b>Всего${tv ? ` (в т.ч. НДС ${money(tv)})` : ''}</b></td><td class="r mono"><b id="m15-tot">${money(tot)}</b></td><td></td></tr></tbody></table></div>
-    <div class="row-g"><button type="button" class="btn sm" data-act="m15Add">＋ Строка</button></div>
+    ${m15LinesTable(L, vat)}
+    <div class="row-g"><button type="button" class="btn sm" data-act="m15Add">＋ Строка</button>${j && (j.toCp || []).length ? `<button type="button" class="btn sm" data-act="m15FromJob" data-id="${j.id}" title="Добавить строки из «Передаём подрядчику» работы">⤵ Из работы «${esc(j.title)}» · ${j.toCp.length}</button>` : ''}</div>
     ${(() => { if (!cpId) return ''; const E = m15Eq(cpId, jobId, x?.id); if (!E.length) return `<p class="dim" style="margin:0">У подрядчика нет назначенных точек${j ? ' по этой работе' : ''} — количество вводится вручную.</p>`;
       const EM = new Map(E.map(r => [r.t, r])), here = t => L.filter(l => m15LT(l, EM) === t).reduce((a, l) => a + (num(l.qty) || 0), 0), T = E.reduce((a, r) => ({ pts: a.pts + r.pts, issued: a.issued + r.issued, here: a.here + here(r.t) }), { pts: 0, issued: 0, here: 0 });
       const rest = (n, i, h) => { const v = n - i - h; return v < 0 ? `<b class="bad-t" title="Выдаётся больше, чем назначено точек">${v}</b>` : v ? `<b>${v}</b>` : '<span class="ok-t">0</span>'; };
@@ -3821,7 +3839,7 @@ function m15Form(d){
     <div class="err" id="ferr"></div>
     <div class="row-g"><button class="btn primary" type="submit">${x ? 'Сохранить' : 'Создать накладную'}</button>${x ? `<button type="button" class="btn" data-act="m15Print" data-id="${x.id}">🖨 Печать</button>${armBtn('m15:' + x.id, 'Удалить', 'm15Remove', x.id, 'btn danger')}` : ''}<button class="btn" type="button" data-act="close">Закрыть</button></div></form>`;
 }
-function m15Read(){ const g = id => $(id)?.value ?? ''; return { no: Number(String(g('m15-no')).replace(/\D/g, '')) || '', date: g('m15-date'), cpId: g('m15-cp'), jobId: g('m15-job'), basis: g('m15-basis'), sender: g('m15-sender'), receiver: g('m15-receiver'), via: g('m15-via'), opCode: g('m15-op'), vat: g('m15-vat'),
+function m15Read(){ const g = id => $(id)?.value ?? ''; return { no: Number(String(g('m15-no')).replace(/\D/g, '')) || '', date: g('m15-date'), cpId: g('m15-cp'), jobId: g('m15-job'), basis: g('m15-basis'), sender: g('m15-sender'), receiver: g('m15-receiver'), via: g('m15-via'), opCode: g('m15-op'), corr: g('m15-corr'), corrCode: g('m15-corrCode'), vat: g('m15-vat'),
   allowed: g('m15-allowed'), chief: g('m15-chief'), issued: g('m15-issued'), received: g('m15-received'), lines: (ui.m15Lines || []).filter(l => String(l.name || '').trim()).map(l => ({ ...l, qty: num(l.qty), price: num(l.price) })) }; }
 const ruSum = n => { const r = Math.round(n * 100), rub = Math.floor(r / 100), kop = r % 100; return `${rub.toLocaleString('ru-RU')} руб. ${String(kop).padStart(2, '0')} коп.`; };
 // the printed form (унифицированная форма № М-15, ОКУД 0315007)
@@ -3843,7 +3861,7 @@ function m15Print(x){
   <table style="margin-top:6px"><tr><th colspan="2">Корреспондирующий счёт</th><th colspan="2">Материальные ценности</th><th colspan="2">Единица измерения</th><th colspan="2">Количество</th><th rowspan="2">Цена, руб. коп.</th><th rowspan="2">Сумма без учёта НДС, руб. коп.</th><th rowspan="2">Сумма НДС, руб. коп.</th><th rowspan="2">Всего с учётом НДС, руб. коп.</th><th rowspan="2">Номер инвентарный</th><th rowspan="2">Номер паспорта</th><th rowspan="2">Порядковый номер записи по складской картотеке</th></tr>
     <tr><th>счёт, субсчёт</th><th>код аналитического учёта</th><th>наименование</th><th>номенклатурный номер</th><th>код</th><th>наименование</th><th>надлежит отпустить</th><th>отпущено</th></tr>
     <tr>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(n => `<th>${n}</th>`).join('')}</tr>
-    ${L.map(l => `<tr>${td(l.acct || '')}${td('')}${td(l.name)}${td(l.code)}${td('')}${td(l.unit)}${tn(q(l.qty))}${tn(q(l.qty))}${tn(f2(x.vat === 'in20' ? l.price / 1.2 : l.price))}${tn(f2(l.sum))}${tn(x.vat === 'none' ? 'без НДС' : f2(l.vatSum))}${tn(f2(l.total))}${td('')}${td('')}${td('')}</tr>`).join('')}
+    ${L.map(l => `<tr>${td(l.acct || x.corr || '')}${td(x.corrCode || '')}${td(l.name)}${td(l.code)}${td('')}${td(l.unit)}${tn(q(l.qty))}${tn(q(l.qty))}${tn(f2(x.vat === 'in20' ? l.price / 1.2 : l.price))}${tn(f2(l.sum))}${tn(x.vat === 'none' ? 'без НДС' : f2(l.vatSum))}${tn(f2(l.total))}${td('')}${td('')}${td('')}</tr>`).join('')}
     <tr><td colspan="9" class="n"><b>Итого</b></td>${tn(f2(L.reduce((a, l) => a + l.sum, 0)))}${tn(x.vat === 'none' ? 'без НДС' : f2(tv))}${tn(f2(tot))}<td colspan="3"></td></tr></table>
   <p style="margin:8px 0 0">Всего отпущено <b>${L.length}</b> наименований на сумму <b>${ruSum(tot)}</b>${x.vat === 'none' ? ' (без НДС)' : `, в том числе сумма НДС <b>${ruSum(tv)}</b>`}</p>
   <div class="sig"><div>Отпуск разрешил: ${esc(x.allowed || '')}<small>должность · подпись · расшифровка подписи</small></div><div>Главный (старший) бухгалтер: ${esc(x.chief || '')}<small>подпись · расшифровка подписи</small></div>
@@ -8936,6 +8954,11 @@ function renderDrawer(){
       <div class="err" id="ferr"></div>
       <div class="row-g"><button class="btn danger" type="submit">Восстановить</button><button class="btn" type="button" data-act="close">Отмена</button></div></form>`;
   }
+  if (d.kind === 'jobToCp') { const j = jobOf(d.id); if (!j) return closeDrawer(); const L = ui.m15Lines || (ui.m15Lines = []);
+    D.innerHTML = dh('Передаём подрядчику · ' + esc(j.title)) + `<form class="d-body" data-form="jobToCp" data-keep><p class="dim" style="margin:0">Начните вводить название — подсказки со склада (единица, цена и номенклатурный номер подставятся сами), или впишите позицию вручную. Цену можно изменить.</p>
+      <datalist id="m15-stock">${S.stock.map(it => `<option value="${esc(it.name)}">${esc(it.unit || '')}${it.price != null ? ' · ' + money(it.price) : ''}</option>`).join('')}</datalist>
+      ${m15LinesTable(L)}<div class="row-g"><button type="button" class="btn sm" data-act="m15Add">＋ Строка</button></div>
+      <div class="row-g"><button class="btn primary" type="submit">Сохранить</button><button type="button" class="btn" data-act="close">Отмена</button></div></form>`; return; }
   if (d.kind === 'm15') { const x = d.id && (M15 || []).find(e => e.id === d.id); D.innerHTML = dh(x ? `Накладная М-15 № ${m15No(x.no)}` : 'Новая накладная М-15') + m15Form(d); return; }
   if (d.kind === 'dtAssign') {
     const sel = DT.points.filter(p => dtSel.has(p.no)), had = sel.filter(p => p.assignee);
@@ -9202,6 +9225,7 @@ function renderDrawer(){
       ${isOps(j) ? jobReqBox(j) : ''}
       ${jobListBox(j, 'todo')}
       ${jobListBox(j, 'buy')}
+      ${jobToCpBox(j)}
       ${jobInvBox(j)}
       <div class="box"><h4>Документы${(j.docs || []).length ? ' · ' + j.docs.length : ''}</h4>
         ${(j.docs || []).length ? `<ul class="files">${j.docs.map(f => `<li><a href="${esc(fileUrl(f))}" target="_blank" rel="noopener">${esc(f.name)}</a><small>${fmtSize(f.size)} · ${fmtD((f.at || '').slice(0, 10))}</small>${ed ? armBtn('jdoc:' + f.id, '✕', 'jobDocDel', j.id + '|' + f.id, 'icon') : ''}</li>`).join('')}</ul>` : '<p class="dim" style="margin:0">Документов нет.</p>'}
@@ -9517,6 +9541,8 @@ async function onSubmit(e){
       await upd('counterparties', d.id, { contracts:[...(c.contracts||[]), { id:uid(), number:val('k-num'), date:val('k-date'), subject:val('k-subj'), file:up, at:now }] });
       closeDrawer(); render(); toast('Договор загружен');
     }
+    if (kind === 'jobToCp') { const toCp = (ui.m15Lines || []).filter(l => String(l.name || '').trim()).map(l => { const it = S.stock.find(s2 => s2.name === String(l.name).trim()); return { id: l.id || uid(), stockId: it ? it.id : null, name: String(l.name).trim(), code: l.code || '', unit: l.unit || 'шт', qty: num(l.qty) || 0, price: num(l.price) || 0 }; });
+      await api('PATCH', '/api/jobs/' + d.id, { toCp }); await refresh(); ui.m15Lines = null; toast('Сохранено'); return openDrawer('job', d.id); }
     if (kind === 'm15') { const body = m15Read(); if (!body.cpId) return fail('Выберите подрядчика.'); if (!body.lines.length) return fail('Добавьте материалы.');
       const r = d.id ? await api('PATCH', '/api/m15/' + d.id, body) : await api('POST', '/api/m15', body);
       await m15Load(); ui.m15Lines = r.item.lines.map(l => ({ ...l })); ui.m15Vat = undefined; openDrawer('m15', r.item.id); toast(d.id ? 'Накладная сохранена' : `Накладная № ${m15No(r.item.no)} создана — можно печатать`); return; }
@@ -10031,8 +10057,10 @@ async function act(el){
     case 'snQr': ui.snQr = id; snRedraw(); return snQrCopy(id);
     case 'orgReqSave': try { const r = await api('PUT', '/api/orgreq', { req: reqRead($('orgreq'), 'oq') }); META.orgReq = r.req; await refresh(); return toast('Реквизиты организации сохранены'); } catch(e) { return toast(errText(e)); }
     case 'reqCopy': { const r = id === 'org' ? orgReq() : cpReq(S.counterparties.find(c => c.id === id)); const t = reqText(r); if (!t) return toast('Реквизиты не заполнены'); return toast((await snCopyTxt(t)) ? 'Реквизиты скопированы' : 'Не удалось скопировать'); }
-    case 'm15New': { const [cpId, jobId] = id.split('|'); ui.m15Lines = [{ name: '', unit: 'шт', qty: '', price: 0 }]; ui.m15Vat = undefined; return openDrawer('m15', null, { cpId, jobId }); }
+    case 'm15New': { const [cpId, jobId] = id.split('|'), tj = jobId && jobOf(jobId); ui.m15Lines = tj && (tj.toCp || []).length ? tj.toCp.map(m15FromCp) : [{ name: '', unit: 'шт', qty: '', price: 0 }]; ui.m15Vat = undefined; return openDrawer('m15', null, { cpId, jobId }); }
     case 'm15Open': { const x = (M15 || []).find(e => e.id === id); ui.m15Lines = x ? x.lines.map(l => ({ ...l })) : null; ui.m15Vat = undefined; return openDrawer('m15', id); }
+    case 'm15FromJob': { const tj = jobOf(id); if (!tj) return; ui.m15Lines = [...(ui.m15Lines || []).filter(l => String(l.name || '').trim()), ...(tj.toCp || []).map(m15FromCp)]; return renderDrawer(); }
+    case 'jobToCp': { const tj = jobOf(id); if (!tj) return; ui.m15Lines = (tj.toCp || []).map(x => ({ ...x })); if (!ui.m15Lines.length) ui.m15Lines.push({ name: '', unit: 'шт', qty: '', price: '' }); return openDrawer('jobToCp', id); }
     case 'm15Add': (ui.m15Lines = ui.m15Lines || []).push({ name: '', unit: 'шт', qty: 1, price: 0 }); return renderDrawer();
     case 'm15Del': (ui.m15Lines || []).splice(Number(id), 1); return renderDrawer();
     case 'm15Print': { const x = (M15 || []).find(e => e.id === id); if (x) m15Print(x); return; }
