@@ -758,7 +758,7 @@ const INLINE = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/gif
    what (added / changed / deleted / an action) and the fields; secrets (passwords, keys, the vault) are never written */
 const AUDIT_SKIP = new Set(['seen', 'login', 'logout', 'rev', 'setup', 'trial', 'msgs', 'chat', 'prefs', 'sn-guest', 'audit', 'act-as', 'acting']);
 const AUDIT_SEC = { jobs: 'Работы', orders: 'Заказы', invoices: 'Счета', tasks: 'План-график', counterparties: 'Контрагенты', points: 'Точки', stock: 'Склад', products: 'Продукция', projects: 'Проекты',
-  receipts: 'Приходы', users: 'Пользователи', files: 'Файлы', notes: 'Мои задачи', etasks: 'Задачи сотрудникам', est: 'Быстрая смета', snmap: 'Этикетки для модемов', dt: 'Карта объектов', vehicles: 'Транспорт',
+  receipts: 'Приходы', d2: 'Отчёты из Д2', users: 'Пользователи', files: 'Файлы', notes: 'Мои задачи', etasks: 'Задачи сотрудникам', est: 'Быстрая смета', snmap: 'Этикетки для модемов', dt: 'Карта объектов', vehicles: 'Транспорт',
   parts: 'Запчасти', checks: 'Чеки', trips: 'Путевые листы', refs: 'Справочники', labels: 'Печать этикеток', netshare: 'Сетевая папка', ssh: 'SSH-консоль', devs: 'Разработки', jobgroups: 'Группы работ',
   cal: 'Мой календарь', overtime: 'Ненорм. день', vault: 'Личное хранилище', orgs: 'Организации', password: 'Пароль', requests: 'Заявки', reqEquip: 'Оборудование', staffMarks: 'Отметки сотрудников', workCal: 'График работы', tor: 'Заказы транспорта' };
 const AUDIT_SUB = { done: 'отметил выполнение', move: 'скорректировал местоположение', income: 'оприходовал', moves: 'движение по складу', reqs: 'требования', writeoff: 'список списания', comment: 'комментарий', guest: 'гостевая страница', 'api-key': 'ключ доступа', cfg: 'конфигурация модема', read: 'прочитано' };
@@ -2716,6 +2716,51 @@ async function apiInner(req, res, url) {
     const K = Object.entries(S0.keys); if (K.length > 5000) S0.keys = Object.fromEntries(K.sort((a, b) => b[1].localeCompare(a[1])).slice(0, 4000));
     { const e = ctx(); writeJSON(e.file, e.db); e.stamp = stamp(e.file); }   // no new revision: the others need not reload
     return send(res, 200, { ok: true, init: S0.init, keys: Object.keys(S0.keys) });
+  }
+  /* «Отчёты из Д2» (Дополнительные модули): the brigade of Д2 → a user of the system; a report «Работы приняты» marks the point of a work done
+     by that user at the time of the report */
+  if (p[1] === 'd2') {
+    if (!HEAD(user)) return fail(res, 403, 'Отчёты из Д2 загружает руководитель или администратор');
+    const M = db.d2map = db.d2map && typeof db.d2map === 'object' ? db.d2map : {}, staffOk = id => orgUsers().some(u => u.id === id && !u.sys);
+    if (p[2] === 'map') {
+      if (m === 'GET') return send(res, 200, { map: M, log: (db.d2log || []).slice(-30).reverse() });
+      if (m === 'PUT') { const b = await readJsonBody(req) || {}, src = b.map && typeof b.map === 'object' ? b.map : {}, out = {};
+        for (const [k, v] of Object.entries(src).slice(0, 500)) { const key = String(k).trim().slice(0, 200); if (key && staffOk(String(v))) out[key] = String(v); }
+        db.d2map = out; saveDb(); return send(res, 200, { map: out, log: (db.d2log || []).slice(-30).reverse() }); }
+    }
+    if (p[2] === 'apply' && m === 'POST') {
+      const b = await readJsonBody(req) || {}, rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 20000), now = new Date().toISOString(), file = String(b.file || '').slice(0, 200);
+      const byNo = new Map();
+      for (const [jid, j] of Object.entries(db.jobs || {})) for (const pl of j.places || []) {
+        const keys = new Set([pl.dtNo, String(pl.label || '').split(' · ')[0]].filter(Boolean).map(x => String(x).trim()));
+        for (const k of keys) for (const part of [k, ...k.split('/')]) { const kk = part.trim(); if (!kk) continue; if (!byNo.has(kk)) byNo.set(kk, []); if (!byNo.get(kk).some(x => x.pl === pl)) byNo.get(kk).push({ jid, j, pl }); } }
+      const res2 = [], touched = new Set(); let done = 0;
+      for (const r of rows) {
+        const no = String(r.no || '').trim(), brigade = String(r.brigade || '').trim(), uid = M[brigade], at = Date.parse(r.at) ? new Date(r.at).toISOString() : null;
+        const out = { no, brigade };
+        if (!no) continue;
+        if (!/работы приняты/i.test(String(r.status || ''))) { res2.push({ ...out, st: 'notaccepted' }); continue; }
+        if (!uid) { res2.push({ ...out, st: 'nobrigade' }); continue; }
+        const L = byNo.get(no) || []; if (!L.length) { res2.push({ ...out, st: 'nopoint' }); continue; }
+        const open = L.filter(x => !x.pl.doneAt); if (!open.length) { res2.push({ ...out, st: 'already', job: L[0].j.no }); continue; }
+        for (const { jid, j, pl } of open) {
+          Object.assign(pl, { doneAt: at || now, doneBy: uid, reportAt: now, reportBy: user.id, d2: { link: String(r.link || '').slice(0, 500), brigade, file, at: now, by: user.id } });
+          if (!pl.assignee) pl.assignee = uid;
+          j.workers = Array.isArray(j.workers) ? j.workers : []; if (!j.workers.includes(uid)) j.workers.push(uid);
+          j.updatedAt = now; j.updatedBy = user.id; touched.add(jid); done++;
+        }
+        res2.push({ ...out, st: 'done', job: open[0].j.no, n: open.length });
+      }
+      // the works follow their points: in work after the first, done when all are closed (as when an employee closes them)
+      for (const jid of touched) { const j = db.jobs[jid], all = j.places || [], left = all.filter(x => !x.doneAt).length;
+        if (!left && j.status !== 'done') Object.assign(j, { status: 'done', doneAt: now, doneBy: user.id });
+        else if (left && (j.status === 'new' || j.status === 'wait')) Object.assign(j, { status: 'work', startedAt: now, startedBy: user.id }); }
+      const cnt = k => res2.filter(x => x.st === k).length;
+      const sum = { at: now, by: user.id, file, rows: rows.length, done, already: cnt('already'), nopoint: cnt('nopoint'), nobrigade: cnt('nobrigade'), notaccepted: cnt('notaccepted'), jobs: touched.size };
+      db.d2log = (Array.isArray(db.d2log) ? db.d2log : []).concat(sum).slice(-200);
+      saveDb(); return send(res, 200, { ...sum, results: res2, rev: db.rev });
+    }
+    return fail(res, 404, 'Не найдено');
   }
   if (p[1] === 'etasks') {
     const L = db.etasks = Array.isArray(db.etasks) ? db.etasks : [], now = new Date().toISOString(), str = (v, n) => String(v ?? '').trim().slice(0, n);
