@@ -9054,14 +9054,14 @@ function renderDrawer(){
   if (d.kind === 'contract') {
     const c = cpOf(d.id);
     D.innerHTML = dh('Договор с ' + esc(c?.name || '')) + `<form class="d-body" data-form="contract"><div class="form">
-      <label>Номер договора<input class="in" id="k-num"></label>
+      <label>Номер договора *<input class="in" id="k-num" required></label>
       <label>Дата<input class="in" type="date" id="k-date" value="${today()}"></label>
       <label class="wide">Предмет договора<input class="in" id="k-subj"></label>
       <label class="wide">К какой работе относится<select class="in" id="k-job"><option value="">— не к работе —</option>${S.jobs.filter(j => j.status !== 'done').slice().sort((a, b) => a.title.localeCompare(b.title, 'ru')).map(j => `<option value="${j.id}">${esc(j.title)}</option>`).join('')}</select></label>
-      <label class="wide">Файл договора<input class="in" type="file" id="k-file" required></label></div>
-      <p class="hint" style="margin:0">Любой формат: скан PDF, Word, изображение. До 50 МБ.</p>
+      <label class="wide">Файл договора (не обязательно)<input class="in" type="file" id="k-file"></label></div>
+      <p class="hint" style="margin:0">Файл можно не прикладывать. Любой формат: скан PDF, Word, изображение. До 50 МБ.</p>
       <div class="err" id="ferr"></div>
-      <div class="row-g"><button class="btn primary" type="submit">Загрузить договор</button><button class="btn" type="button" data-act="close">Отмена</button></div></form>`;
+      <div class="row-g"><button class="btn primary" type="submit">Сохранить договор</button><button class="btn" type="button" data-act="close">Отмена</button></div></form>`;
   }
   if (d.kind === 'invoiceForm') {
     const i = inv(d.id);
@@ -9692,12 +9692,12 @@ async function onSubmit(e){
       closeDrawer(); render(); toast(idx >= 0 ? 'Контакт сохранён' : 'Контакт добавлен');
     }
     if (kind === 'contract') {
-      const file = $('k-file').files[0]; if (!file) return fail('Выберите файл договора.');
-      fail('Загружаем файл…');
-      const up = await upload(file);
+      if (!val('k-num')) return fail('Укажите номер договора.');
+      const file = $('k-file').files[0]; let up = null;
+      if (file) { fail('Загружаем файл…'); up = await upload(file); }
       const c = cpOf(d.id);
       await upd('counterparties', d.id, { contracts:[...(c.contracts||[]), { id:uid(), number:val('k-num'), date:val('k-date'), subject:val('k-subj'), jobId:val('k-job') || null, file:up, at:now }] });
-      closeDrawer(); render(); toast('Договор загружен');
+      closeDrawer(); render(); toast('Договор сохранён');
     }
     if (kind === 'addrImport') { const A = ui.addrImp; if (!A || !A.aoa) return fail('Выберите файл.'); if (!A.job) return fail('Выберите работу.');
       const by = new Map(); addrRows(A).forEach(r => { const j = addrJob(A, r); if (!j) return; if (!by.has(j.id)) by.set(j.id, []); by.get(j.id).push({ no: r.no, addr: r.addr }); });
