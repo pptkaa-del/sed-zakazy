@@ -4470,7 +4470,7 @@ function syncNeeds(){
 // which groups are shown on the map (remembered in this browser)
 const DT_SHOW = (() => { const d = { road:true, mkad:true, ttk:true, bridge:true, other:true, n_none:true, ...Object.fromEntries(Object.keys(DT_NEED).map(k => ['n_' + k, true])) }; try { return { ...d, ...JSON.parse(localStorage.getItem('sed-dt-show') || '{}') }; } catch(e) { return d; } })();
 const dtMode = () => ['type', 'ptype', 'need', 'person'].includes(ui.dtColor) ? ui.dtColor : ['type', 'ptype', 'need', 'person'].includes(typeof PREFS !== 'undefined' && PREFS.dtColor) ? PREFS.dtColor : 'type';
-const dtFill = p => { const m = dtMode(); return m === 'ptype' ? dtPTColor(p.ptype) : m === 'person' ? dtPersonColor(p.assignee) : m === 'need' ? (DT_NEED[p.need] ? needColor(p.need) : '#9AA3AD') : DT_COLOR[dtCatOf(p)]; };
+const dtFill = p => { const m = dtMode(); return m === 'ptype' ? dtPTColor(p.ptype) : m === 'person' ? dtPersonColor(p.assignee || (p.cpAssignee ? 'cp:' + p.cpAssignee : null)) : m === 'need' ? (DT_NEED[p.need] ? needColor(p.need) : '#9AA3AD') : DT_COLOR[dtCatOf(p)]; };
 const dtNeedOk = p => DT_SHOW['n_' + (DT_NEED[p.need] ? p.need : 'none')] !== false;
 // public Overpass servers (OpenStreetMap); the Russian mirror goes second
 const OVERPASS = ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
@@ -4487,10 +4487,16 @@ const dtFlagged = p => (p.cats || []).some(c => c === 'mkad' || c === 'ttk' || c
 const dtGroupLabel = (c, p) => c === 'bridge' ? 'Эстакада' : c === 'road' ? 'Дорога' : c === 'other' ? 'Другое' + (p && p.other ? ': ' + p.other : '') : DT_CAT[c];
 const dtSel = new Set();    // selected object numbers
 const DT_PAL = ['#1F77B4', '#FF7F0E', '#2CA02C', '#9467BD', '#8C564B', '#E377C2', '#17BECF', '#BCBD22', '#D62728', '#393B79', '#637939', '#AD494A', '#3182BD', '#E6550D', '#31A354', '#756BB1'];
-const dtAssignees = () => [...new Set(DT.points.map(p => p.assignee).filter(Boolean))].sort((a, b) => who(a).localeCompare(who(b), 'ru'));
+const dtAssignees = () => [...new Set(DT.points.flatMap(p => [p.assignee, p.cpAssignee ? 'cp:' + p.cpAssignee : null]).filter(Boolean))].sort((a, b) => dtWho(a).localeCompare(dtWho(b), 'ru'));
+const dtWho = id => String(id).startsWith('cp:') ? '🏢 ' + cpName(String(id).slice(3)) : who(id);
+// a point is closed when a point of a work with its object number is done (by a worker or a contractor): it is shown only with «Закрытые»
+let DT_DONE = new Set();
+const dtDoneBuild = () => { DT_DONE = new Set(); S.jobs.forEach(j => (j.places || []).forEach(pl => { if (pl.dtNo && pl.doneAt) DT_DONE.add(pl.dtNo); })); };
+const dtDone = p => DT_DONE.has(p.no);
+const dtHasAsg = p => !!(p.assignee || p.cpAssignee);
 const dtPersonColor = id => { const L = dtAssignees(), k = L.indexOf(id); return k < 0 ? '#9AA3AD' : DT_PAL[k % DT_PAL.length]; };
 const dtJust = new Set();   // answered in this visit: they stay on the «только проверить» map
-const dtAsgOk = p => { const f = ui.dtAsg || 'all'; return f === 'all' || (f === 'none' ? !p.assignee : f === 'any' ? !!p.assignee : p.assignee === f); };
+const dtAsgOk = p => { const f = ui.dtAsg || 'all'; if (f === 'done') return dtDone(p); if (dtDone(p)) return false; return f === 'all' || (f === 'none' ? !dtHasAsg(p) : f === 'any' ? dtHasAsg(p) : p.assignee === f || (p.cpAssignee && 'cp:' + p.cpAssignee === f)); };
 // «Работа»: only the points written into the chosen montage work
 let dtJobSetCache = null;
 // «Новые точки (не в работах)»: the points of the map that no work has yet
@@ -4657,7 +4663,7 @@ function dtPopup(p, i){
     <div class="row-g"><a class="btn sm" href="https://yandex.ru/maps/?pt=${p.lng},${p.lat}&z=18&l=map" target="_blank" rel="noopener">Яндекс.Карты</a><a class="btn sm" href="https://yandex.ru/maps/?rtext=~${p.lat},${p.lng}&rtt=auto" target="_blank" rel="noopener">Маршрут</a>${canEdit() && ui.dtEdit !== i ? armBtn('dtdel:' + i, 'Удалить точку', 'dtDel', String(i), 'btn sm danger') : ''}</div></div>`;
 }
 function renderDt(){
-  dtJobEnsure(); dtAddrBuild();
+  dtJobEnsure(); dtAddrBuild(); dtDoneBuild();
   const P = DT.points, M = DT.meta || {}, ed = canEdit();
   const PB = ui.dtJob ? P.filter(p => (dtJobSet() || new Set()).has(p.no)) : P;   // counts follow the chosen work
   const cnt = k => k === 'all' ? PB.length : k === 'road' ? PB.filter(p => dtCatOf(p) === 'road').length : PB.filter(p => (p.cats || []).includes(k)).length;
@@ -4699,8 +4705,8 @@ function renderDt(){
         <small class="dim">Наибольшее расстояние от точки до оси дороги или эстакады.</small>` : ''}</div></details>` : ''}
     ${off ? `<span class="dtoff">Точек работы «${esc(JW.title)}», которых нет на карте: <b>${off}</b>${canEdit() ? ` <button class="btn sm primary" data-act="dtRestore" data-id="${JW.id}">Показать точки работы на карте</button>` : ''}</span>` : ''}
     <span class="dim" id="dtStatus"></span>`;
-  const nAsg = P.filter(p => p.assignee).length, A = dtAssignees(), lead = canCheckDt();
-  if (ui.dtAsg && !['all', 'any', 'none'].includes(ui.dtAsg) && !A.includes(ui.dtAsg)) ui.dtAsg = 'all';
+  const PO = P.filter(p => !dtDone(p)), nAsg = PO.filter(dtHasAsg).length, nDone = P.length - PO.length, A = dtAssignees(), lead = canCheckDt();
+  if (ui.dtAsg && !['all', 'any', 'none', 'done'].includes(ui.dtAsg) && !A.includes(ui.dtAsg)) ui.dtAsg = 'all';
   const mk = ui.dtMarking, mt = ui.dtMarkType || 'all';
   const tc = k => PB.filter(p => dtTypeOk(p, k)).length;
   $('dtSel').innerHTML = !P.length ? '' : mk ? `<div class="dtmark">
@@ -4708,8 +4714,8 @@ function renderDt(){
     <div class="dtmark-row"><b>2. Выделите точки:</b> обведите область или щёлкайте по точкам <button class="btn sm" data-act="dtSelVisible">Выделить все показанные</button><button class="btn sm" data-act="dtSelClear" ${dtSel.size ? '' : 'disabled'}>Снять выделение</button><span class="dtselcount">Выделено: <b>${dtSel.size}</b></span><button class="btn sm" data-act="dtCopySel" ${dtSel.size ? '' : 'disabled'}>📋 Скопировать номера</button></div>
     <div class="dtmark-row"><b>3. Поставьте пометку:</b><div class="dtneeds">${Object.entries(DT_NEED).map(([k, l]) => `<button class="needbtn" style="--c:${needColor(k)}" data-act="dtMarkSet" data-id="${k}" ${dtSel.size ? '' : 'disabled'}><i></i>${esc(l)} <span class="dim">${PB.filter(p => p.need === k).length}</span></button>`).join('')}<button class="needbtn none" data-act="dtMarkSet" data-id="" ${dtSel.size ? '' : 'disabled'}>Снять пометку</button><button class="btn sm" data-act="dtNeedNew">+ Своя пометка</button></div></div>
     <div class="dtmark-row dim">Размечено: ${PB.filter(p => DT_NEED[p.need]).length} из ${PB.length}. Когда закончите — «✓ Закончить разметку»: на карте будут все точки, раскрашенные по пометкам.</div></div>` : `
-    <div class="seg" role="group" aria-label="Назначение">${[['all', 'Все'], ['any', `Назначенные ${nAsg}`], ['none', `Неназначенные ${P.length - nAsg}`]].map(([k, l]) => `<button data-act="dtAsg" data-id="${k}" class="${(ui.dtAsg || 'all') === k || (k === 'any' && A.includes(ui.dtAsg)) ? 'on' : ''}">${l}</button>`).join('')}</div>
-    ${A.length ? `<select class="f" id="dtAsgWho" aria-label="Исполнитель"><option value="">Любой исполнитель</option>${A.map(id => `<option value="${id}" ${ui.dtAsg === id ? 'selected' : ''}>${esc(who(id))} — ${P.filter(p => p.assignee === id).length}</option>`).join('')}</select>` : ''}
+    <div class="seg" role="group" aria-label="Назначение">${[['all', `Все ${PO.length}`], ['any', `Назначенные ${nAsg}`], ['none', `Неназначенные ${PO.length - nAsg}`], ['done', `✓ Закрытые ${nDone}`]].map(([k, l]) => `<button data-act="dtAsg" data-id="${k}" class="${(ui.dtAsg || 'all') === k || (k === 'any' && A.includes(ui.dtAsg)) ? 'on' : ''}">${l}</button>`).join('')}</div>
+    ${A.length ? `<select class="f" id="dtAsgWho" aria-label="Исполнитель"><option value="">Любой исполнитель</option>${A.map(id => `<option value="${id}" ${ui.dtAsg === id ? 'selected' : ''}>${esc(dtWho(id))} — ${PO.filter(p => p.assignee === id || (p.cpAssignee && 'cp:' + p.cpAssignee === id)).length}</option>`).join('')}</select>` : ''}
     ${dtPTypes().length ? `<select class="f" id="dtPT" aria-label="Тип точки"><option value="">Все типы точек</option>${dtPTypes().map(([t, n]) => `<option value="${esc(t)}" ${ui.dtPT === t ? 'selected' : ''}>${esc(t)} — ${n}</option>`).join('')}<option value="_" ${ui.dtPT === '_' ? 'selected' : ''}>без типа — ${P.filter(x => !x.ptype).length}</option></select>` : ''}
     <div class="seg" role="group" aria-label="Цвет точек"><span class="seg-l">Цвет:</span>${[['type', 'по доступу'], ['ptype', 'по типу точки'], ['need', 'по пометкам'], ['person', 'по исполнителям']].map(([k, l]) => `<button data-act="dtColor" data-id="${k}" class="${dtMode() === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     ${lead ? `<span class="dtsep"></span>
@@ -4730,7 +4736,7 @@ function renderDt(){
   let hint = $('dtLassoHint'); if (!hint) { hint = document.createElement('div'); hint.id = 'dtLassoHint'; hint.className = 'dthint'; $('dtmap').appendChild(hint); }
   hint.hidden = !ui.dtLasso; hint.textContent = 'Режим выделения: обведите область или щёлкайте по точкам — щелчок выделяет точку, повторный снимает выделение.';
   $('dtLegend').innerHTML = dtMode() === 'need' && P.length ? '<span class="dim">Фильтр по пометкам:</span>' + [...Object.keys(DT_NEED).map(k => [k, DT_NEED[k], needColor(k), P.filter(p => p.need === k).length]), ['none', 'Без пометки', '#9AA3AD', P.filter(p => !DT_NEED[p.need]).length]].map(([k, l, c, n]) => `<button class="legbtn ${DT_SHOW['n_' + k] === false ? 'off' : ''}" data-act="dtLegNeed" data-id="${k}" aria-pressed="${DT_SHOW['n_' + k] !== false}"><i style="background:${c};border-radius:50%"></i>${esc(l)} ${n}</button>`).join('') + (ui.dtMarking ? '' : ` <button class="linkish" data-act="dtShowAll">показать все</button>`)
-    : dtMode() === 'person' && P.length ? [...A.map(id => `<span><i style="background:${dtPersonColor(id)};border-radius:50%"></i>${esc(who(id))} ${P.filter(p => p.assignee === id).length}</span>`), `<span><i style="background:#9AA3AD;border-radius:50%"></i>Не назначены ${P.length - nAsg}</span>`].join('') : P.length ? `<span class="dim">Эстакада важнее МКАД и ТТК: эстакада над МКАД — бордовая с красной обводкой, над ТТК — с фиолетовой${cnt('check') ? ', жёлтая — точку нужно проверить' : ''}. Что показывать — кнопка «Показать».</span>` : '';
+    : dtMode() === 'person' && P.length ? [...A.map(id => `<span><i style="background:${dtPersonColor(id)};border-radius:50%"></i>${esc(dtWho(id))} ${PO.filter(p => (p.assignee || (p.cpAssignee ? 'cp:' + p.cpAssignee : '')) === id).length}</span>`), `<span><i style="background:#9AA3AD;border-radius:50%"></i>Не назначены ${PO.length - nAsg}</span>`].join('') : P.length ? `<span class="dim">Эстакада важнее МКАД и ТТК: эстакада над МКАД — бордовая с красной обводкой, над ТТК — с фиолетовой${cnt('check') ? ', жёлтая — точку нужно проверить' : ''}. Что показывать — кнопка «Показать».</span>` : '';
   ensureDtMap(); if (!dtMap) return;
   $('dtmap').classList.toggle('adding', !!ui.dtAdding); $('dtmap').classList.toggle('lasso', !!ui.dtLasso);
   // selection mode: no panning and no double-click zoom (two quick taps select and deselect a point)
@@ -4764,7 +4770,7 @@ function renderDt(){
   if (ui.dtJobFit) { ui.dtJobFit = false; const V = P.filter(dtMatch); if (V.length) { dtFitted = true; dtMap.fitBounds(dtDense(V).pad(0.1), { maxZoom: 16 }); } }
   if (!dtFitted && P.length) { dtFitted = true; const V = P.filter(dtMatch); dtMap.fitBounds(dtDense(V.length ? V : P).pad(0.1), { maxZoom: 16 }); }
   const list = P.map((p, i) => [p, i]).filter(([p]) => dtMatch(p)).sort(([a], [b]) => (dtSel.has(b.no) - dtSel.has(a.no)) || (dtMode() === 'need' ? (!!DT_NEED[b.need]) - (!!DT_NEED[a.need]) || String(a.need || '').localeCompare(String(b.need || '')) : 0) || (dtFlagged(b) ? 2 : (b.cats || []).length ? 1 : 0) - (dtFlagged(a) ? 2 : (a.cats || []).length ? 1 : 0) || String(a.no).localeCompare(String(b.no), 'ru', { numeric:true }));
-  $('dtlist').innerHTML = list.length ? list.slice(0, 400).map(([p, i]) => `<button class="pitem ${dtSel.has(p.no) ? 'sel' : ''}" data-act="dtFly" data-id="${i}" aria-pressed="${dtSel.has(p.no)}"><span class="dot" style="background:${dtFill(p)}${(p.cats || []).includes('check') ? ';box-shadow:0 0 0 2px ' + DT_COLOR.check : ''}"></span><span style="min-width:0"><b>${dtSel.has(p.no) ? '☑ ' : ''}${esc(p.no)}${DT_NEED[p.need] ? ` <span class="wneed" style="--c:${needColor(p.need)}">${esc(DT_NEED_SHORT[p.need])}</span>` : ''}</b><small>${esc([...dtGroups(p).map(c => dtGroupLabel(c, p)), ...((p.cats || []).includes('check') ? ['проверить'] : [])].join(' · '))}${[...new Set([p.bridge, p.road].filter(Boolean))].map(x => ' · ' + esc(x)).join('')}${p.assignee ? ` · <span style="color:${dtPersonColor(p.assignee)};font-weight:600">${esc(who(p.assignee))}</span>` : ''}</small>${dtAddr(p) ? `<small class="dim">📍 ${esc(dtAddr(p))}</small>` : ''}</span></button>`).join('') + (list.length > 400 ? `<div class="empty" style="border:0;padding:12px">Показаны первые 400 из ${list.length}. Уточните поиск.</div>` : '')
+  $('dtlist').innerHTML = list.length ? list.slice(0, 400).map(([p, i]) => `<button class="pitem ${dtSel.has(p.no) ? 'sel' : ''}" data-act="dtFly" data-id="${i}" aria-pressed="${dtSel.has(p.no)}"><span class="dot" style="background:${dtFill(p)}${(p.cats || []).includes('check') ? ';box-shadow:0 0 0 2px ' + DT_COLOR.check : ''}"></span><span style="min-width:0"><b>${dtSel.has(p.no) ? '☑ ' : ''}${esc(p.no)}${DT_NEED[p.need] ? ` <span class="wneed" style="--c:${needColor(p.need)}">${esc(DT_NEED_SHORT[p.need])}</span>` : ''}</b><small>${esc([...dtGroups(p).map(c => dtGroupLabel(c, p)), ...((p.cats || []).includes('check') ? ['проверить'] : [])].join(' · '))}${[...new Set([p.bridge, p.road].filter(Boolean))].map(x => ' · ' + esc(x)).join('')}${p.assignee ? ` · <span style="color:${dtPersonColor(p.assignee)};font-weight:600">${esc(who(p.assignee))}</span>` : ''}${p.cpAssignee ? ` · <span style="color:${dtPersonColor('cp:' + p.cpAssignee)};font-weight:600">🏢 ${esc(cpName(p.cpAssignee))}</span>` : ''}${dtDone(p) ? ' · <span class="ok-t">✓ закрыта</span>' : ''}</small>${dtAddr(p) ? `<small class="dim">📍 ${esc(dtAddr(p))}</small>` : ''}</span></button>`).join('') + (list.length > 400 ? `<div class="empty" style="border:0;padding:12px">Показаны первые 400 из ${list.length}. Уточните поиск.</div>` : '')
     : `<div class="empty" style="border:0">${P.length ? 'Нет точек по этому фильтру.' : 'Точек пока нет.'}</div>`;
 }
 /* the spreadsheet: a column with the object number and one with «lat, lng» (or two columns: latitude and longitude) */
