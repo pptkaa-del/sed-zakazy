@@ -3105,6 +3105,26 @@ function cpUsersBox(c, cts){
     ${cts.filter(k => k.name && !has(k.name)).length ? `<div class="row-g" style="margin-top:8px">${cts.map((k, i) => k.name && !has(k.name) ? `<button class="btn sm" data-act="cpUser" data-id="${c.id}|${i}">👤 ${esc(k.name)} — сделать пользователем</button>` : '').join('')}</div>` : ''}</section>`;
 }
 /* the waybills М-15 given to a contractor: the list and the total of what was given, by position */
+/* the points a contractor did (assigned to it as a counterparty): the count and the Excel with the number and the address */
+const cpDonePts = c => S.jobs.flatMap(j => (j.places || []).filter(pl => pl.cpAssignee === c.id && pl.doneAt).map(pl => ({ j, pl }))).sort((a, b) => String(a.pl.doneAt).localeCompare(String(b.pl.doneAt)));
+const cpPtNo = pl => pl.dtNo || String(pl.label || '').split(' · ')[0] || pl.label || '';
+function cpDoneBox(c){
+  if (!HEADish()) return ''; const D = cpDonePts(c), all = S.jobs.reduce((a, j) => a + (j.places || []).filter(pl => pl.cpAssignee === c.id).length, 0);
+  if (!D.length && !all && !(c.roles || []).includes('contractor')) return '';
+  const J = [...new Set(D.map(x => x.j.id))];
+  return `<section class="card"><div class="ch"><h3>✅ Сделанные точки <span class="dim">${D.length || ''}</span></h3>${D.length ? `<button class="btn sm primary" data-act="cpDoneXlsx" data-id="${esc(c.id)}">⬇ Скачать Excel</button>` : ''}</div>
+    ${all ? `<p style="margin:0">Назначено точек: <b>${all}</b> · сделано: <b>${D.length}</b>${D.filter(x => x.pl.addr).length !== D.length && D.length ? ` · <span class="dim">с адресом: ${D.filter(x => x.pl.addr).length}</span>` : ''}</p>
+      ${J.length ? `<small class="dim">${J.map(id => { const j = jobOf(id); return `${esc(j.title)} — ${D.filter(x => x.j.id === id).length}`; }).join(' · ')}</small>` : ''}` : '<p class="dim" style="margin:0">Подрядчику пока не назначали точки.</p>'}</section>`;
+}
+async function cpDoneXlsx(c){
+  const D = cpDonePts(c); if (!D.length) return toast('Сделанных точек нет');
+  const X = await loadSheetJS(), wb = X.utils.book_new();
+  const a = [['Сделанные точки — ' + c.name], ['Сформировано: ' + fmtDT(new Date().toISOString())], [],
+    ['№', 'Номер точки', 'Адрес', 'Работа', 'Тип точки', 'Выполнена', 'Не работает', 'Координаты'],
+    ...D.map(({ j, pl }, i) => [i + 1, cpPtNo(pl), pl.addr || '', j.title, m15PtOf(pl), fmtDT(pl.doneAt), pl.notWorking ? 'да' : '', `${pl.lat}, ${pl.lng}`])];
+  const ws = X.utils.aoa_to_sheet(a); ws['!cols'] = [6, 16, 50, 34, 16, 18, 12, 24].map(w => ({ wch: w })); X.utils.book_append_sheet(wb, ws, 'Сделанные точки');
+  X.writeFile(wb, `Сделанные точки — ${String(c.name).replace(/[\\/:*?"<>|]/g, ' ')} — ${today()}.xlsx`);
+}
 function cpM15Box(c){
   if (!HEADish()) return ''; if (M15 == null) { if (!ui.m15Ask) { ui.m15Ask = true; m15Load(); } return ''; }
   const W = m15Of(c.id).slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.no || 0) - (a.no || 0)), isC = (c.roles || []).includes('contractor');
@@ -3146,6 +3166,7 @@ function cpDetail(c){
     ${ks.length ? `<ul class="files">${ks.map(k => `<li>${k.file ? `<a href="${esc(fileUrl(k.file))}" target="_blank" rel="noopener">` : '<span style="flex:1">'}Договор № ${esc(k.number || 'б/н')}${k.date ? ' от ' + fmtD(k.date) : ''}${k.file ? '</a>' : '</span>'}<small>${esc([k.subject, k.file && k.file.name, k.file && fmtSize(k.file.size)].filter(Boolean).join(' · '))}</small>${armBtn('k:'+k.id,'✕','delContract',c.id+'|'+k.id,'icon')}</li>`).join('')}</ul>` : '<p class="dim" style="margin:0">Договоры не загружены.</p>'}
   </section>
   ${cpM15Box(c)}
+  ${cpDoneBox(c)}
   <section class="card"><div class="ch"><h3>Заказы <span class="dim">${orders.length||''}</span></h3></div>
     ${orders.length ? `<ul class="tlist">${orders.map(o => `<li data-act="gotoOrder" data-id="${o.id}" tabindex="0" role="button"><span class="t">${esc(o.number)} · ${esc(o.title)}</span><span class="chip c-${o.status||'new'}">${ORDER_ST[o.status||'new']}</span></li>`).join('')}</ul>` : '<p class="dim" style="margin:0">Заказов с этим заказчиком нет.</p>'}
   </section>
@@ -4603,8 +4624,12 @@ function dtMoveStart(i){
   b.innerHTML = `✥ Щёлкните на карте новое место точки <b>${esc(pt.no)}</b> <button class="btn sm" data-act="dtMoveCancel">Отмена</button>`; $('dtmap')?.parentElement?.insertBefore(b, $('dtmap'));
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && ui.dtMoving != null) { ui.dtMoving = null; $('dtmap')?.classList.remove('moving'); document.getElementById('dtMoveBar')?.remove(); } });
+// the address of an object of the map: the one loaded into a point of a work with this object number
+let DT_ADDR = new Map();
+const dtAddrBuild = () => { DT_ADDR = new Map(); S.jobs.forEach(j => (j.places || []).forEach(pl => { if (pl.dtNo && pl.addr && !DT_ADDR.has(pl.dtNo)) DT_ADDR.set(pl.dtNo, pl.addr); })); };
+const dtAddr = p => p.addr || DT_ADDR.get(p.no) || '';
 function dtPopup(p, i){
-  return `<div class="pp"><h4>Объект ${esc(p.no)}</h4>
+  return `<div class="pp"><h4>Объект ${esc(p.no)}</h4>${dtAddr(p) ? `<small>📍 <b>${esc(dtAddr(p))}</b></small>` : ''}
     <div class="row-g">${(p.cats || []).map(c => `<span class="chip" style="background:${DT_COLOR[c]};color:${c === 'check' ? '#3a2c00' : '#fff'}">${c === 'bridge' ? 'Эстакада' : DT_CAT[c]}</span>`).join('')}${dtCatOf(p) === 'road' ? `<span class="chip" style="background:${DT_COLOR.road};color:#fff">Дорога</span>` : ''}</div>
     ${(p.cats || []).includes('other') && p.other ? `<small><b style="color:${DT_COLOR.other}">Другое:</b> ${esc(p.other)}</small>` : ''}
     ${DT_NEED[p.need] ? `<div><span class="chip" style="background:${needColor(p.need)};color:#fff">${esc(DT_NEED[p.need])}</span></div>` : ''}
@@ -4621,7 +4646,7 @@ function dtPopup(p, i){
     <div class="row-g"><a class="btn sm" href="https://yandex.ru/maps/?pt=${p.lng},${p.lat}&z=18&l=map" target="_blank" rel="noopener">Яндекс.Карты</a><a class="btn sm" href="https://yandex.ru/maps/?rtext=~${p.lat},${p.lng}&rtt=auto" target="_blank" rel="noopener">Маршрут</a>${canEdit() && ui.dtEdit !== i ? armBtn('dtdel:' + i, 'Удалить точку', 'dtDel', String(i), 'btn sm danger') : ''}</div></div>`;
 }
 function renderDt(){
-  dtJobEnsure();
+  dtJobEnsure(); dtAddrBuild();
   const P = DT.points, M = DT.meta || {}, ed = canEdit();
   const PB = ui.dtJob ? P.filter(p => (dtJobSet() || new Set()).has(p.no)) : P;   // counts follow the chosen work
   const cnt = k => k === 'all' ? PB.length : k === 'road' ? PB.filter(p => dtCatOf(p) === 'road').length : PB.filter(p => (p.cats || []).includes(k)).length;
@@ -4728,7 +4753,7 @@ function renderDt(){
   if (ui.dtJobFit) { ui.dtJobFit = false; const V = P.filter(dtMatch); if (V.length) { dtFitted = true; dtMap.fitBounds(L.latLngBounds(V.map(p => [p.lat, p.lng])).pad(0.1), { maxZoom: 16 }); } }
   if (!dtFitted && P.length) { dtFitted = true; dtMap.fitBounds(L.latLngBounds(P.map(p => [p.lat, p.lng])).pad(0.05)); }
   const list = P.map((p, i) => [p, i]).filter(([p]) => dtMatch(p)).sort(([a], [b]) => (dtSel.has(b.no) - dtSel.has(a.no)) || (dtMode() === 'need' ? (!!DT_NEED[b.need]) - (!!DT_NEED[a.need]) || String(a.need || '').localeCompare(String(b.need || '')) : 0) || (dtFlagged(b) ? 2 : (b.cats || []).length ? 1 : 0) - (dtFlagged(a) ? 2 : (a.cats || []).length ? 1 : 0) || String(a.no).localeCompare(String(b.no), 'ru', { numeric:true }));
-  $('dtlist').innerHTML = list.length ? list.slice(0, 400).map(([p, i]) => `<button class="pitem ${dtSel.has(p.no) ? 'sel' : ''}" data-act="dtFly" data-id="${i}" aria-pressed="${dtSel.has(p.no)}"><span class="dot" style="background:${dtFill(p)}${(p.cats || []).includes('check') ? ';box-shadow:0 0 0 2px ' + DT_COLOR.check : ''}"></span><span style="min-width:0"><b>${dtSel.has(p.no) ? '☑ ' : ''}${esc(p.no)}${DT_NEED[p.need] ? ` <span class="wneed" style="--c:${needColor(p.need)}">${esc(DT_NEED_SHORT[p.need])}</span>` : ''}</b><small>${esc([...dtGroups(p).map(c => dtGroupLabel(c, p)), ...((p.cats || []).includes('check') ? ['проверить'] : [])].join(' · '))}${[...new Set([p.bridge, p.road].filter(Boolean))].map(x => ' · ' + esc(x)).join('')}${p.assignee ? ` · <span style="color:${dtPersonColor(p.assignee)};font-weight:600">${esc(who(p.assignee))}</span>` : ''}</small></span></button>`).join('') + (list.length > 400 ? `<div class="empty" style="border:0;padding:12px">Показаны первые 400 из ${list.length}. Уточните поиск.</div>` : '')
+  $('dtlist').innerHTML = list.length ? list.slice(0, 400).map(([p, i]) => `<button class="pitem ${dtSel.has(p.no) ? 'sel' : ''}" data-act="dtFly" data-id="${i}" aria-pressed="${dtSel.has(p.no)}"><span class="dot" style="background:${dtFill(p)}${(p.cats || []).includes('check') ? ';box-shadow:0 0 0 2px ' + DT_COLOR.check : ''}"></span><span style="min-width:0"><b>${dtSel.has(p.no) ? '☑ ' : ''}${esc(p.no)}${DT_NEED[p.need] ? ` <span class="wneed" style="--c:${needColor(p.need)}">${esc(DT_NEED_SHORT[p.need])}</span>` : ''}</b><small>${esc([...dtGroups(p).map(c => dtGroupLabel(c, p)), ...((p.cats || []).includes('check') ? ['проверить'] : [])].join(' · '))}${[...new Set([p.bridge, p.road].filter(Boolean))].map(x => ' · ' + esc(x)).join('')}${p.assignee ? ` · <span style="color:${dtPersonColor(p.assignee)};font-weight:600">${esc(who(p.assignee))}</span>` : ''}</small>${dtAddr(p) ? `<small class="dim">📍 ${esc(dtAddr(p))}</small>` : ''}</span></button>`).join('') + (list.length > 400 ? `<div class="empty" style="border:0;padding:12px">Показаны первые 400 из ${list.length}. Уточните поиск.</div>` : '')
     : `<div class="empty" style="border:0">${P.length ? 'Нет точек по этому фильтру.' : 'Точек пока нет.'}</div>`;
 }
 /* the spreadsheet: a column with the object number and one with «lat, lng» (or two columns: latitude and longitude) */
@@ -10135,6 +10160,7 @@ async function act(el){
     case 'reqCopy': { const r = id === 'org' ? orgReq() : cpReq(S.counterparties.find(c => c.id === id)); const t = reqText(r); if (!t) return toast('Реквизиты не заполнены'); return toast((await snCopyTxt(t)) ? 'Реквизиты скопированы' : 'Не удалось скопировать'); }
     case 'm15New': { const [cpId, jobId] = id.split('|'), tj = jobId && jobOf(jobId); ui.m15Lines = tj && (tj.toCp || []).length ? tj.toCp.map(m15FromCp) : [{ name: '', unit: 'шт', qty: '', price: 0 }]; ui.m15Vat = undefined; return openDrawer('m15', null, { cpId, jobId }); }
     case 'm15Open': { const x = (M15 || []).find(e => e.id === id); ui.m15Lines = x ? x.lines.map(l => ({ ...l })) : null; ui.m15Vat = undefined; return openDrawer('m15', id); }
+    case 'cpDoneXlsx': { const c = S.counterparties.find(e => e.id === id); if (c) await cpDoneXlsx(c); return; }
     case 'm15FromJob': { const tj = jobOf(id); if (!tj) return; ui.m15Lines = [...(ui.m15Lines || []).filter(l => String(l.name || '').trim()), ...(tj.toCp || []).map(m15FromCp)]; return renderDrawer(); }
     case 'jobToCp': { const tj = jobOf(id); if (!tj) return; ui.m15Lines = (tj.toCp || []).map(x => ({ ...x })); if (!ui.m15Lines.length) ui.m15Lines.push({ name: '', unit: 'шт', qty: '', price: '' }); return openDrawer('jobToCp', id); }
     case 'm15Add': (ui.m15Lines = ui.m15Lines || []).push({ name: '', unit: 'шт', qty: 1, price: 0 }); return renderDrawer();
