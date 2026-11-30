@@ -2424,7 +2424,8 @@ async function readTable(file, opt = {}){
   let wb;
   if (/\.(csv|txt)$/i.test(file.name)) {
     let text; try { text = new TextDecoder('utf-8', { fatal:true }).decode(buf); } catch(e) { text = new TextDecoder('windows-1251').decode(buf); }
-    wb = X.read(text.replace(/^﻿/, ''), { type:'string', raw:false });
+    // the cells stay text: «6375,50» is not read as 637550 (a comma is the decimal one here); the numbers are parsed by the program
+    wb = X.read(text.replace(/^﻿/, ''), { type:'string', raw:true });
   } else wb = X.read(buf, { type:'array', cellStyles: !!opt.fills });
   // the sheet with the most filled rows
   let best = null, bestWs = null;
@@ -2441,7 +2442,7 @@ async function readTable(file, opt = {}){
 const cellNum = v => typeof v === 'number' ? v : (String(v).trim() && /^-?[\d\s ]+([.,]\d+)?$/.test(String(v).trim()) ? num(v) : null);
 function guessAcct(aoa){
   const low = v => String(v || '').toLowerCase();
-  const NAME = /номенклатур|наименован|товар|материал/, QTY = /количеств|кол-во|кол\.|остат/;
+  const NAME = /номенклатур|наименован|товар|материал/, QTY = /количеств|кол-во|кол\.|остат/, SUM = /сумм|стоимост/;
   // header: a row with short cells naming both the item and the quantity (a report title like «Остатки товаров» is one long cell)
   const isHdr = (r, needQty) => { const c = r.map(low).filter(v => v.trim() && v.length < 60); return c.some(v => NAME.test(v)) && (!needQty || c.some(v => QTY.test(v) && !NAME.test(v)) || c.filter(v => QTY.test(v)).length > 1); };
   let hdr = aoa.findIndex((r, i) => i < 60 && isHdr(r, true));
@@ -2452,10 +2453,12 @@ function guessAcct(aoa){
   const H = aoa[hdr] || [], H2 = sub(aoa[hdr + 1]), H3 = H2.length ? sub(aoa[hdr + 2]) : [];
   const width = Math.max(...aoa.slice(hdr, hdr + 30).map(r => r.length), 0);
   const label = i => [H[i], H2[i], H3[i]].filter(v => String(v).trim()).join(' / ');
-  const find = (re, prefer) => { const idx = []; for (let i = 0; i < width; i++) if (re.test(low(label(i)))) idx.push(i); return idx.length ? (prefer === 'last' ? idx[idx.length - 1] : idx[0]) : -1; };
+  const find = (re, prefer, not) => { const idx = []; for (let i = 0; i < width; i++) { const l = low(label(i)); if (re.test(l) && !(not && not.test(l))) idx.push(i); } return idx.length ? (prefer === 'last' ? idx[idx.length - 1] : idx[0]) : -1; };
   const cols = {
     name: find(NAME),
-    qty: find(QTY, 'last'),
+    // «Конечный остаток / Количество», not «Конечный остаток / Сумма»
+    qty: find(QTY, 'last', SUM) >= 0 ? find(QTY, 'last', SUM) : find(QTY, 'last'),
+    sum: find(SUM, 'last'),
     sku: find(/артикул/),
     unit: find(/ед\.|единиц/),
   };
@@ -2469,7 +2472,8 @@ function acctRows(aoa, hdr, cols){
   for (const r of aoa.slice(hdr + 1)) {
     const name = String(r[cols.name] ?? '').trim(), q = cellNum(r[cols.qty]);
     if (!name || q === null || /^(итого|всего)/i.test(name)) continue;
-    out.push({ name, qty: q, sku: cols.sku >= 0 ? String(r[cols.sku] ?? '').trim() : '', unit: cols.unit >= 0 ? String(r[cols.unit] ?? '').trim() : '' });
+    const sm = cols.sum >= 0 ? cellNum(r[cols.sum]) : null;
+    out.push({ name, qty: q, sum: sm, sku: cols.sku >= 0 ? String(r[cols.sku] ?? '').trim() : '', unit: cols.unit >= 0 ? String(r[cols.unit] ?? '').trim() : '' });
   }
   return out;
 }
@@ -2541,7 +2545,7 @@ function vStock(){
   return head + `<section class="card" style="padding:0;overflow:hidden">
     <div class="stk head"><span>Наименование</span><span style="text-align:right">Бухгалтерский</span><span style="text-align:right">Фактический</span><span>Где</span></div>
     ${list.map(it => `<div class="stk click" data-act="viewStock" data-id="${it.id}" role="button" tabindex="0">
-      <div><b>${esc(it.name)}</b>${it.note ? `<small>${esc(it.note)}</small>` : ''}</div>
+      <div><b>${esc(it.name)}</b>${it.note ? `<small>${esc(it.note)}</small>` : ''}${it.price != null ? `<small class="mono" title="Стоимость за единицу из бухгалтерских остатков 1С (сумма ÷ количество)">${money(it.price)} / ${esc(it.unit || 'шт')}</small>` : ''}</div>
       <div class="bal acct">${fmtQty(it.acctQty) + ' ' + esc(it.unit || 'шт')}<small>бухгалтерский${Math.abs((Number(it.acctQty)||0) - (Number(it.qty)||0)) > 1e-9 ? ` · <span class="diff">разница ${((Number(it.qty)||0) - (Number(it.acctQty)||0) > 0 ? '+' : '')}${fmtQty((Number(it.qty)||0) - (Number(it.acctQty)||0))}</span>` : ''}</small></div>
       <div class="bal ">${fmtQty(it.qty)} ${esc(it.unit || 'шт')}<small>фактический</small></div>
       <div class="dim">${it.location ? '📍 ' + esc(it.location) : '—'}</div>
@@ -8384,9 +8388,11 @@ function renderDrawer(){
       body += `<div class="form">
         <label>Наименование<select class="in" id="acct-c-name">${opts(A.cols.name)}</select></label>
         <label>Количество (остаток)<select class="in" id="acct-c-qty">${opts(A.cols.qty)}</select></label>
-        <label>Единица<select class="in" id="acct-c-unit">${opts(A.cols.unit)}</select></label></div>
+        <label>Единица<select class="in" id="acct-c-unit">${opts(A.cols.unit)}</select></label>
+        <label>Сумма (стоимость остатка)<select class="in" id="acct-c-sum">${opts(A.cols.sum ?? -1)}</select></label>
+        <p class="hint wide" style="margin:0">Стоимость за единицу = сумма ÷ количество; записывается в позицию склада.</p></div>
         <p class="parsed ${rows.length ? '' : 'warn'}" style="margin:0">${rows.length ? `Найдено строк с остатками: <b>${rows.length}</b>. Есть на складе: <b>${matched}</b>, новых: <b>${rows.length - matched}</b>. ${d.ctx === 'initial' && !(META.acct || META.initial) ? 'Позиции склада, которых нет в файле, не изменятся.' : `Остатки уже загружались${META.acct ? ' (' + esc(fmtDT(META.acct.at)) + ')' : ''}: бухгалтерский остаток обновится у всех строк файла, а позиции склада, которых нет в файле, получат бухгалтерский остаток 0.${d.ctx === 'initial' ? ' Фактический остаток уже существующих позиций не изменится.' : ''}`}` : 'Не нашлось строк, где есть и наименование, и количество. Проверьте выбор колонок.'}</p>
-        ${rows.length ? `<div class="tscroll"><table class="prev"><thead><tr><th>Наименование</th><th>Ед.</th><th style="text-align:right">Количество</th><th>Склад</th></tr></thead><tbody>${rows.slice(0, 12).map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.unit)}</td><td style="text-align:right" class="mono">${fmtQty(r.qty)}</td><td>${acctMatch(r) ? '<span class="ok-t">есть</span>' : '<span class="dim">новая</span>'}</td></tr>`).join('')}</tbody></table></div>${rows.length > 12 ? `<small class="dim">…и ещё ${rows.length - 12}</small>` : ''}` : ''}
+        ${rows.length ? `<div class="tscroll"><table class="prev"><thead><tr><th>Наименование</th><th>Ед.</th><th style="text-align:right">Количество</th><th style="text-align:right">Сумма</th><th style="text-align:right">Цена за ед.</th><th>Склад</th></tr></thead><tbody>${rows.slice(0, 12).map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.unit)}</td><td style="text-align:right" class="mono">${fmtQty(r.qty)}</td><td style="text-align:right" class="mono">${r.sum != null ? money(r.sum) : '—'}</td><td style="text-align:right" class="mono">${r.sum != null && r.qty > 0 ? money(Math.round(r.sum / r.qty * 100) / 100) : '—'}</td><td>${acctMatch(r) ? '<span class="ok-t">есть</span>' : '<span class="dim">новая</span>'}</td></tr>`).join('')}</tbody></table></div>${rows.length > 12 ? `<small class="dim">…и ещё ${rows.length - 12}</small>` : ''}` : ''}
         ${d.ctx === 'initial' ? '<p class="dim" style="margin:0;font-size:13px">Позиции, которых нет на складе, будут созданы. Количество станет и фактическим, и бухгалтерским остатком.</p>' : `<label class="chk" style="flex-direction:row;display:flex;gap:8px;font-size:14px"><input type="checkbox" id="acct-create" ${A.create !== false ? 'checked' : ''}> Добавить на склад позиции, которых там нет (количество из файла станет и бухгалтерским, и фактическим остатком)</label>`}`;
     }
     D.innerHTML = dh(d.ctx === 'initial' ? 'Начальные остатки склада из 1С' : 'Бухгалтерские остатки из 1С') + `<form class="d-body" data-form="acctImport">${body}
@@ -8536,6 +8542,7 @@ function renderDrawer(){
       ${canEdit() ? `<p class="jdesc ${it.note ? '' : 'dim'}" style="margin:0" ${edAttr('stock', it.id, 'note', true)}>${it.note ? esc(it.note) : 'Примечание — дважды щёлкните, чтобы добавить'}</p>` : ''}
       <dl class="kv"><dt>Фактический остаток</dt><dd><b class="mono " style="font-size:18px">${fmtQty(it.qty)} ${esc(it.unit || 'шт')}</b></dd>
         <dt>Бухгалтерский остаток</dt><dd><b class="mono" style="font-size:18px">${fmtQty(it.acctQty)} ${esc(it.unit || 'шт')}</b></dd>
+        ${it.price != null ? `<dt>Стоимость за единицу</dt><dd><b class="mono">${money(it.price)}</b> <small class="dim">${it.acctSum != null ? `сумма остатка ${money(it.acctSum)} ÷ ${fmtQty(it.acctQty)} · ` : ''}из 1С ${it.priceAt ? fmtDT(it.priceAt) : ''}</small></dd>` : ''}
         <dt>Где</dt><dd>${esc(it.location || '—')}</dd>
         ${it.note ? `<dt>Примечание</dt><dd>${esc(it.note)}</dd>` : ''}</dl>
       <div class="row-g">${canMoveStock() ? `<button class="btn ok" data-act="stockIn" data-id="${it.id}">+ Приход</button><button class="btn" data-act="stockOut" data-id="${it.id}">− Расход</button>` : ''}${canEdit() ? `<button class="btn" data-act="editStock" data-id="${it.id}">Изменить</button>` : ''}</div>
@@ -9089,10 +9096,10 @@ async function onSubmit(e){
       if (!rows.length) return fail('Не нашлось строк с наименованием и количеством. Проверьте выбор колонок.');
       fail('Загружаем…');
       if (d.ctx === 'initial') { const r = await api('POST', '/api/stock-initial', { file: A.file, rows }); ui.acct = null; await refresh(); closeDrawer(); render();
-        return toast(r.again ? `Бухгалтерские остатки обновлены: найдено ${r.matched}, создано ${r.created}, обнулено (нет в файле) ${r.zeroed}` : `Начальные остатки загружены: строк ${r.rows}, найдено на складе ${r.matched}, создано ${r.created}`); }
+        return toast(r.again ? `Бухгалтерские остатки обновлены: найдено ${r.matched}, создано ${r.created}, обнулено (нет в файле) ${r.zeroed}${r.priced ? ', стоимость за единицу: ' + r.priced : ''}` : `Начальные остатки загружены: строк ${r.rows}, найдено на складе ${r.matched}, создано ${r.created}`); }
       const r = await api('POST', '/api/stock-acct', { file: A.file, rows, createMissing: $('acct-create')?.checked });
       ui.acct = null; await refresh(); closeDrawer();
-      toast(`Бухгалтерские остатки обновлены: сопоставлено ${r.matched}${r.created ? ', добавлено ' + r.created : ''}${r.skipped ? ', пропущено ' + r.skipped : ''}${r.zeroed ? ', обнулено (нет в файле) ' + r.zeroed : ''}`);
+      toast(`Бухгалтерские остатки обновлены: сопоставлено ${r.matched}${r.created ? ', добавлено ' + r.created : ''}${r.skipped ? ', пропущено ' + r.skipped : ''}${r.zeroed ? ', обнулено (нет в файле) ' + r.zeroed : ''}${r.priced ? ', стоимость за единицу: ' + r.priced : ''}`);
     }
     if (kind === 'pickStock') {
       const [oid, pid] = String(d.id).split('|');
