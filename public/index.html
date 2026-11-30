@@ -1352,6 +1352,7 @@ body.snauto-on{overflow:hidden}
 :root[data-theme="w98"] .snauto .snaspin,:root[data-theme="w98"] .snauto .snax{border-radius:50%!important}
 .snaimg{max-width:100%;max-height:45vh;object-fit:contain;align-self:center;border:1px solid var(--rule);border-radius:8px}
 .wtools:empty{display:none}.wtask{display:flex;flex-direction:column;gap:3px;align-items:flex-start;text-decoration:none;color:inherit;border-left:3px solid var(--accent,#2f5bea)}.wtask.late{border-left-color:var(--bad)}.wtask .btn{margin-top:4px}.wtnote{white-space:pre-wrap}.wtbar{display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center;margin:0 0 8px}.wtbar.wmove{background:var(--warn-soft);border-radius:10px;padding:8px 10px}.wtbar.wmove .row-g{flex-wrap:wrap;gap:6px;width:100%}.wtbar.wmove .in{flex:1;min-width:180px}
+.etmyrow{flex-wrap:wrap}.etmyx{flex-basis:100%;order:3}.etmyd{display:flex;flex-direction:column;gap:2px;align-items:flex-end}.etphq{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:4px;font-size:13px}.etphs{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0}.etph{display:flex;flex-direction:column;gap:4px;align-items:flex-start;border:1px dashed var(--rule);border-radius:8px;padding:6px 8px;min-width:120px}.etph.ok{border-style:solid;border-color:var(--ok,#2e7d32)}.etph img{width:110px;height:80px;object-fit:cover;border-radius:6px;display:block}.pin.etask{color:#E36414}label.busy{opacity:.6;pointer-events:none}
 </style>
 </head>
 <body>
@@ -3637,15 +3638,31 @@ function etAssignForm(t){
     ${busy.length ? `<p class="etwarn">⚠ У сотрудника в эти дни уже есть: ${esc(busy.slice(0, 4).join('; '))}${busy.length > 4 ? ` и ещё ${busy.length - 4}` : ''}</p>` : ''}
     <div class="row-g"><button class="btn primary" data-etact="assignSave" data-id="${t.id}">${t.assignee ? 'Сохранить назначение' : 'Назначить'}</button><button class="btn" data-etact="assignCancel">Отмена</button></div></div>`;
 }
+/* the place of the work and the photos of a task: the fields of the forms, the line in the card, the slots of the photos for the employee */
+const ET_PH = ['До начала работ', 'После выполнения', 'Общий вид', 'Номер / табличка объекта'];
+const etXY = v => { const m = /(-?\d+(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d+(?:[.,]\d+)?)/.exec(String(v || '')); return m ? { lat: num(m[1]), lng: num(m[2]) } : null; };
+const etHasXY = t => t.lat != null && t.lng != null;
+const etGeoFields = (t, pre) => `<label class="wide">Координаты точки проведения работ <small class="dim">(необязательно; широта, долгота — можно вставить из Яндекс.Карт)</small><span class="row-g" style="flex-wrap:nowrap"><input class="in mono" ${pre}="xy" value="${t && etHasXY(t) ? `${t.lat}, ${t.lng}` : ''}" placeholder="55.751244, 37.618423" style="flex:1"><button type="button" class="btn sm" data-etact="here" title="Подставить ваше текущее местоположение">📍 Моё место</button></span></label>
+  <label class="wide">Какие нужно сделать фотографии <small class="dim">(необязательно; каждое фото с новой строки)</small><textarea class="in" ${pre}="ph" rows="3" placeholder="Например:&#10;До начала работ&#10;После выполнения">${esc((t?.photoSpec || []).join('\n'))}</textarea>
+    <span class="etphq">${ET_PH.map(x => `<button type="button" class="linkish" data-etact="phq" data-id="${esc(x)}">＋ ${esc(x)}</button>`).join('')}</span></label>`;
+const etGeoLine = t => etHasXY(t) ? `<span>📍 <span class="mono">${t.lat.toFixed(6)}, ${t.lng.toFixed(6)}</span> <a href="https://yandex.ru/maps/?pt=${t.lng},${t.lat}&z=17&l=map" target="_blank" rel="noopener">на карте</a> · <a href="https://yandex.ru/maps/?rtext=~${t.lat},${t.lng}&rtt=auto" target="_blank" rel="noopener">маршрут</a></span>` : '';
+const etMiss = t => (t.photoSpec || []).filter(n => !(t.photos || {})[n]);
+const etDoneBtn = t => { const m = etMiss(t); return `<button class="btn sm ok" data-etact="done" data-id="${t.id}" ${m.length ? `disabled title="Сначала сделайте фото: ${esc(m.join(', '))}"` : ''}>✓ Выполнено</button>${m.length ? `<small class="dim">осталось фото: ${m.length}</small>` : ''}`; };
+// the photos: a thumbnail if made, else a button to make it (the camera of the phone); «mine» — the employee may add and replace
+const etPhotos = (t, mine) => (t.photoSpec || []).length ? `<div class="etphs">${t.photoSpec.map(n => { const f = (t.photos || {})[n];
+  return `<div class="etph ${f ? 'ok' : ''}"><small>${f ? '✓' : '📷'} ${esc(n)}</small>${f ? `<a href="/files/${esc(f.id)}" target="_blank" rel="noopener"><img src="/files/${esc(f.id)}" alt="${esc(n)}" loading="lazy"></a>` : ''}
+    ${mine && !t.done ? `<label class="btn sm ${f ? '' : 'primary'}">${f ? 'Переснять' : '📷 Сделать фото'}<input type="file" accept="image/*" capture="environment" data-etph="${esc(t.id)}|${esc(n)}" hidden></label>` : !f ? '<small class="dim">ещё нет</small>' : ''}</div>`; }).join('')}</div>` : '';
 function etCard(t){
   const u = t.assignee && STAFF.find(x => x.id === t.assignee), j = t.jobId && jobOf(t.jobId), ed = ui.etEdit === t.id;
   if (ed) return `<article class="etcard" data-keep><div class="etform"><label class="wide">Что нужно сделать<input class="in" data-ete="title" value="${esc(t.title)}" maxlength="300"></label>
       <label class="wide">Подробности<textarea class="in" data-ete="note" rows="3">${esc(t.note || '')}</textarea></label>
       <label>Дата начала<input class="in" type="date" data-ete="start" value="${esc(t.start || '')}"></label><label>Дата окончания<input class="in" type="date" data-ete="end" value="${esc(t.end || '')}"></label>
+      ${etGeoFields(t, 'data-ete')}
       <div class="row-g"><button class="btn primary" data-etact="editSave" data-id="${t.id}">Сохранить</button><button class="btn" data-etact="editCancel">Отмена</button></div></div></article>`;
   return `<article class="etcard${t.done ? ' done' : ''}">
     <div class="eth"><b>№ ${t.no || '—'} · ${esc(t.title)}</b>${etDates(t) ? `<span class="chip c-info">📅 ${etDates(t)}</span>` : ''}${t.done ? '<span class="chip c-ok">Выполнена</span>' : ''}</div>
     ${t.note ? `<div class="etnote">${esc(t.note)}</div>` : ''}
+    ${etHasXY(t) || (t.photoSpec || []).length ? `<div class="etmeta">${etGeoLine(t)}${(t.photoSpec || []).length ? `<span>📷 фото: ${t.photoSpec.length - etMiss(t).length} из ${t.photoSpec.length}</span>` : ''}</div>${etPhotos(t, false)}` : ''}
     <div class="etmeta">${u ? `<span>👷 <b>${esc(u.name)}</b></span><span>${t.vehicle === 'self' ? '🚶' : '🚗'} ${esc(etVeh(t) || '—')}</span>` : ''}${j ? `<span>📁 <button class="linkish" data-act="openJob" data-id="${j.id}">${esc(j.title)}</button></span>` : ''}
       <small class="dim">создал ${esc(who(t.by))} ${fmtDT(t.at)}${t.assignedAt ? ` · назначил ${esc(who(t.assignedBy))} ${fmtDT(t.assignedAt)}` : ''}${t.doneAt ? ` · выполнено ${fmtDT(t.doneAt)}${t.doneBy && t.doneBy !== t.assignee ? ' (' + esc(who(t.doneBy)) + ')' : ''}` : ''}</small></div>
     ${t.report ? `<div class="etnote">💬 ${esc(t.report)}</div>` : ''}
@@ -3703,6 +3720,7 @@ function vETasks(){
     ${nf ? `<article class="etcard" data-keep><div class="etform"><label class="wide">Что нужно сделать<input class="in" id="etn-title" maxlength="300" placeholder="Например: заменить модем на объекте 8357"></label>
       <label class="wide">Подробности<textarea class="in" id="etn-note" rows="3" placeholder="Адрес, контакты, что взять с собой…"></textarea></label>
       <label>Дата начала<input class="in" type="date" id="etn-start" value="${today()}"></label><label>Дата окончания<input class="in" type="date" id="etn-end" value="${today()}"></label>
+      ${etGeoFields(null, 'data-etn')}
       <div class="row-g"><button class="btn primary" data-etact="create">Создать</button><button class="btn" data-etact="newCancel">Отмена</button></div>
       <small class="dim wide">Задача появится на вкладке «Не назначены». Сотрудника и транспорт выберите кнопкой «Назначить сотрудника».</small></div></article>` : ''}
     ${tab === 'jobs' ? vEtJobs() : L.length ? `<div class="etlist">${L.map(etCard).join('')}</div>` : `<div class="empty"><h3>${q ? 'Ничего не найдено' : tab === 'free' ? 'Неназначенных задач нет' : tab === 'asg' ? 'Назначенных задач нет' : 'Выполненных задач пока нет'}</h3>${tab === 'free' && !q ? 'Создайте задачу кнопкой «＋ Новая задача».' : ''}</div>`}`;
@@ -3712,7 +3730,8 @@ function etMyBlock(){
   const L = etMine().sort((a, b) => (a.start || '9').localeCompare(b.start || '9')); if (!L.length) return '';
   return `<section class="card etmy"><h3 style="margin:0 0 8px">Задачи от руководителя · ${L.length}</h3>${L.map(t => `<div class="etmyrow"><div><b>${esc(t.title)}</b>${etDates(t) ? ` <span class="chip c-info">📅 ${etDates(t)}</span>` : ''}${t.start && t.start <= today() && (t.end || t.start) >= today() ? ' <span class="chip c-warn">сегодня</span>' : ''}
       <div class="dim" style="font-size:13px">${t.vehicle === 'self' ? '🚶' : '🚗'} ${esc(etVeh(t) || '—')} · поставил ${esc(who(t.assignedBy || t.by))}</div>${t.note ? `<div class="etnote">${esc(t.note)}</div>` : ''}</div>
-      <button class="btn sm ok" data-etact="done" data-id="${t.id}">✓ Выполнено</button></div>`).join('')}</section>`;
+      ${etHasXY(t) || (t.photoSpec || []).length ? `<div class="etmyx">${etHasXY(t) ? `<div class="etmeta" style="font-size:13px">${etGeoLine(t)}</div>` : ''}${etPhotos(t, true)}</div>` : ''}
+      <div class="etmyd">${etDoneBtn(t)}</div></div>`).join('')}</section>`;
 }
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-etact],[data-ettab]'); if (!t) return; e.preventDefault();
@@ -3723,7 +3742,11 @@ document.addEventListener('click', async e => {
     if (a === 'newCancel') { ui.etNew = false; blur(); return render(); }
     if (a === 'create') { const title = $('etn-title').value.trim(); if (!title) { toast('Укажите, что нужно сделать'); return $('etn-title').focus(); }
       const s = $('etn-start').value, en = $('etn-end').value; if (s && en && en < s) return toast('Окончание раньше начала');
-      await etApi('POST', '', { title, note: $('etn-note').value, start: s, end: en || s }); ui.etNew = false; blur(); render(); return toast('Задача создана — она на вкладке «Не назначены»'); }
+      const f = t.closest('.etform'), xyv = f.querySelector('[data-etn=xy]').value.trim(), xy = etXY(xyv); if (xyv && !xy) return toast('Координаты — например 55.751244, 37.618423');
+      await etApi('POST', '', { title, note: $('etn-note').value, start: s, end: en || s, lat: xy ? xy.lat : '', lng: xy ? xy.lng : '', photoSpec: f.querySelector('[data-etn=ph]').value }); ui.etNew = false; blur(); render(); return toast('Задача создана — она на вкладке «Не назначены»'); }
+    if (a === 'here') { const f = t.closest('.etform'), inp = f && f.querySelector('[data-ete=xy],[data-etn=xy]'); if (!inp || !navigator.geolocation) return toast('Местоположение недоступно');
+      navigator.geolocation.getCurrentPosition(p => { inp.value = `${p.coords.latitude.toFixed(6)}, ${p.coords.longitude.toFixed(6)}`; toast('Подставлено ваше местоположение' + (p.coords.accuracy ? ` (±${Math.round(p.coords.accuracy)} м)` : '')); }, () => toast('Не удалось определить местоположение'), { enableHighAccuracy: true, timeout: 15000 }); return; }
+    if (a === 'phq') { const f = t.closest('.etform'), ta = f && f.querySelector('[data-ete=ph],[data-etn=ph]'); if (!ta) return; const L = ta.value.split('\n').map(v => v.trim()).filter(Boolean); if (!L.includes(id)) L.push(id); ta.value = L.join('\n'); return; }
     if (!x) return;
     if (a === 'assign') { ui.etAssign = id; ui.etA = {}; blur(); return render(); }
     if (a === 'assignCancel') { ui.etAssign = null; blur(); return render(); }
@@ -3738,10 +3761,14 @@ document.addEventListener('click', async e => {
     if (a === 'editCancel') { ui.etEdit = null; blur(); return render(); }
     if (a === 'editSave') { const c = t.closest('.etcard'), g = k => c.querySelector(`[data-ete=${k}]`).value; if (!g('title').trim()) return toast('Укажите, что нужно сделать');
       if (g('start') && g('end') && g('end') < g('start')) return toast('Окончание раньше начала');
-      await etApi('PATCH', id, { title: g('title'), note: g('note'), start: g('start'), end: g('end') || g('start') }); ui.etEdit = null; blur(); render(); return toast('Задача сохранена'); }
+      const xyv = g('xy').trim(), xy = etXY(xyv); if (xyv && !xy) return toast('Координаты — например 55.751244, 37.618423');
+      await etApi('PATCH', id, { title: g('title'), note: g('note'), start: g('start'), end: g('end') || g('start'), lat: xy ? xy.lat : '', lng: xy ? xy.lng : '', photoSpec: g('ph') }); ui.etEdit = null; blur(); render(); return toast('Задача сохранена'); }
     if (a === 'del') { if (!(await askDel(`Удалить задачу «${x.title}»?`))) return; await etApi('DELETE', id); return toast('Задача удалена'); }
   } catch(err) { toast(errText(err)); }
 });
+document.addEventListener('change', async e => { const t = e.target, k = t.dataset?.etph; if (!k || !t.files?.[0]) return;
+  const [id, ...nm] = k.split('|'), name = nm.join('|'); const lab = t.closest('label'); if (lab) lab.classList.add('busy');
+  try { toast('Загружаем фото «' + name + '»…'); const f = await upload(t.files[0]); await api('PATCH', '/api/etasks/' + id, { photo: { name, file: { id: f.id } } }); await refresh(); toast('Фото «' + name + '» сохранено'); } catch(err) { toast(errText(err)); } t.value = ''; });
 document.addEventListener('change', e => { const t = e.target, k = t.dataset?.eta; if (!k || ui.view !== 'etasks') return;
   ui.etA = ui.etA || {}; ui.etA[k] = t.value; if (k === 's') { const en = t.closest('.etform').querySelector('[data-eta=e]'); if (en.value < t.value) { en.value = t.value; ui.etA.e = t.value; } }
   // the hint «уже есть в эти дни» and the busy vehicles follow the choice
@@ -4706,7 +4733,8 @@ function wTasksHtml(){
     ${E.map(x => { const now = x.start && x.start <= t && (x.end || x.start) >= t, late = x.end && x.end < t; return `<div class="witem wtask ${late ? 'late' : ''}"><b>${esc(x.title)}</b>
       <small>${etDates(x) ? '📅 ' + etDates(x) : ''}${now ? ' · <span class="ok-t">сегодня</span>' : late ? ' · <span class="bad-t">просрочено</span>' : ''} · ${x.vehicle === 'self' ? '🚶' : '🚗'} ${esc(etVeh(x) || '—')}</small>
       ${x.note ? `<small class="dim wtnote">${esc(x.note)}</small>` : ''}<small class="dim">поставил ${esc(who(x.assignedBy || x.by))}</small>
-      <button class="btn sm ok" data-etact="done" data-id="${x.id}">✓ Выполнено</button></div>`; }).join('')}
+      ${etHasXY(x) ? `<small>${etGeoLine(x)} · <button class="linkish" data-act="etFly" data-id="${x.id}">показать на карте</button></small>` : ''}${etPhotos(x, true)}
+      ${etDoneBtn(x)}</div>`; }).join('')}
     ${N.map(n => `<a class="witem wtask ${shLate(n) ? 'late' : ''}" href="#mytasks"><b>${esc(n.text.slice(0, 120))}</b><small>общая задача${n.due ? ' · срок ' + esc(dueTxt(n)) + (shLate(n) ? ' — <span class="bad-t">просрочено</span>' : '') : ''} · поставил ${esc(who(n.by))}</small></a>`).join('')}
     <h3 style="margin-top:14px">Работы</h3>`;
 }
@@ -4743,6 +4771,8 @@ function renderW(){
     // choosing the points of the route: a tap adds or removes the point instead of its window; moving a point: the tap moves it
     mk.off('click', mk._openPopup, mk); mk.on('click', ev => { if (ui.wMove) { L.DomEvent.stop(ev); wMap.fire('click', { latlng: ev.latlng }); return; } if (ui.wSel && !done) { const k = wKey(j, pl), R = wRoute(), i = R.indexOf(k); if (i >= 0) R.splice(i, 1); else R.push(k); renderW(); return; } mk.openPopup(ev.latlng); });
   });
+  if (!done) etMine().filter(etHasXY).forEach(t => L.marker([t.lat, t.lng], { icon: PIN('etask', '★'), title: t.title, zIndexOffset: 500 })
+    .bindPopup(`<div class="pp"><h4>${esc(t.title)}</h4><small>Задача от руководителя${etDates(t) ? ' · ' + etDates(t) : ''}</small>${t.note ? `<small class="dim">${esc(t.note.slice(0, 200))}</small>` : ''}<small class="mono">${t.lat.toFixed(6)}, ${t.lng.toFixed(6)}</small>${(t.photoSpec || []).length ? `<small>📷 фото: ${t.photoSpec.length - etMiss(t).length} из ${t.photoSpec.length}</small>` : ''}<div class="row-g"><a class="btn sm" href="https://yandex.ru/maps/?rtext=~${t.lat},${t.lng}&rtt=auto" target="_blank" rel="noopener">Маршрут</a><button class="btn sm" data-act="wTasks">Открыть задачу</button></div></div>`, { minWidth: 220 }).addTo(wLayer));
   wRoute().splice(0, wRoute().length, ...wRoute().filter(k => shown.some(x => wKey(x.j, x.pl) === k)));
   wGeoStart(); wGeoDraw(); wToolsDraw();
   // fit only once the map has its final size (on a phone its height is set from the screen)
@@ -9948,6 +9978,7 @@ async function act(el){
       return;
     }
     case 'wList': ui.wListOpen = !ui.wListOpen; return renderW();
+    case 'etFly': { const t = etOf(id); if (!t || !wMap || !etHasXY(t)) return; if (ui.wListOpen && phoneLayout()) { ui.wListOpen = false; renderW(); } wMap.setView([t.lat, t.lng], Math.max(wMap.getZoom(), 16)); return; }
     case 'wTasks': { ui.wListOpen = true; renderW(); $('wlist')?.scrollTo?.({ top: 0 }); if (!phoneLayout()) $('wlist')?.scrollIntoView({ block: 'nearest' }); return; }
     case 'wMe': { try { const g = wGeo && !wGeo.denied && Date.now() - wGeo.at < 30000 ? wGeo : await wHere(); wMap && wMap.setView([g.lat, g.lng], Math.max(wMap.getZoom(), 16)); } catch(e) { toast(e.message); } return; }
     case 'wSel': ui.wSel = !ui.wSel; if (ui.wSel) { wMap && wMap.closePopup(); toast('Нажимайте на точки на карте — они добавляются в маршрут'); } return renderW();

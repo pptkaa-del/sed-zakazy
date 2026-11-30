@@ -514,6 +514,7 @@ function fileUsage(){
   const used = new Map(), add = (id, what) => { if (!id || !db.files[id]) return; const L = used.get(id) || []; if (L.length < 5 && !L.includes(what)) L.push(what); used.set(id, L); };
     for (const i of Object.values(db.invoices || {})) { add(i.file && i.file.id, `Счёт № ${i.number || '—'}`); add(i.receipt && i.receipt.id, `Чек к счёту № ${i.number || '—'}`); const w = i.income && i.income.waybill; if (w) add(w.file && w.file.id, `Накладная № ${w.number || '—'} (счёт № ${i.number || '—'})`); }
     for (const r of Object.values(db.receipts || {})) add(r.file && r.file.id, `Накладная № ${r.number || '—'}`);
+    for (const t of Array.isArray(db.etasks) ? db.etasks : []) for (const f of Object.values(t.photos || {})) add(f && f.id, `Фото задачи сотрудникам № ${t.no || ''}`);
     for (const j of Object.values(db.jobs || {})) {
       for (const f of j.docs || []) add(f.id, `Работа № ${j.no || ''} · ${j.title || ''}`);
       for (const x of j.buy || []) for (const f of x.files || []) add(f.id, `Купить · работа № ${j.no || ''}`);
@@ -2767,25 +2768,39 @@ async function apiInner(req, res, url) {
     const dOk = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
     const staffOk = id => orgUsers().some(u => u.id === id && !u.sys && !u.blocked);
     const vehOk = v => v === 'self' || !!(db.vehicles && db.vehicles[v]);
+    // the place of the work (optional) and the photos that are needed: the names, one per photo
+    const geo = (b, t) => { if (!('lat' in b) && !('lng' in b)) return null; if (b.lat === '' || b.lat == null) { t.lat = null; t.lng = null; return null; }
+      const la = Number(b.lat), ln = Number(b.lng); if (!(isFinite(la) && isFinite(ln) && Math.abs(la) <= 90 && Math.abs(ln) <= 180 && (la || ln))) return 'Неверные координаты — например 55.751244, 37.618423';
+      t.lat = Math.round(la * 1e6) / 1e6; t.lng = Math.round(ln * 1e6) / 1e6; return null; };
+    const specOf = v => [...new Set((Array.isArray(v) ? v : String(v || '').split(/\n/)).map(x => String(x).trim().slice(0, 100)).filter(Boolean))].slice(0, 20);
     if (m === 'POST' && !p[2]) {
       if (!HEAD(user)) return fail(res, 403, 'Задачи создают руководители');
       const b = await readJsonBody(req) || {}, title = str(b.title, 300); if (!title) return fail(res, 400, 'Укажите, что нужно сделать');
       const start = dOk(b.start) ? b.start : '', end = dOk(b.end) ? b.end : start; if (start && end < start) return fail(res, 400, 'Окончание раньше начала');
       if (L.length >= 20000) L.splice(0, L.length - 19000);
-      const t = { id: newId(), no: Math.max(0, ...L.map(x => x.no || 0)) + 1, title, note: str(b.note, 5000), start, end, assignee: null, vehicle: '', jobId: b.jobId && db.jobs[b.jobId] ? b.jobId : null, done: false, by: user.id, at: now };
+      const t = { id: newId(), no: Math.max(0, ...L.map(x => x.no || 0)) + 1, title, note: str(b.note, 5000), start, end, assignee: null, vehicle: '', jobId: b.jobId && db.jobs[b.jobId] ? b.jobId : null, done: false, by: user.id, at: now, lat: null, lng: null, photoSpec: specOf(b.photoSpec), photos: {} };
+      { const ge = geo(b, t); if (ge) return fail(res, 400, ge); }
       L.push(t); saveDb(); return send(res, 200, { ok: true, id: t.id, rev: db.rev });
     }
     const t = p[2] && L.find(x => x.id === p[2]); if (!t || (!HEAD(user) && t.assignee !== user.id)) return fail(res, 404, 'Задача не найдена — обновите страницу');
     if (m === 'PATCH') {
       const b = await readJsonBody(req) || {};
-      if (!HEAD(user)) { if (Object.keys(b).some(k => k !== 'done' && k !== 'report')) return fail(res, 403, 'Сотрудник отмечает только выполнение');
+      if (!HEAD(user)) { if (Object.keys(b).some(k => !['done', 'report', 'photo'].includes(k))) return fail(res, 403, 'Сотрудник отмечает только выполнение и прикладывает фото');
         if ('report' in b) t.report = str(b.report, 3000); }
+      // a photo of the list: { photo: { name, file } } — file: an uploaded file or null to remove it
+      if ('photo' in b) { const ph = b.photo || {}, nm = String(ph.name || ''), spec = t.photoSpec || [];
+        if (!spec.includes(nm)) return fail(res, 400, 'Такого фото нет в списке задачи');
+        t.photos = t.photos && typeof t.photos === 'object' ? t.photos : {};
+        if (ph.file && ph.file.id) { const f = db.files[ph.file.id]; if (!f) return fail(res, 400, 'Файл не найден — загрузите фото ещё раз'); t.photos[nm] = { id: ph.file.id, name: f.name, type: f.type, at: now, by: user.id }; }
+        else delete t.photos[nm]; }
       else {
         if ('title' in b) { const v = str(b.title, 300); if (!v) return fail(res, 400, 'Укажите, что нужно сделать'); t.title = v; }
         if ('note' in b) t.note = str(b.note, 5000);
         if ('start' in b) t.start = dOk(b.start) ? b.start : '';
         if ('end' in b) t.end = dOk(b.end) ? b.end : '';
         if ('jobId' in b) t.jobId = b.jobId && db.jobs[b.jobId] ? b.jobId : null;
+        { const ge = geo(b, t); if (ge) return fail(res, 400, ge); }
+        if ('photoSpec' in b) t.photoSpec = specOf(b.photoSpec);
         if ('assignee' in b) {
           if (b.assignee) { if (!staffOk(b.assignee)) return fail(res, 400, 'Сотрудник не найден');
             const v = String(b.vehicle ?? t.vehicle ?? ''); if (!vehOk(v)) return fail(res, 400, 'Выберите транспорт или «Своим ходом»');
@@ -2796,7 +2811,8 @@ async function apiInner(req, res, url) {
         } else if ('vehicle' in b && t.assignee) { if (!vehOk(String(b.vehicle))) return fail(res, 400, 'Выберите транспорт или «Своим ходом»'); t.vehicle = String(b.vehicle); }
         if (t.start && t.end && t.end < t.start) t.end = t.start; if (t.start && !t.end) t.end = t.start;
       }
-      if ('done' in b) { if (!t.assignee && b.done) return fail(res, 400, 'Сначала назначьте задачу сотруднику'); t.done = !!b.done; t.doneAt = t.done ? now : null; t.doneBy = t.done ? user.id : null; }
+      if ('done' in b) { if (!t.assignee && b.done) return fail(res, 400, 'Сначала назначьте задачу сотруднику');
+        const miss = (t.photoSpec || []).filter(n => !(t.photos || {})[n]); if (b.done && miss.length && !HEAD(user)) return fail(res, 400, 'Не хватает фото: ' + miss.join(', ')); t.done = !!b.done; t.doneAt = t.done ? now : null; t.doneBy = t.done ? user.id : null; }
       t.upd = now; saveDb(); return send(res, 200, { ok: true, rev: db.rev });
     }
     if (m === 'DELETE') { if (!HEAD(user)) return fail(res, 403, 'Удалить задачу может руководитель'); L.splice(L.indexOf(t), 1); saveDb(); return send(res, 200, { ok: true, rev: db.rev }); }
