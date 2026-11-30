@@ -276,7 +276,10 @@ const msgSave = () => { const e = ctx(); writeJSON(e.file, e.db); e.stamp = stam
 const msgChat = (a, b) => 'u:' + [a, b].sort().join('|');
 const msgSees = (u, x) => x.chat === 'all' || x.chat.slice(2).split('|').includes(u.id);
 const msgList = () => (Array.isArray(db.msgs) ? db.msgs : (db.msgs = []));
-function msgUnread(u){ const R = (db.msgRead || {})[u.id] || {}; return msgList().filter(x => x.by !== u.id && msgSees(u, x) && x.at > (R[x.chat] || '')).length; }
+// the common chat is split by works: a message of the common chat with a work belongs to the chat «job:<id>» (read apart; until it is opened — as the common chat)
+const msgKey = x => x.chat === 'all' && x.jobId ? 'job:' + x.jobId : x.chat;
+const msgReadAt = (R, k) => R[k] || (k.startsWith('job:') ? R.all : '') || '';
+function msgUnread(u){ const R = (db.msgRead || {})[u.id] || {}; return msgList().filter(x => x.by !== u.id && msgSees(u, x) && x.at > msgReadAt(R, msgKey(x))).length; }
 const msgLast = u => { const L = msgList(); for (let i = L.length - 1; i >= 0; i--) if (msgSees(u, L[i])) return L[i].id; return ''; };
 const jobToOrderSt = st => st === 'done' ? 'closed' : st === 'work' ? 'work' : 'new';
 function fillOrderSuppliers(inv){
@@ -2867,7 +2870,7 @@ async function apiInner(req, res, url) {
       return send(res, 200, { list, read: R, jobs, users: orgUsers().filter(u => !u.sys && !u.blocked).map(u => ({ id: u.id, name: u.name, role: u.role })) }); };
     if (m === 'GET' && !p[2]) return out();
     // «прочитано»: a chat is read up to now
-    if (p[2] === 'read' && m === 'POST') { const b = await readJsonBody(req) || {}, c = String(b.chat || ''); if (c !== 'all' && !(c.startsWith('u:') && c.slice(2).split('|').includes(user.id))) return fail(res, 400, 'Неизвестный чат'); R[c] = now; msgSave(); return send(res, 200, { ok: true, read: R }); }
+    if (p[2] === 'read' && m === 'POST') { const b = await readJsonBody(req) || {}, c = String(b.chat || ''); if (c !== 'all' && !(c.startsWith('job:') && db.jobs[c.slice(4)]) && !(c.startsWith('u:') && c.slice(2).split('|').includes(user.id))) return fail(res, 400, 'Неизвестный чат'); R[c] = now; msgSave(); return send(res, 200, { ok: true, read: R }); }
     if (m === 'POST' && !p[2]) {
       const b = await readJsonBody(req) || {}, to = String(b.to || ''), text = String(b.text || '').trim().slice(0, 5000);
       let chat = 'all'; if (to !== 'all') { const u = orgUsers().find(x => x.id === to && !x.sys); if (!u || u.id === user.id) return fail(res, 400, 'Получатель не найден'); chat = msgChat(user.id, u.id); }
@@ -2875,7 +2878,7 @@ async function apiInner(req, res, url) {
       if (!text && !files.length) return fail(res, 400, 'Напишите сообщение или прикрепите файл');
       const jobId = b.jobId && db.jobs[b.jobId] ? String(b.jobId) : null;
       if (L.length >= 50000) L.splice(0, L.length - 49000);
-      L.push({ id: newId(), chat, by: user.id, at: now, text, jobId, files }); R[chat] = now; msgSave(); return out();
+      const it = { id: newId(), chat, by: user.id, at: now, text, jobId, files }; L.push(it); R[msgKey(it)] = now; msgSave(); return out();
     }
     const x = p[2] && L.find(e => e.id === p[2]); if (!x || !msgSees(user, x)) return fail(res, 404, 'Сообщение не найдено');
     if (m === 'DELETE') { if (x.by !== user.id && user.role !== 'admin') return fail(res, 403, 'Удалить может автор или администратор'); L.splice(L.indexOf(x), 1); msgSave(); return out(); }

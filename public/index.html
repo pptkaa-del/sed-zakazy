@@ -1289,7 +1289,7 @@ body.no-edit .g-task .g-lab,body.no-edit .bar,body.no-edit .tlist li{pointer-eve
 .msgs{display:grid;grid-template-columns:260px 1fr;gap:10px;height:calc(100vh - 190px);min-height:380px}
 .msglist{overflow:auto;border:1px solid var(--rule);border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:3px;background:var(--sheet)}
 .msgq{margin:4px 0}
-.msgchat{display:flex;flex-wrap:wrap;align-items:center;gap:4px;text-align:left;border:0;background:none;padding:7px 8px;border-radius:8px;cursor:pointer;color:inherit;font:inherit}
+.msggrp{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink-2);padding:10px 12px 4px}.msgchat{display:flex;flex-wrap:wrap;align-items:center;gap:4px;text-align:left;border:0;background:none;padding:7px 8px;border-radius:8px;cursor:pointer;color:inherit;font:inherit}
 .msgchat:hover{background:var(--hover,rgba(0,0,0,.05))}.msgchat.on{background:var(--accent-soft,rgba(37,99,235,.12))}
 .msgchat b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.msgchat small{flex-basis:100%;opacity:.65;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .msgmain{display:flex;flex-direction:column;min-width:0;border:1px solid var(--rule);border-radius:10px;background:var(--sheet);overflow:hidden}
@@ -3300,12 +3300,15 @@ function psRows(L, row){
 /* ===== «Сообщения»: the common chat of the organization and the chats of two users; a message may name a work (a project)
    and carry files and photos ===== */
 let MSGS = null;
-const msgChatOf = uid => uid === 'all' ? 'all' : 'u:' + [me.id, uid].sort().join('|');
-const msgPeer = chat => chat === 'all' ? 'all' : chat.slice(2).split('|').find(x => x !== me.id) || me.id;
+const msgChatOf = uid => uid === 'all' || String(uid).startsWith('job:') ? uid : 'u:' + [me.id, uid].sort().join('|');
+const msgPeer = chat => chat === 'all' || chat.startsWith('job:') ? 'all' : chat.slice(2).split('|').find(x => x !== me.id) || me.id;
+// the common chat is split by works: a message of it with a work is in the chat «job:<id>»; the private chats keep all their messages
+const msgKey = x => x.chat === 'all' && x.jobId ? 'job:' + x.jobId : x.chat;
+const msgReadAt = (R, k) => R[k] || (k.startsWith('job:') ? R.all : '') || '';
 const msgUser = id => (MSGS?.users || []).find(u => u.id === id);
 const msgName = id => msgUser(id)?.name || names[id] || 'Пользователь';
-function msgUnreadOf(chat){ const R = MSGS?.read || {}; return (MSGS?.list || []).filter(x => x.chat === chat && x.by !== me.id && x.at > (R[chat] || '')).length; }
-const msgTotal = () => (MSGS?.list || []).filter(x => x.by !== me.id && x.at > ((MSGS.read || {})[x.chat] || '')).length;
+function msgUnreadOf(chat){ const R = MSGS?.read || {}; return (MSGS?.list || []).filter(x => msgKey(x) === chat && x.by !== me.id && x.at > msgReadAt(R, chat)).length; }
+const msgTotal = () => (MSGS?.list || []).filter(x => x.by !== me.id && x.at > msgReadAt(MSGS.read || {}, msgKey(x))).length;
 function msgBadge(n){ const b = $('msgBadge'); if (!b) return; b.hidden = !n; b.textContent = n > 99 ? '99+' : n; }
 async function msgLoad(){
   try { MSGS = await api('GET', '/api/msgs'); } catch(e) { return; }
@@ -3326,22 +3329,27 @@ function msgFilesHtml(files, rm){
 }
 function msgChats(){
   const L = MSGS?.list || [], last = {};
-  L.forEach(x => { last[x.chat] = x; });
+  L.forEach(x => { last[msgKey(x)] = x; });
   const users = (MSGS?.users || []).filter(u => u.id !== me.id);
   const q = (ui.msgQ || '').trim().toLowerCase();
   const rows = users.map(u => ({ id: u.id, chat: msgChatOf(u.id), name: u.name })).filter(r => !q || r.name.toLowerCase().includes(q))
     .sort((a, b) => ((last[b.chat]?.at || '') > (last[a.chat]?.at || '') ? 1 : (last[b.chat]?.at || '') < (last[a.chat]?.at || '') ? -1 : a.name.localeCompare(b.name, 'ru')));
   const item = (id, chat, name, sub) => { const n = msgUnreadOf(chat), lx = last[chat];
-    return `<button class="msgchat${(ui.msgChat || 'all') === chat ? ' on' : ''}" data-msgto="${esc(id)}"><b>${esc(name)}</b>${n ? ` <span class="badge">${n}</span>` : ''}<small>${lx ? esc((lx.by === me.id ? 'Вы: ' : chat === 'all' ? msgName(lx.by).split(' ')[0] + ': ' : '') + (lx.text || (lx.files?.length ? '📎 файл' : '')).slice(0, 60)) : esc(sub || '')}</small></button>`; };
-  return item('all', 'all', '👥 Общий чат', 'все сотрудники организации') + `<input class="msgq" data-keep data-msgq placeholder="Найти сотрудника" value="${esc(ui.msgQ || '')}">` + rows.map(r => item(r.id, r.chat, r.name, ROLE_NAMES?.[msgUser(r.id)?.role] || '')).join('');
+    return `<button class="msgchat${(ui.msgChat || 'all') === chat ? ' on' : ''}" data-msgto="${esc(id)}"><b>${esc(name)}</b>${n ? ` <span class="badge">${n}</span>` : ''}<small>${lx ? esc((lx.by === me.id ? 'Вы: ' : chat === 'all' || chat.startsWith('job:') ? msgName(lx.by).split(' ')[0] + ': ' : '') + (lx.text || (lx.files?.length ? '📎 файл' : '')).slice(0, 60)) : esc(sub || '')}</small></button>`; };
+  const JK = [...new Set(L.filter(x => x.chat === 'all' && x.jobId).map(x => x.jobId))].filter(id => !q || msgJobName(id).toLowerCase().includes(q)).sort((a, b) => (last['job:' + b]?.at || '').localeCompare(last['job:' + a]?.at || ''));
+  if (ui.msgChat?.startsWith('job:') && !JK.includes(ui.msgChat.slice(4))) JK.unshift(ui.msgChat.slice(4));
+  const openJ = (S.jobs || []).filter(j => j.status !== 'done' && !JK.includes(j.id)).sort((a, b) => (a.title || '').localeCompare(b.title || '', 'ru'));
+  const works = `<div class="msggrp">📁 Чаты по работам</div>${JK.map(id => item('job:' + id, 'job:' + id, '📁 ' + msgJobName(id), 'чат работы')).join('')}
+    ${openJ.length ? `<select class="msgq" data-msgjobopen aria-label="Открыть чат работы"><option value="">＋ Чат по работе…</option>${openJ.map(j => `<option value="${esc(j.id)}">${esc(j.title || 'Работа')}</option>`).join('')}</select>` : ''}<div class="msggrp">👤 Сотрудники</div>`;
+  return item('all', 'all', '👥 Общий чат', 'сообщения без работы') + works + `<input class="msgq" data-keep data-msgq placeholder="Найти сотрудника" value="${esc(ui.msgQ || '')}">` + rows.map(r => item(r.id, r.chat, r.name, ROLE_NAMES?.[msgUser(r.id)?.role] || '')).join('');
 }
 function msgThread(){
-  const chat = ui.msgChat || 'all', L = (MSGS?.list || []).filter(x => x.chat === chat && (!ui.msgJob || x.jobId === ui.msgJob));
+  const chat = ui.msgChat || 'all', L = (MSGS?.list || []).filter(x => msgKey(x) === chat && (chat.startsWith('u:') ? !ui.msgJob || x.jobId === ui.msgJob : true));
   if (!L.length) return `<p class="muted" style="text-align:center;margin:30px 0">${ui.msgJob ? 'По этой работе сообщений нет' : 'Сообщений пока нет — напишите первым'}</p>`;
   let day = '';
   return L.map(x => { const d = x.at.slice(0, 10), mine = x.by === me.id, h = d !== day ? `<div class="msgday">${fmtD(d)}</div>` : ''; day = d;
     return h + `<div class="msg${mine ? ' mine' : ''}"><div class="msghd"><b>${esc(msgName(x.by))}</b> <small>${fmtDT(x.at).split(' ').pop()}</small>${mine || me.role === 'admin' ? ` <button class="msgdel" data-msgdel="${esc(x.id)}" title="Удалить сообщение">🗑</button>` : ''}</div>`
-      + (x.jobId ? `<button class="msgjob" data-msgjob="${esc(x.jobId)}" title="${jobOf(x.jobId) ? 'Открыть работу' : 'Показать сообщения по этой работе'}">📁 ${esc(msgJobName(x.jobId))}</button>` : '')
+ + (x.jobId && !chat.startsWith('job:') ? `<button class="msgjob" data-msgjob="${esc(x.jobId)}" title="${jobOf(x.jobId) ? 'Открыть работу' : 'Показать сообщения по этой работе'}">📁 ${esc(msgJobName(x.jobId))}</button>` : '')
       + (x.text ? `<div class="msgtxt">${esc(x.text).replace(/https?:\/\/[^\s<]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`)}</div>` : '')
       + (x.files?.length ? `<div class="msgfiles">${msgFilesHtml(x.files)}</div>` : '') + `</div>`; }).join('');
 }
@@ -3352,12 +3360,12 @@ function vMsgs(){
   const jl = jobs.map(j => `<option value="${esc(j.id)}" ${ui.msgJobSel === j.id ? 'selected' : ''}>${esc(j.title || 'Работа')}</option>`).join('');
   const jobsInChat = [...new Set((MSGS.list || []).filter(x => x.chat === chat && x.jobId).map(x => x.jobId))];
   return `<div class="msgs${ui.msgOpen ? ' open' : ''}"><aside class="msglist">${msgChats()}</aside><section class="msgmain">
-    <div class="msgtop"><button class="btn sm msgback" data-msgback>←</button><b>${chat === 'all' ? '👥 Общий чат' : esc(msgName(peer))}</b>
-      ${jobsInChat.length ? `<select data-msgfilter title="Показать сообщения по работе"><option value="">Все сообщения</option>${jobsInChat.map(id => `<option value="${esc(id)}" ${ui.msgJob === id ? 'selected' : ''}>📁 ${esc(msgJobName(id))}</option>`).join('')}</select>` : ''}</div>
+    <div class="msgtop"><button class="btn sm msgback" data-msgback>←</button><b>${chat === 'all' ? '👥 Общий чат' : chat.startsWith('job:') ? '📁 ' + esc(msgJobName(chat.slice(4))) : esc(msgName(peer))}</b>${chat.startsWith('job:') && jobOf(chat.slice(4)) ? ` <button class="btn sm" data-msgjob="${esc(chat.slice(4))}">Открыть работу</button>` : ''}
+      ${chat.startsWith('u:') && jobsInChat.length ? `<select data-msgfilter title="Показать сообщения по работе"><option value="">Все сообщения</option>${jobsInChat.map(id => `<option value="${esc(id)}" ${ui.msgJob === id ? 'selected' : ''}>📁 ${esc(msgJobName(id))}</option>`).join('')}</select>` : ''}</div>
     <div class="msgbody" id="msgBody">${msgThread()}</div>
     <div class="msgform" data-keep>
       ${(ui.msgFiles || []).length ? `<div class="msgfiles">${msgFilesHtml(ui.msgFiles, true)}</div>` : ''}
-      <div class="msgrow"><select data-msgjobsel title="По какой работе (проекту) сообщение"><option value="">— без проекта —</option>${jl}</select>
+      <div class="msgrow">${chat.startsWith('job:') ? `<small class="dim">Сообщение уйдёт в чат работы «${esc(msgJobName(chat.slice(4)))}»</small>` : `<select data-msgjobsel title="${chat === 'all' ? 'Сообщение по работе уйдёт в чат этой работы' : 'По какой работе (проекту) сообщение'}"><option value="">${chat === 'all' ? '— в общий чат, без работы —' : '— без проекта —'}</option>${jl}</select>`}
         <label class="btn sm" title="Прикрепить файлы">📎 Файл<input type="file" data-msgup multiple hidden></label>
         <label class="btn sm" title="Прикрепить фото или снять камерой">📷 Фото<input type="file" data-msgup accept="image/*" multiple hidden></label></div>
       <div class="msgrow"><textarea id="msgText" rows="2" placeholder="Сообщение… (Enter — отправить, Shift+Enter — новая строка)">${esc(ui.msgDraft || '')}</textarea><button class="btn primary" data-msgsend>Отправить</button></div>
@@ -3378,8 +3386,9 @@ async function msgSend(){
   const t = $('msgText'), text = (t?.value || '').trim(), files = ui.msgFiles || [];
   if (ui.msgBusy) return; if (!text && !files.length) return toast('Напишите сообщение или прикрепите файл');
   ui.msgBusy = true;
-  try { const r = await api('POST', '/api/msgs', { to: msgPeer(ui.msgChat || 'all'), text, jobId: ui.msgJobSel || null, files });
-    MSGS = r; ui.msgDraft = ''; ui.msgFiles = []; msgRender(); msgScroll(); $('msgText')?.focus();
+  const chat = ui.msgChat || 'all', jobId = chat.startsWith('job:') ? chat.slice(4) : ui.msgJobSel || null;
+  try { const r = await api('POST', '/api/msgs', { to: msgPeer(chat), text, jobId, files });
+    MSGS = r; ui.msgDraft = ''; ui.msgFiles = []; if (chat === 'all' && jobId) { ui.msgChat = 'job:' + jobId; ui.msgJobSel = ''; toast('Сообщение — в чате работы «' + msgJobName(jobId) + '»'); } msgRender(); msgScroll(); $('msgText')?.focus();
   } catch(e) { toast(errText(e)); } finally { ui.msgBusy = false; }
 }
 async function msgOpenChat(id){
@@ -3399,6 +3408,7 @@ document.addEventListener('click', async e => {
 document.addEventListener('change', async e => {
   if (ui.view !== 'msgs') return; const t = e.target, d = t.dataset || {};
   if (d.msgjobsel != null) { ui.msgJobSel = t.value; return; }
+  if (d.msgjobopen != null) { if (t.value) return msgOpenChat('job:' + t.value); return; }
   if (d.msgfilter != null) { ui.msgJob = t.value; return msgRedraw(); }
   if (d.msgup != null) { const tx = $('msgText'); if (tx) ui.msgDraft = tx.value; ui.msgFiles = ui.msgFiles || [];
     for (const f of t.files) { if (ui.msgFiles.length >= 20) { toast('Не больше 20 файлов в сообщении'); break; }
