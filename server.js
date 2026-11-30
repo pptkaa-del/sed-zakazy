@@ -989,7 +989,8 @@ async function apiInner(req, res, url) {
       // the system administrator does not work with the organization's data: he is not offered as staff
       staff: orgUsers().filter(u => !u.blocked && !u.sys).map(u => ({ id: u.id, name: u.name, role: u.role })) };
     // a worker gets only the points assigned to him; points without an executor only when he is the job's only worker
-    const mine = j => ({ ...j, places: (j.places || []).filter(x => x.assignee ? x.assignee === user.id : (j.workers || []).length === 1) });
+    // an employee gets only the points assigned to him personally (points without an executor are not shown to anybody of the workers)
+    const mine = j => ({ ...j, places: (j.places || []).filter(x => x.assignee === user.id) });
     COLLECTIONS.forEach(c => { out[c] = FIELD(user) ? (c === 'jobs' ? listOf(c).filter(j => (j.workers || []).includes(user.id)).map(mine) : []) : listOf(c); });
     if (orgType(user) === 'requests') {
       out.requests = Object.entries(db.requests || {}).map(([id, r]) => ({ id, ...r })).filter(r => reqSees(user, r));
@@ -2906,7 +2907,7 @@ async function apiInner(req, res, url) {
   if (p[1] === 'jobs' && p[3] === 'places' && p[4]) {
     const j = db.jobs[p[2]]; if (!j) return fail(res, 404, 'Работа не найдена');
     const pl = (j.places || []).find(x => x.id === p[4]); if (!pl) return fail(res, 404, 'Точка не найдена');
-    const mayReport = mayEditJob(user, j) || ((j.workers || []).includes(user.id) && (pl.assignee ? pl.assignee === user.id : (j.workers || []).length === 1)) || j.leaderId === user.id;
+    const mayReport = mayEditJob(user, j) || pl.assignee === user.id || j.leaderId === user.id;
     if (!mayReport) return fail(res, 403, 'Это не ваша точка');
     const touch = () => { pl.reportAt = new Date().toISOString(); pl.reportBy = user.id; j.updatedAt = pl.reportAt; j.updatedBy = user.id; };
     pl.photos = pl.photos || {};
