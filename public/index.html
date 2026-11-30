@@ -3099,6 +3099,23 @@ function cpUsersBox(c, cts){
     ${U.length ? `<ul class="files">${U.map(u => `<li><b>${esc(u.name)}</b> <span class="mono dim">${esc(u.login)}</span><small>${u.accessUntil ? (u.expired ? '<span class="bad-t">доступ закончился ' + fmtD(u.accessUntil) + '</span>' : 'доступ до ' + fmtD(u.accessUntil)) : ''}${u.blocked ? ' · заблокирован' : ''}</small><button class="btn sm ghost" data-act="userEdit" data-id="${u.id}">Изменить</button></li>`).join('')}</ul>` : '<p class="dim" style="margin:0">Пользователей пока нет. Подрядчик войдёт в программу и увидит только назначенные ему работы.</p>'}
     ${cts.filter(k => k.name && !has(k.name)).length ? `<div class="row-g" style="margin-top:8px">${cts.map((k, i) => k.name && !has(k.name) ? `<button class="btn sm" data-act="cpUser" data-id="${c.id}|${i}">👤 ${esc(k.name)} — сделать пользователем</button>` : '').join('')}</div>` : ''}</section>`;
 }
+/* the waybills М-15 given to a contractor: the list and the total of what was given, by position */
+function cpM15Box(c){
+  if (!HEADish()) return ''; if (M15 == null) { if (!ui.m15Ask) { ui.m15Ask = true; m15Load(); } return ''; }
+  const W = m15Of(c.id).slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.no || 0) - (a.no || 0)), isC = (c.roles || []).includes('contractor');
+  if (!W.length && !isC) return '';
+  const sumOf = x => m15Calc(x).reduce((a, l) => a + l.total, 0), tot = W.reduce((a, x) => a + sumOf(x), 0);
+  const G = new Map(); W.forEach(x => m15Calc(x).forEach(l => { const k = String(l.name || '').trim().toLowerCase() + '|' + (l.unit || ''); const g = G.get(k) || { name: l.name, unit: l.unit || 'шт', qty: 0, sum: 0, n: 0 }; g.qty += Number(l.qty) || 0; g.sum += l.total; g.n++; G.set(k, g); }));
+  const T = [...G.values()].sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  return `<section class="card"><div class="ch"><h3>📄 Накладные М-15 <span class="dim">${W.length || ''}</span></h3><button class="btn sm primary" data-act="m15New" data-id="${esc(c.id)}|">＋ Накладная</button></div>
+    ${W.length ? `<div class="tscroll"><table class="comp"><thead><tr><th>№</th><th>Дата</th><th>Работа</th><th class="r">Позиций</th><th class="r">Сумма, ₽</th><th></th></tr></thead><tbody>
+      ${W.map(x => `<tr><td><button class="linkish mono" data-act="m15Open" data-id="${x.id}">${m15No(x.no)}</button></td><td>${x.date ? fmtD(x.date) : '—'}</td><td>${jobOf(x.jobId) ? `<button class="linkish" data-act="openJob" data-id="${x.jobId}">${esc(jobOf(x.jobId).title)}</button>` : '<span class="dim">—</span>'}</td>
+        <td class="r mono">${(x.lines || []).length}</td><td class="r mono">${money(sumOf(x))}</td><td><button class="btn sm" data-act="m15Print" data-id="${x.id}" title="Печать">🖨</button></td></tr>`).join('')}
+      <tr><td colspan="4" class="r"><b>Итого</b></td><td class="r mono"><b>${money(tot)}</b></td><td></td></tr></tbody></table></div>
+      <details style="margin-top:8px"><summary><b>Всего выдано по позициям · ${T.length}</b></summary><div class="tscroll"><table class="comp"><thead><tr><th>Наименование</th><th>Ед.</th><th class="r">Кол-во</th><th class="r">Сумма, ₽</th><th class="r">Накладных</th></tr></thead><tbody>
+        ${T.map(g => `<tr><td>${esc(g.name)}</td><td>${esc(g.unit)}</td><td class="r mono">${fmtQty(Math.round(g.qty * 1000) / 1000)}</td><td class="r mono">${money(g.sum)}</td><td class="r mono">${g.n}</td></tr>`).join('')}</tbody></table></div></details>`
+      : '<p class="dim" style="margin:0">Накладных этому подрядчику пока не выдавали.</p>'}</section>`;
+}
 function cpDetail(c){
   const orders = ordersSorted().filter(o => o.customerId === c.id);
   const ks = (c.contracts || []).slice().sort((a,b) => (b.date||'').localeCompare(a.date||''));
@@ -3123,6 +3140,7 @@ function cpDetail(c){
   <section class="card"><div class="ch"><h3>Договоры <span class="dim">${ks.length||''}</span></h3><button class="btn sm primary" data-act="newContract" data-id="${c.id}">+ Договор</button></div>
     ${ks.length ? `<ul class="files">${ks.map(k => `<li>${k.file ? `<a href="${esc(fileUrl(k.file))}" target="_blank" rel="noopener">` : '<span style="flex:1">'}Договор № ${esc(k.number || 'б/н')}${k.date ? ' от ' + fmtD(k.date) : ''}${k.file ? '</a>' : '</span>'}<small>${esc([k.subject, k.file && k.file.name, k.file && fmtSize(k.file.size)].filter(Boolean).join(' · '))}</small>${armBtn('k:'+k.id,'✕','delContract',c.id+'|'+k.id,'icon')}</li>`).join('')}</ul>` : '<p class="dim" style="margin:0">Договоры не загружены.</p>'}
   </section>
+  ${cpM15Box(c)}
   <section class="card"><div class="ch"><h3>Заказы <span class="dim">${orders.length||''}</span></h3></div>
     ${orders.length ? `<ul class="tlist">${orders.map(o => `<li data-act="gotoOrder" data-id="${o.id}" tabindex="0" role="button"><span class="t">${esc(o.number)} · ${esc(o.title)}</span><span class="chip c-${o.status||'new'}">${ORDER_ST[o.status||'new']}</span></li>`).join('')}</ul>` : '<p class="dim" style="margin:0">Заказов с этим заказчиком нет.</p>'}
   </section>
@@ -3764,7 +3782,7 @@ const cpContractors = () => S.counterparties.filter(c => (c.roles || []).include
 const cpName = id => S.counterparties.find(c => c.id === id)?.name || 'подрядчик';
 /* the waybills М-15 */
 let M15 = null;
-async function m15Load(){ try { M15 = (await api('GET', '/api/m15')).list || []; } catch(e) { M15 = []; } if (ui.view === 'etasks') render(); }
+async function m15Load(){ try { M15 = (await api('GET', '/api/m15')).list || []; } catch(e) { M15 = []; } if (ui.view === 'etasks' || ui.view === 'cps') render(); }
 const m15Of = (cpId, jobId) => (M15 || []).filter(x => x.cpId === cpId && (!jobId || x.jobId === jobId));
 // the number of a waybill: by order, five digits — 00001, 00002…
 const m15No = n => String(Math.max(0, Math.round(Number(n) || 0))).padStart(5, '0');
@@ -3795,6 +3813,12 @@ function jobToCpBox(j){
       <tr><td colspan="4" class="r"><b>Итого</b></td><td class="r mono"><b>${money(tot)}</b></td><td></td></tr></tbody></table></div>`
       : '<p class="dim" style="margin:0">Укажите, что передаётся подрядчику: позиции со склада или вручную, с ценой. Из этого списка заполняется накладная М-15.</p>'}</div>`;
 }
+// the code of a unit of measure by ОКЕИ (column 5 of М-15); typed by hand it is kept with the line
+const OKEI = { 'шт': '796', 'штук': '796', 'штука': '796', 'м': '006', 'метр': '006', 'пог.м': '018', 'пог. м': '018', 'п.м': '018', 'км': '008', 'мм': '003', 'см': '004', 'м2': '055', 'м²': '055', 'кв.м': '055', 'м3': '113', 'м³': '113', 'куб.м': '113',
+  'кг': '166', 'г': '163', 'т': '168', 'л': '112', 'мл': '111', 'компл': '839', 'компл.': '839', 'комплект': '839', 'к-т': '839', 'упак': '778', 'упак.': '778', 'уп': '778', 'уп.': '778', 'пар': '715', 'пара': '715', 'набор': '704', 'рул': '736', 'рулон': '736', 'бухта': '736',
+  'лист': '625', 'ч': '356', 'час': '356', 'чел.ч': '539', 'усл. ед': '876', 'усл.ед': '876', 'ед': '642', 'ед.': '642', 'кВт': '214', 'кВт·ч': '245', 'кВт*ч': '245' };
+const okei = u => OKEI[String(u || '').trim()] || OKEI[String(u || '').trim().toLowerCase()] || '';
+const m15UCode = l => l.ucode || okei(l.unit);
 const M15_VAT = { none: 'Без НДС', '20': 'НДС 20% сверх цены', in20: 'НДС 20% в т.ч. (цена с НДС)', '10': 'НДС 10% сверх цены', '0': 'НДС 0%' };
 function m15Calc(x){
   return (x.lines || []).map(l => { const s = Math.round((l.qty || 0) * (l.price || 0) * 100) / 100;
@@ -3802,11 +3826,11 @@ function m15Calc(x){
     const rate = x.vat === '20' ? 20 : x.vat === '10' ? 10 : 0, v = Math.round(s * rate) / 100; return { ...l, sum: s, vatSum: v, total: Math.round((s + v) * 100) / 100 }; });
 }
 function m15LinesTable(L, vat = 'none'){ const calc = m15Calc({ lines: L.map(l => ({ ...l, qty: num(l.qty), price: num(l.price) })), vat }), tot = calc.reduce((a, l) => a + l.total, 0), tv = calc.reduce((a, l) => a + l.vatSum, 0);
-  return `<div class="tscroll"><table class="comp m15t"><thead><tr><th>Материал (наименование)</th><th>Номенкл. №</th><th>Ед.</th><th class="r">Кол-во</th><th class="r">Цена, ₽</th><th class="r">Сумма${vat !== 'none' && vat !== '0' ? ' с НДС' : ''}</th><th></th></tr></thead><tbody>
-      ${L.map((l, i) => `<tr><td><input class="in" list="m15-stock" data-m15="${i}|name" value="${esc(l.name || '')}" placeholder="Начните вводить — подсказки со склада"></td><td><input class="in mono" data-m15="${i}|code" value="${esc(l.code || '')}" style="width:110px"></td><td><input class="in" data-m15="${i}|unit" value="${esc(l.unit || '')}" style="width:60px"></td>
+  return `<div class="tscroll"><table class="comp m15t"><thead><tr><th>Материал (наименование)</th><th>Номенкл. №</th><th>Ед.</th><th title="Код единицы измерения по ОКЕИ">Код ед.</th><th class="r">Кол-во</th><th class="r">Цена, ₽</th><th class="r">Сумма${vat !== 'none' && vat !== '0' ? ' с НДС' : ''}</th><th></th></tr></thead><tbody>
+      ${L.map((l, i) => `<tr><td><input class="in" list="m15-stock" data-m15="${i}|name" value="${esc(l.name || '')}" placeholder="Начните вводить — подсказки со склада"></td><td><input class="in mono" data-m15="${i}|code" value="${esc(l.code || '')}" style="width:110px"></td><td><input class="in" data-m15="${i}|unit" value="${esc(l.unit || '')}" style="width:60px"></td><td><input class="in mono" data-m15="${i}|ucode" value="${esc(m15UCode(l))}" placeholder="ОКЕИ" inputmode="numeric" style="width:60px" title="Код по ОКЕИ: ставится сам по единице, можно изменить"></td>
         <td><input class="in mono r" data-m15="${i}|qty" value="${esc(String(l.qty ?? '').replace('.', ','))}" inputmode="decimal" style="width:80px"></td><td><input class="in mono r" data-m15="${i}|price" value="${esc(String(l.price ?? '').replace('.', ','))}" inputmode="decimal" style="width:100px"></td>
         <td class="r mono" data-m15sum="${i}">${money(calc[i].total)}</td><td><button type="button" class="icon" data-act="m15Del" data-id="${i}" title="Убрать строку">✕</button></td></tr>`).join('')}
-      <tr><td colspan="5" class="r"><b>Всего${tv ? ` (в т.ч. НДС ${money(tv)})` : ''}</b></td><td class="r mono"><b id="m15-tot">${money(tot)}</b></td><td></td></tr></tbody></table></div>`;
+      <tr><td colspan="6" class="r"><b>Всего${tv ? ` (в т.ч. НДС ${money(tv)})` : ''}</b></td><td class="r mono"><b id="m15-tot">${money(tot)}</b></td><td></td></tr></tbody></table></div>`;
 }
 function m15Form(d){
   const x = d.id ? (M15 || []).find(e => e.id === d.id) : null, c = d.ctx || {}, cpId = c.cpId ?? x?.cpId ?? '', jobId = c.jobId ?? x?.jobId ?? '', j = jobOf(jobId);
@@ -3861,7 +3885,7 @@ function m15Print(x){
   <table style="margin-top:6px"><tr><th colspan="2">Корреспондирующий счёт</th><th colspan="2">Материальные ценности</th><th colspan="2">Единица измерения</th><th colspan="2">Количество</th><th rowspan="2">Цена, руб. коп.</th><th rowspan="2">Сумма без учёта НДС, руб. коп.</th><th rowspan="2">Сумма НДС, руб. коп.</th><th rowspan="2">Всего с учётом НДС, руб. коп.</th><th rowspan="2">Номер инвентарный</th><th rowspan="2">Номер паспорта</th><th rowspan="2">Порядковый номер записи по складской картотеке</th></tr>
     <tr><th>счёт, субсчёт</th><th>код аналитического учёта</th><th>наименование</th><th>номенклатурный номер</th><th>код</th><th>наименование</th><th>надлежит отпустить</th><th>отпущено</th></tr>
     <tr>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(n => `<th>${n}</th>`).join('')}</tr>
-    ${L.map(l => `<tr>${td(l.acct || x.corr || '')}${td(x.corrCode || '')}${td(l.name)}${td(l.code)}${td('')}${td(l.unit)}${tn(q(l.qty))}${tn(q(l.qty))}${tn(f2(x.vat === 'in20' ? l.price / 1.2 : l.price))}${tn(f2(l.sum))}${tn(x.vat === 'none' ? 'без НДС' : f2(l.vatSum))}${tn(f2(l.total))}${td('')}${td('')}${td('')}</tr>`).join('')}
+    ${L.map(l => `<tr>${td(l.acct || x.corr || '')}${td(x.corrCode || '')}${td(l.name)}${td(l.code)}${td(m15UCode(l))}${td(l.unit)}${tn(q(l.qty))}${tn(q(l.qty))}${tn(f2(x.vat === 'in20' ? l.price / 1.2 : l.price))}${tn(f2(l.sum))}${tn(x.vat === 'none' ? 'без НДС' : f2(l.vatSum))}${tn(f2(l.total))}${td('')}${td('')}${td('')}</tr>`).join('')}
     <tr><td colspan="9" class="n"><b>Итого</b></td>${tn(f2(L.reduce((a, l) => a + l.sum, 0)))}${tn(x.vat === 'none' ? 'без НДС' : f2(tv))}${tn(f2(tot))}<td colspan="3"></td></tr></table>
   <p style="margin:8px 0 0">Всего отпущено <b>${L.length}</b> наименований на сумму <b>${ruSum(tot)}</b>${x.vat === 'none' ? ' (без НДС)' : `, в том числе сумма НДС <b>${ruSum(tv)}</b>`}</p>
   <div class="sig"><div>Отпуск разрешил: ${esc(x.allowed || '')}<small>должность · подпись · расшифровка подписи</small></div><div>Главный (старший) бухгалтер: ${esc(x.chief || '')}<small>подпись · расшифровка подписи</small></div>
@@ -3870,6 +3894,8 @@ function m15Print(x){
 }
 document.addEventListener('input', e => { const k = e.target?.dataset?.m15; if (!k) return; const [i, f] = k.split('|'), L = ui.m15Lines; if (!L || !L[+i]) return;
   L[+i][f] = e.target.value;
+  if (f === 'ucode' && e.target.value.trim() === okei(L[+i].unit)) L[+i].ucode = '';
+  if (f === 'unit' || f === 'name') setTimeout(() => { const c = e.target.closest('tr')?.querySelector('[data-m15$="|ucode"]'); if (c && !L[+i].ucode) c.value = okei(L[+i].unit); });
   if (f === 'name') { const it = S.stock.find(s2 => s2.name === e.target.value); if (it) { L[+i].unit = it.unit || L[+i].unit; if (it.price != null) L[+i].price = it.price; if (it.sku) L[+i].code = it.sku; const tr = e.target.closest('tr'); tr.querySelector('[data-m15$="|unit"]').value = L[+i].unit || ''; tr.querySelector('[data-m15$="|price"]').value = String(L[+i].price ?? '').replace('.', ','); tr.querySelector('[data-m15$="|code"]').value = L[+i].code || ''; } }
   const vat = $('m15-vat')?.value || 'none', C = m15Calc({ lines: L.map(l => ({ ...l, qty: num(l.qty), price: num(l.price) })), vat });
   C.forEach((l, j) => { const c = document.querySelector(`[data-m15sum="${j}"]`); if (c) c.textContent = money(l.total); }); const t = $('m15-tot'); if (t) t.textContent = money(C.reduce((a, l) => a + l.total, 0)); });
