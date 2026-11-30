@@ -4641,6 +4641,21 @@ function dtMoveStart(i){
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && ui.dtMoving != null) { ui.dtMoving = null; $('dtmap')?.classList.remove('moving'); document.getElementById('dtMoveBar')?.remove(); } });
 // the address of an object of the map: the one loaded into a point of a work with this object number
+// who closed a point: a worker or a contractor (when the administrator marked it for a contractor)
+const plDoneWho = pl => pl.doneByCp ? '🏢 ' + cpName(pl.doneByCp) : who(pl.doneBy);
+/* «Отметить выполненной» (administrator): for a worker or a contractor, the date and time, «не работает» — the photos are not needed */
+function plAdminDoneBox(j, pl){
+  const def = pl.cpAssignee ? 'cp:' + pl.cpAssignee : pl.assignee || '', W = STAFF.filter(u => !u.sys && !u.blocked).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  const now = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+  return `<div class="box"><h4>✓ Отметить выполненной (администратор)</h4><p class="dim" style="margin:0 0 6px;font-size:13px">Точка закроется за выбранного сотрудника или подрядчика, фото не нужны.</p>
+    <span data-keep style="display:contents"><div class="form"><label>Кто выполнил<select class="in" id="pad-who"><option value="">— выберите —</option>
+      <optgroup label="Сотрудники">${W.map(u => `<option value="${u.id}" ${def === u.id ? 'selected' : ''}>${esc(u.name)} — ${esc(ROLE_NAMES[u.role] || '')}</option>`).join('')}</optgroup>
+      ${cpContractors().length ? `<optgroup label="Подрядчики">${cpContractors().map(c => `<option value="cp:${c.id}" ${def === 'cp:' + c.id ? 'selected' : ''}>🏢 ${esc(c.name)}</option>`).join('')}</optgroup>` : ''}</select></label>
+      <label>Когда<input class="in" type="datetime-local" id="pad-at" value="${now}" max="${now}"></label>
+      <label class="wide">Комментарий (по желанию)<input class="in" id="pad-note" maxlength="1000"></label></div>
+      <label class="chk" style="flex-direction:row;display:flex;gap:6px;margin-top:6px"><input type="checkbox" id="pad-nw"> Не работает</label></span>
+    <div class="row-g" style="margin-top:8px"><button class="btn sm primary" data-act="placeAdminDone" data-id="${j.id}|${pl.id}">✓ Отметить выполненной</button></div></div>`;
+}
 let DT_ADDR = new Map();
 const dtAddrBuild = () => { DT_ADDR = new Map(); S.jobs.forEach(j => (j.places || []).forEach(pl => { if (pl.dtNo && pl.addr && !DT_ADDR.has(pl.dtNo)) DT_ADDR.set(pl.dtNo, pl.addr); })); };
 const dtAddr = p => p.addr || DT_ADDR.get(p.no) || '';
@@ -4654,6 +4669,7 @@ function dtPopup(p, i){
     ${p.road ? `<small>Дорога: ${esc(p.road)}</small>` : ''}${p.bridge && p.bridge !== p.road ? `<small>Эстакада: ${esc(p.bridge)}</small>` : ''}${p.dist != null ? `<small>До оси дороги: ~${p.dist} м</small>` : ''}
     <small class="mono">${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}</small>
     ${p.cpAssignee ? `<small>Подрядчик: <b>🏢 ${esc(cpName(p.cpAssignee))}</b></small>` : ''}<small>${p.assignee ? `Исполнитель: <b style="color:${dtPersonColor(p.assignee)}">${esc(who(p.assignee))}</b>${p.assignedAt ? ` · назначил ${esc(who(p.assignedBy))}, ${esc(fmtDT(p.assignedAt))}` : ''}` : '<span class="dim">Исполнитель не назначен</span>'}</small>
+    ${isAdmin() ? (() => { const hit = S.jobs.map(j => [j, (j.places || []).find(pl => pl.dtNo === p.no)]).find(x => x[1]); return hit ? `<div class="row-g"><button class="btn sm" data-act="etjPt" data-id="${hit[0].id}|${hit[1].id}">${hit[1].doneAt ? '✓ Выполнена — открыть' : '✓ Отметить выполненной…'}</button></div>` : ''; })() : ''}
     ${canCheckDt() ? `<div class="row-g"><button class="btn sm primary" data-act="dtAssignOne" data-id="${esc(p.no)}">👤 ${p.assignee || p.cpAssignee ? 'Сменить исполнителя' : 'Назначить исполнителя'}</button></div>` : ''}
     ${canCheckDt() ? `<button class="linkish" data-act="dtSelOne" data-id="${esc(p.no)}">${dtSel.has(p.no) ? 'Убрать из выделения' : 'Добавить в выделение'}</button>` : ''}
     ${p.addedAt ? `<small class="dim">Добавлена вручную: ${esc(who(p.addedBy))}, ${esc(fmtDT(p.addedAt))}</small>` : ''}
@@ -9196,7 +9212,8 @@ function renderDrawer(){
         ${pl.assignee ? `<dt>Исполнитель</dt><dd>${esc(who(pl.assignee))}</dd>` : ''}
         ${pl.reportAt ? `<dt>Отчёт</dt><dd>${esc(who(pl.reportBy))}, ${esc(fmtDT(pl.reportAt))}</dd>` : ''}
         ${pl.d2 ? `<dt>Отчёт Д2</dt><dd>бригада <span class="mono">${esc(pl.d2.brigade || '')}</span>${pl.d2.link ? ` · <a href="${esc(pl.d2.link)}" target="_blank" rel="noopener">открыть в Д2</a>` : ''} <small class="dim">загружен ${esc(fmtDT(pl.d2.at))}</small></dd>` : ''}
-        <dt>Статус</dt><dd>${pl.doneAt ? `<span class="chip c-ok">Закрыта</span> ${esc(fmtDT(pl.doneAt))} · ${esc(who(pl.doneBy))}${pl.notWorking ? ' · <span class="chip c-bad">Не работает</span>' : ''}${isAdmin() ? ` ${armBtn('clear:' + pid, 'Удалить выполнение', 'placeClear', jid + '|' + pid, 'btn sm')}` : ''}` : '<span class="chip c-info">Не закрыта</span>'}</dd></dl>
+        <dt>Статус</dt><dd>${pl.doneAt ? `<span class="chip c-ok">Закрыта</span> ${esc(fmtDT(pl.doneAt))} · ${esc(plDoneWho(pl))}${pl.adminMark ? ` <small class="dim">· отметил администратор ${esc(who(pl.adminMark.by))} ${esc(fmtDT(pl.adminMark.at))}, без фото</small>` : ''}${pl.notWorking ? ' · <span class="chip c-bad">Не работает</span>' : ''}${isAdmin() ? ` ${armBtn('clear:' + pid, 'Удалить выполнение', 'placeClear', jid + '|' + pid, 'btn sm')}` : ''}` : '<span class="chip c-info">Не закрыта</span>'}</dd></dl>
+      ${isAdmin() && !pl.doneAt ? plAdminDoneBox(j, pl) : ''}
       ${(j.photoSpec || []).length ? `<div class="box"><h4>Нужные фото · ${r.got} из ${r.need}</h4>
         <ul class="slots">${j.photoSpec.map(n => `<li class="${ph[n] ? 'ok' : ''}"><div><b>${ph[n] ? '✓ ' : ''}${esc(n)}</b>${ph[n] ? `<small class="dim">${esc(who(ph[n].by))}, ${esc(fmtDT(ph[n].at))}</small>` : '<small class="dim">ещё нет фото</small>'}</div>
           ${ph[n] ? thumb(ph[n]) : ''}<div class="row-g">${upl(n, ph[n] ? 'Переснять' : 'Сфотографировать')}${ph[n] && can ? `<button class="btn sm ghost" data-act="placePhotoDel" data-id="${jid}|${pid}|${esc(n)}" aria-label="Удалить фото">✕</button>` : ''}</div></li>`).join('')}</ul></div>` : ''}
@@ -9274,7 +9291,7 @@ function renderDrawer(){
     const thumb = f => `<a href="/files/${f.id}" target="_blank" rel="noopener" class="thumb"><img src="/files/${f.id}" alt="${esc(f.name)}" loading="lazy"></a>`;
     const photosOf = pl => { const ph = pl.photos || {}; return [...(j.photoSpec || []).filter(n => ph[n]).map(n => ({ ...ph[n], cap: n })), ...(ph._extra || []).map(f => ({ ...f, cap: 'доп.' }))]; };
     const card = pl => { const P = photosOf(pl); return `<li class="jd">
-        <div class="jd-h"><div><b>${esc(pl.label || 'Точка')}</b><small class="dim">${esc(who(pl.doneBy))} · ${esc(fmtDT(pl.doneAt))}${pl.editedAt ? ' · изменено ' + esc(fmtDT(pl.editedAt)) : ''}</small></div>${pl.notWorking ? '<span class="chip c-bad">Не работает</span>' : '<span class="chip c-ok">Выполнена</span>'}</div>
+        <div class="jd-h"><div><b>${esc(pl.label || 'Точка')}</b><small class="dim">${esc(plDoneWho(pl))} · ${esc(fmtDT(pl.doneAt))}${pl.adminMark ? " · без фото, отметил администратор" : ""}${pl.editedAt ? ' · изменено ' + esc(fmtDT(pl.editedAt)) : ''}</small></div>${pl.notWorking ? '<span class="chip c-bad">Не работает</span>' : '<span class="chip c-ok">Выполнена</span>'}</div>
         ${pl.comment ? `<p class="jdesc" style="margin:0">${esc(pl.comment)}</p>` : ''}
         ${P.length ? `<div class="thumbs">${P.map(f => `<span class="tw" title="${esc(f.cap)}">${thumb(f)}<small class="dim">${esc(f.cap)}</small></span>`).join('')}</div>` : '<small class="dim">Фото нет</small>'}
         <div class="row-g"><button class="btn sm" data-act="openPlace" data-id="${j.id}|${pl.id}">${isAdmin() ? 'Изменить' : 'Подробнее'}</button>${isAdmin() ? armBtn('jdclear:' + pl.id, 'Удалить выполнение', 'placeClear', j.id + '|' + pl.id, 'btn sm') : ''}</div></li>`; };
@@ -10356,6 +10373,9 @@ async function act(el){
       } catch(e) { $('ferr').textContent = errText(e); el.disabled = false; }
       return;
     }
+    case 'placeAdminDone': { const [jid, pid] = id.split('|'), w = $('pad-who')?.value; if (!w) { $('ferr').textContent = 'Выберите, кто выполнил точку.'; return; }
+      try { const at = $('pad-at')?.value, r = await api('POST', `/api/jobs/${jid}/places/${pid}/admindone`, { who: w, at: at ? new Date(at).toISOString() : '', note: $('pad-note')?.value || '', notWorking: !!$('pad-nw')?.checked });
+        placeUpdate(jid, r.place); await refresh(); renderDrawer(); toast('Точка отмечена выполненной'); } catch(e) { $('ferr').textContent = errText(e); } return; }
     case 'placeClear': { const [jid, pid] = id.split('|'); try { const r = await api('DELETE', `/api/jobs/${jid}/places/${pid}/done`); placeUpdate(jid, r.place); await refresh(); renderDrawer(); toast('Выполнение удалено — точка снова у сотрудника' + (r.place.assignee ? ' «' + who(r.place.assignee) + '»' : '')); } catch(e) { toast(errText(e)); } return; }
     case 'placeNw': { const [jid, pid] = id.split('|'), pl = (jobOf(jid)?.places || []).find(x => x.id === pid); if (!pl) return;
       try { const r = await api('POST', `/api/jobs/${jid}/places/${pid}/done`, { notWorking: $('pl-nw').checked, comment: $('pl-comment') ? $('pl-comment').value : pl.comment || '' }); placeUpdate(jid, r.place); toast('Сохранено'); } catch(e) { const f = $('ferr'); if (f) f.textContent = errText(e); else toast(errText(e)); } return; }

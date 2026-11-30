@@ -2987,6 +2987,22 @@ async function apiInner(req, res, url) {
       j.updatedAt = at; j.updatedBy = user.id;
       saveDb(); return send(res, 200, { ok: true, place: pl, rev: db.rev });
     }
+    /* the administrator marks a point done for a worker or a contractor — without the photos: who did it, when, «не работает» */
+    if (p[5] === 'admindone' && m === 'POST') {
+      if (!adm) return fail(res, 403, 'Отметить выполнение без фото может только администратор');
+      const b = await readJsonBody(req) || {}, w = String(b.who || ''), now = new Date().toISOString();
+      const cp = w.startsWith('cp:') && db.counterparties[w.slice(3)] ? w.slice(3) : null, u = !cp && orgUsers().find(x => x.id === w && !x.sys);
+      if (!cp && !u) return fail(res, 400, 'Выберите, кто выполнил точку');
+      const t0 = Date.parse(b.at || ''), at = isFinite(t0) && t0 <= Date.now() + 6e4 ? new Date(t0).toISOString() : now;
+      Object.assign(pl, { doneAt: at, doneBy: u ? u.id : null, notWorking: !!b.notWorking, adminMark: { by: user.id, at: now, note: String(b.note || '').trim().slice(0, 1000) } });
+      if (cp) { pl.doneByCp = cp; pl.cpAssignee = pl.cpAssignee || cp; } else { delete pl.doneByCp; if (!pl.assignee) pl.assignee = u.id; }
+      if (b.note) pl.comment = String(pl.comment ? pl.comment + '\n' : '') + String(b.note).trim().slice(0, 1000);
+      j.updatedAt = now; j.updatedBy = user.id;
+      const all = j.places || [], left = all.filter(x => !x.doneAt).length;
+      if (!left && j.status !== 'done') Object.assign(j, { status: 'done', doneAt: now, doneBy: user.id });
+      else if (left && (j.status === 'new' || j.status === 'wait')) Object.assign(j, { status: 'work', startedAt: now, startedBy: user.id });
+      saveDb(); return send(res, 200, { ok: true, place: pl, left, status: j.status, rev: db.rev });
+    }
     if (p[5] === 'done' && m === 'POST') {
       const b = await readJsonBody(req), notWorking = !!b.notWorking;
       const missing = (j.photoSpec || []).filter(n => !pl.photos[n]);
@@ -3008,7 +3024,7 @@ async function apiInner(req, res, url) {
       if (!adm) return fail(res, 403, 'Удалить выполнение точки может администратор');
       const ph = pl.photos || {}, files = [...Object.entries(ph).filter(([k]) => k !== '_extra').map(([, f]) => f), ...(ph._extra || [])];
       for (const f of files) if (f && f.id && db.files[f.id]) { delete db.files[f.id]; try { fs.unlinkSync(path.join(filesDir(), f.id)); } catch {} }
-      ['doneAt', 'doneBy', 'notWorking', 'comment', 'editedAt', 'editedBy', 'reportAt', 'reportBy'].forEach(k => delete pl[k]); pl.photos = {};
+      ['doneAt', 'doneBy', 'doneByCp', 'adminMark', 'notWorking', 'comment', 'editedAt', 'editedBy', 'reportAt', 'reportBy'].forEach(k => delete pl[k]); pl.photos = {};
       pl.clearedAt = new Date().toISOString(); pl.clearedBy = user.id;
       if (j.status === 'done') { j.status = 'work'; j.doneAt = null; j.doneBy = null; }
       j.updatedAt = pl.clearedAt; j.updatedBy = user.id;
@@ -3140,7 +3156,7 @@ async function apiInner(req, res, url) {
       const j = db.jobs[id], c = cleanJob(patch), ck = Object.keys(c);
       // photos of a point taken for a list item that was renamed or removed become extra photos
       if (c.photoSpec) { const keep = new Set(c.photoSpec); for (const pl of (c.places || j.places || [])) { const src = (j.places || []).find(x => x.id === pl.id) || pl; const ph = src.photos; if (!ph) continue; for (const k of Object.keys(ph)) if (k !== '_extra' && !keep.has(k)) { ph._extra = [...(ph._extra || []), { ...ph[k], name: k + ' — ' + (ph[k].name || 'фото') }].slice(-20); delete ph[k]; } } }
-      if (c.places) { const old = new Map((j.places || []).map(x => [x.id, x])); c.places.forEach(x => { const o = old.get(x.id); if (o) { ['photos', 'comment', 'reportAt', 'reportBy', 'doneAt', 'doneBy', 'notWorking', 'editedAt', 'editedBy', 'orig', 'moves', 'movedAt', 'movedBy', 'moveNote'].forEach(k => { if (o[k] !== undefined) x[k] = o[k]; }); if (x.ptype === undefined && o.ptype) x.ptype = o.ptype; if (x.addr === undefined && o.addr) x.addr = o.addr; } if (x.addr === '') delete x.addr; }); }
+      if (c.places) { const old = new Map((j.places || []).map(x => [x.id, x])); c.places.forEach(x => { const o = old.get(x.id); if (o) { ['photos', 'comment', 'reportAt', 'reportBy', 'doneAt', 'doneBy', 'notWorking', 'editedAt', 'editedBy', 'orig', 'moves', 'movedAt', 'movedBy', 'moveNote', 'doneByCp', 'adminMark'].forEach(k => { if (o[k] !== undefined) x[k] = o[k]; }); if (x.ptype === undefined && o.ptype) x.ptype = o.ptype; if (x.addr === undefined && o.addr) x.addr = o.addr; } if (x.addr === '') delete x.addr; }); }
       const other = ck.filter(k => !JOB_WORKER_FIELDS.includes(k));
       if (other.length ? !mayEditJob(user, j) : !(mayEditJob(user, j) || onJob(user, j))) return fail(res, 403, 'Недостаточно прав');
       if ('title' in c && !c.title) return fail(res, 400, 'Укажите название проекта');
