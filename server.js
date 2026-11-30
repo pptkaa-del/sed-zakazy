@@ -517,9 +517,9 @@ function fileUsage(){
     for (const r of Object.values(db.receipts || {})) add(r.file && r.file.id, `Накладная № ${r.number || '—'}`);
     for (const t of Array.isArray(db.etasks) ? db.etasks : []) for (const f of [...Object.values(t.photos || {}), ...(t.extra || [])]) add(f && f.id, `Фото задачи сотрудникам № ${t.no || ''}`);
     for (const j of Object.values(db.jobs || {})) {
-      for (const f of j.docs || []) add(f.id, `Работа № ${j.no || ''} · ${j.title || ''}`);
-      for (const x of j.buy || []) for (const f of x.files || []) add(f.id, `Купить · работа № ${j.no || ''}`);
-      for (const pl of j.places || []) for (const v of Object.values(pl.photos || {})) for (const f of [].concat(v || [])) add(f && (f.id || f), `Фото точки · работа № ${j.no || ''}`);
+      for (const f of j.docs || []) add(f.id, `${j.title || ''}`);
+      for (const x of j.buy || []) for (const f of x.files || []) add(f.id, `Купить · ${j.title || ''}`);
+      for (const pl of j.places || []) for (const v of Object.values(pl.photos || {})) for (const f of [].concat(v || [])) add(f && (f.id || f), `Фото точки · ${j.title || ''}`);
     }
     for (const o of Object.values(db.orders || {})) { for (const f of o.specs || []) add(f.id, `Заказ ${o.number || ''}`); for (const p2 of o.products || []) for (const f of p2.files || []) add(f.id, `Изделие ${p2.name || ''} · заказ ${o.number || ''}`); }
     for (const n of db.notes || []) for (const f of n.files || []) add(f.id, n.type === 'shared' ? 'Общая задача' : 'Заметка');
@@ -1624,7 +1624,7 @@ async function apiInner(req, res, url) {
       if (!title) return 'Напишите название справочника';
       if (!text && !files.length) return 'Загрузите файл или внесите текст';
       const s0 = b.scope || {}; let scope;
-      if (s0.type === 'job') { const j = db.jobs[s0.jobId]; if (!j) return 'Выберите проект'; scope = { type: 'job', jobId: s0.jobId, name: `№ ${j.no || ''} · ${j.title || ''}` }; }
+      if (s0.type === 'job') { const j = db.jobs[s0.jobId]; if (!j) return 'Выберите проект'; scope = { type: 'job', jobId: s0.jobId, name: `${j.title || ''}` }; }
       else if (s0.type === 'other') { const name = txt(s0.name, 200); if (!name) return 'Впишите, к чему относится справочник'; scope = { type: 'other', name }; }
       else scope = { type: 'common', name: 'Общая информация' };
       const restricted = !!b.restricted, viewers = restricted ? [...new Set((Array.isArray(b.viewers) ? b.viewers : []).filter(id => orgUsers().some(u => u.id === id && !u.sys)))] : [];
@@ -2489,7 +2489,7 @@ async function apiInner(req, res, url) {
   /* write-off list for an order: Excel with highlighting */
   if ((p[1] === 'orders' || p[1] === 'jobs') && p[3] === 'writeoff-table.xlsx' && m === 'GET') {
     const o = woDoc(p[1], p[2]); if (!o) return fail(res, 404, 'Не найдено');
-    const buf = writeoffPlainXlsx(o), name = `Таблица списания ${o.number || ''} ${o.title || ''}`.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 90) + '.xlsx';
+    const buf = writeoffPlainXlsx(o), name = `Таблица списания ${/^работа/.test(o.number || '') ? '' : o.number || ''} ${o.title || ''}`.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 90) + '.xlsx';
     res.writeHead(200, { ...SEC_HEADERS, 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       'Content-Disposition': `attachment; filename="writeoff-table.xlsx"; filename*=UTF-8''${encodeURIComponent(name)}`, 'Content-Length': buf.length, 'Cache-Control': 'no-store' });
     return res.end(buf);
@@ -2498,7 +2498,7 @@ async function apiInner(req, res, url) {
     const o = woDoc(p[1], p[2]);
     if (!o) return fail(res, 404, 'Не найдено');
     const buf = writeoffXlsx(o);
-    const name = `Списание ${o.number || ''} ${o.title || ''}`.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 90) + '.xlsx';
+    const name = `Списание ${/^работа/.test(o.number || '') ? '' : o.number || ''} ${o.title || ''}`.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 90) + '.xlsx';
     res.writeHead(200, { ...SEC_HEADERS, 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       'Content-Disposition': `attachment; filename="writeoff.xlsx"; filename*=UTF-8''${encodeURIComponent(name)}`, 'Content-Length': buf.length, 'Cache-Control': 'no-store' });
     return res.end(buf);
@@ -3551,7 +3551,7 @@ function woApply(col, id, map, user) {
     // lines that are short are written off as much as there is on the books (the rest is «не хватает»)
     const target = col === 'jobs' ? db.jobs[id] : o, at = new Date().toISOString(), prev = woTaken(target), next = {};
     lines.forEach(L => { if (L.stockId && L.take > 0) next[L.stockId] = r3((next[L.stockId] || 0) + L.take); });
-    const what = col === 'jobs' ? `работе № ${target.no || ''} · ${target.title || ''}` : `заказу ${o.number || ''} · ${o.title || ''}`;
+    const what = col === 'jobs' ? `работе «${target.title || ''}»` : `заказу ${o.number || ''} · ${o.title || ''}`;
     for (const sid of new Set([...Object.keys(prev), ...Object.keys(next)])) {
       const it = db.stock[sid], d = r3((next[sid] || 0) - (prev[sid] || 0)); if (!it || !d) continue;
       it.acctQty = r3((Number(it.acctQty) || 0) - d);
@@ -3715,7 +3715,7 @@ function writeoffXlsx(o) {
   const info = [
     [{ v: 'Списание материалов', s: 10 }],
     [],
-    ['Основание', job ? `Работа ${String(o.number || '').replace(/^работа\s*/, '')} · ${o.title || ''}` : `Заказ на производство ${o.number || ''} · ${o.title || ''}`],
+    ['Основание', job ? `${o.title || ''}` : `Заказ на производство ${o.number || ''} · ${o.title || ''}`],
     ...(ord ? [['Заказ на производство', `${ord.number || ''} · ${ord.title || ''}`]] : []),
     ...(cp || o.customer ? [['Заказчик', cp ? cp.name : o.customer]] : []),
     ...(woFullOn(o) ? [['Состав списка', 'на весь объём (изделия заказа не учитываются)']] : []),
@@ -3763,7 +3763,7 @@ function writeoffPlainXlsx(o) {
   // exactly the lines of the list, in its order; «Списано» — what the saved write-off took (or what will be taken)
   // by the current list and the books (with what this order already took): exactly what the window shows
   const rows = lines.map(L => ({ name: L.name, unit: L.unit || 'шт', need: L.need, got: L.take, short: r3(Math.max(0, L.need - L.take)) }));
-  const what = /^работа/.test(o.number || '') ? `Работа ${String(o.number || '').replace(/^работа\s*/, '')} · ${o.title || ''}` : `Заказ ${o.number || ''} · ${o.title || ''}`;
+  const what = /^работа/.test(o.number || '') ? `${o.title || ''}` : `Заказ ${o.number || ''} · ${o.title || ''}`;
   const t = [
     [{ v: 'Списание материалов — ' + what, s: 10 }],
     [saved ? `Списание сохранено ${fmt(wb.at)}` : 'Список ещё не сохранён — в столбце «Списано» показано, сколько спишется'],
