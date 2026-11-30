@@ -1828,17 +1828,17 @@ function animateView(el){
   clearTimeout(enterTimer); enterTimer = setTimeout(() => el.classList.remove('enter'), 700);
 }
 /* tabs and sub-tabs that an organization (and a user) may be shown; hidden ones are kept as a list of keys «tab» / «tab:sub» */
-const SECTIONS_UI = [['works', 'Работы', [['works', 'Работы']]], ['prodscr', 'Экран производства', []], ['stock', 'Учётка', [['stock', 'Склад'], ['inc', 'Приходы'], ['wo', 'Списание материалов'], ['pay', 'Счета'], ['checks', 'Чеки'], ['trips', 'Путевые листы']]],
+const SECTIONS_UI = [['works', 'Работы', [['works', 'Работы']]], ['prodscr', 'Экран производства', []], ['stock', 'Учётка', [['stock', 'Склад'], ['prods', 'Изделия'], ['inc', 'Приходы'], ['wo', 'Списание материалов'], ['pay', 'Счета'], ['checks', 'Чеки'], ['trips', 'Путевые листы']]],
   ['cps', 'Контрагенты'], ['staff', 'Сотрудники'], ['staffp', 'По проектам'], ['plan', 'План-график'], ['dt', 'Карта объектов'], ['devs', 'Разработки'], ['etasks', 'Задачи сотрудникам'], ['msgs', 'Сообщения'], ['notes', 'Мои задачи', [['task', 'Собственные'], ['shared', 'Общие задачи']]], ['transport', 'Транспорт', [['cars', 'Транспорт'], ['parts', 'Запчасти']]], ['refs', 'Справочники и инструменты', [['list', 'Справочники'], ['draw', 'Рисовалка'], ['vault', 'Личное хранилище'], ['labels', 'Печать этикеток'], ['netshare', 'Сетевая папка'], ['ssh', 'SSH-консоль'], ['est', 'Быстрая смета'], ['calc', 'Калькуляторы'], ['mods', 'Дополнительные модули']]]];
 const can = key => { const H = (me && me.hide) || [], top = key.split(':')[0]; return !H.includes(key) && !H.includes(top); };
 // a tab of the menu is shown when it is open and at least one of its sub-tabs is
 const tabOpen = top => { const g = SECTIONS_UI.find(x => x[0] === top); return can(top) && (!g || !g[2] || !g[2].length || g[2].some(([s]) => can(top + ':' + s))); };   // a tab without sub-tabs is open by itself
-const VIEW_KEY = { etasks: 'etasks', msgs: 'msgs', prodscr: 'prodscr', works: 'works:works', orders: 'works:works', labels: 'refs:labels', stock: 'stock:stock', inc: 'stock:inc', wo: 'stock:wo', pay: 'stock:pay', cps: 'cps', staff: 'staff', staffp: 'staffp', plan: 'plan', dt: 'dt', devs: 'devs', notes: 'notes', transport: 'transport:cars', tparts: 'transport:parts', refs: 'refs:list', draw: 'refs:draw', vault: 'refs:vault', netshare: 'refs:netshare', est: 'refs:est', calc: 'refs:calc', ssh: 'refs:ssh', snmap: 'refs:mods', match: 'refs:mods', d2: 'refs:mods', mods: 'refs:mods' };
+const VIEW_KEY = { etasks: 'etasks', msgs: 'msgs', prodscr: 'prodscr', works: 'works:works', orders: 'works:works', labels: 'refs:labels', stock: 'stock:stock', prods: 'stock:prods', inc: 'stock:inc', wo: 'stock:wo', pay: 'stock:pay', cps: 'cps', staff: 'staff', staffp: 'staffp', plan: 'plan', dt: 'dt', devs: 'devs', notes: 'notes', transport: 'transport:cars', tparts: 'transport:parts', refs: 'refs:list', draw: 'refs:draw', vault: 'refs:vault', netshare: 'refs:netshare', est: 'refs:est', calc: 'refs:calc', ssh: 'refs:ssh', snmap: 'refs:mods', match: 'refs:mods', d2: 'refs:mods', mods: 'refs:mods' };
 // «Чеки» and «Путевые листы» of field staff and of a transport organization are always theirs; an office user may have them hidden
 const ckView = v => (v === 'checks' || v === 'trips') && !isWorker() && !transMode();
 const viewOk = v => ckView(v) ? can('stock:' + v) : !VIEW_KEY[v] || (v === 'notes' ? tabOpen('notes') : can(VIEW_KEY[v]));
 // the first open sub-tab of «Учётка» (or none — then the tab is not shown)
-const stockFirst = () => [...['stock', 'inc', 'wo', 'pay'].filter(k => can('stock:' + k) && (k !== 'wo' || canWo())), ...(can('cps') ? ['cps'] : []), ...['checks', 'trips'].filter(k => can('stock:' + k))][0] || '';
+const stockFirst = () => [...['stock', 'prods', 'inc', 'wo', 'pay'].filter(k => can('stock:' + k) && (k !== 'wo' || canWo())), ...(can('cps') ? ['cps'] : []), ...['checks', 'trips'].filter(k => can('stock:' + k))][0] || '';
 // the checkbox tree of the organization and user forms: checked — shown; what the organization hides is not offered to its users
 function secTree(hide, orgHide){
   hide = hide || []; orgHide = orgHide || [];
@@ -1847,7 +1847,7 @@ function secTree(hide, orgHide){
 }
 const secHide = root => [...root.querySelectorAll('[data-sec]')].filter(i => !i.checked).map(i => i.dataset.sec);
 /* «Склад»: the warehouse, the write-off lists and the invoices in one tab */
-const STOCK_VIEWS = ['stock', 'inc', 'wo', 'pay'];
+const STOCK_VIEWS = ['stock', 'prods', 'inc', 'wo', 'pay'];
 // a manager: «Загрузить чек» is a sub-tab of «Склад»; «Разработки» — of «Задачи»; «План-график», «По проектам», «Сотрудники» — of «Планирование и аналитика»
 const PLAN_VIEWS = ['plan', 'staffp', 'staff'];
 const inStockGroup = v => STOCK_VIEWS.includes(v) || (['checks', 'trips', 'cps'].includes(v) && !isWorker());
@@ -1942,12 +1942,28 @@ function vAdmFiles(){
         <td class="jt-a">${f.used.length ? '' : armBtn('af:' + f.id, 'Удалить', 'afDel', f.id, 'btn sm')}</td></tr>`).join('')}
     </tbody></table></section>` : `<div class="empty"><h3>${L.length ? 'Ничего не найдено' : 'Файлов пока нет'}</h3>${L.length ? 'Измените поиск или фильтр.' : 'Здесь появятся все файлы, загруженные в организацию: счета, накладные, документы работ, фото, картинки этикеток.'}</div>`}`;
 }
+/* «Учётка» → «Изделия»: the catalogue of products — the composition (warehouse positions), the cost by the warehouse prices,
+   where they are used; create, change, create on the basis of another, delete */
+function vProds(){
+  const q = normName(ui.prQ || ''), ed = canEdit(), used = id => S.orders.filter(o => (o.products || []).some(p => p.productId === id)).length;
+  const cost = p => { let t = 0, all = true; (p.components || []).forEach(c => { const it = stockFor(c), pr = it && it.price != null ? Number(it.price) : null; if (pr == null) all = false; else t += pr * (Number(c.qty) || 0); }); return { t, all }; };
+  const L = S.products.filter(p => !q || normName(p.name + ' ' + (p.note || '') + ' ' + (p.components || []).map(c => c.name).join(' ')).includes(q)).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  return `<div class="toolbar"><span data-keep style="display:contents"><input class="in" id="pr-q" type="search" value="${esc(ui.prQ || '')}" placeholder="Поиск: изделие или компонент" aria-label="Поиск изделия" style="flex:1 1 260px"></span>${ed ? '<button class="btn primary" data-act="catNew">+ Новое изделие</button>' : ''}<span class="dim">Изделий: ${S.products.length}</span></div>
+    ${L.length ? `<div class="tblwrap card" style="padding:0"><table class="comp"><thead><tr><th>Изделие</th><th class="r">Компонентов</th><th>Ед.</th><th class="r">Себестоимость</th><th class="r">В заказах</th><th></th></tr></thead><tbody>
+      ${L.map(p => { const C = p.components || [], k = cost(p), base = p.basedOn && S.products.find(x => x.id === p.basedOn);
+        return `<tr><td><b>${esc(p.name)}</b>${base ? `<small class="dim" style="display:block">на основании «${esc(base.name)}»</small>` : ''}${p.note ? `<small class="dim" style="display:block">${esc(p.note)}</small>` : ''}
+          ${C.length ? `<details><summary class="dim" style="cursor:pointer;font-size:13px">Состав</summary><table class="comp" style="margin-top:6px"><thead><tr><th>Компонент</th><th class="r">Кол-во</th><th>Ед.</th><th class="r">Факт / бух. остаток</th></tr></thead><tbody>${C.map(c => { const it = stockFor(c); return `<tr><td>${esc(c.name)}</td><td class="r mono">${fmtQty(c.qty)}</td><td>${esc(c.unit || it?.unit || 'шт')}</td><td class="r mono">${it ? fmtQty(it.qty) + ' / ' + fmtQty(it.acctQty) : '<span class="bad-t">нет на складе</span>'}</td></tr>`; }).join('')}</tbody></table></details>` : ''}</td>
+          <td class="r mono">${C.length}</td><td>${esc(p.unit || 'шт')}</td><td class="r mono">${C.length ? money(k.t) + (k.all ? '' : ' <small class="dim" title="Не у всех компонентов есть цена на складе">*</small>') : '—'}</td><td class="r mono">${used(p.id) || '—'}</td>
+          <td class="nowrap">${ed ? `<button class="btn sm" data-act="catEdit" data-id="${p.id}">Изменить</button> <button class="btn sm" data-act="catBase" data-id="${p.id}">На основании</button> ${armBtn('cat:' + p.id, 'Удалить', 'catDel', p.id, 'btn sm')}` : `<button class="btn sm" data-act="catEdit" data-id="${p.id}">Открыть</button>`}</td></tr>`; }).join('')}
+      </tbody></table></div><small class="dim">Себестоимость — по ценам склада; * — у части компонентов цены нет.</small>`
+      : `<div class="empty"><h3>${S.products.length ? 'Ничего не найдено' : 'Изделий пока нет'}</h3>${S.products.length ? 'Измените поиск.' : 'Создайте изделие: наименование и компоненты со склада. Изделия добавляются в заказы на производство.'}</div>`}`;
+}
 const canWo = () => isHead() || me?.role === 'accountant';
 function stockTabs(){
   if (transMode()) return `<nav class="seg stabs" aria-label="Разделы учётки">${[['cps', 'Клиенты'], ['checks', 'Чеки'], ['trips', 'Путевые листы']].map(([k, l]) => `<a href="#${k}" class="${ui.view === k ? 'on' : ''}">${l}</a>`).join('')}</nav>`;
   const n = S.invoices.filter(i => i.status === 'topay').length;
   const inc = S.invoices.filter(i => incState(i) === 'wait').length;
-  const T = [['stock', 'Склад'], ['inc', 'Приходы'], ...(canWo() ? [['wo', 'Списание материалов']] : []), ['pay', 'Счета']].filter(([k]) => can('stock:' + k)).concat(isWorker() ? [] : [...(can('cps') ? [['cps', 'Контрагенты']] : []), ...[['checks', 'Чеки'], ['trips', 'Путевые листы']].filter(([k]) => can('stock:' + k))]);
+  const T = [['stock', 'Склад'], ['prods', 'Изделия'], ['inc', 'Приходы'], ...(canWo() ? [['wo', 'Списание материалов']] : []), ['pay', 'Счета']].filter(([k]) => can('stock:' + k)).concat(isWorker() ? [] : [...(can('cps') ? [['cps', 'Контрагенты']] : []), ...[['checks', 'Чеки'], ['trips', 'Путевые листы']].filter(([k]) => can('stock:' + k))]);
   return `<nav class="seg stabs" aria-label="Разделы учётки">${T.map(([k, l]) => `<a href="#${k}" class="${ui.view === k ? 'on' : ''}" ${ui.view === k ? 'aria-current="page"' : ''}>${l}${k === 'pay' && n ? ` <span class="badge">${n}</span>` : k === 'inc' && inc ? ` <span class="badge" title="Ждут оприходования">${inc}</span>` : ''}</a>`).join('')}</nav>`;
 }
 function w98Update(){
@@ -1984,7 +2000,7 @@ function render(){
   if (onMap) { V.innerHTML = ''; if (changed) animateView($('mapView')); return renderMap(); }
   if (onDt) { V.innerHTML = ''; if (changed) animateView($('dtView')); return renderDt(); }
   if (onW) { V.innerHTML = ''; if (changed) { animateView($('wView')); wFitted = false; } return renderW(); }
-  V.innerHTML = IP_VIEWS.includes(ui.view) ? vIp(ui.view) : (inStockGroup(ui.view) ? stockTabs() : PLAN_VIEWS.includes(ui.view) && !isWorker() ? planTabs() : ui.view === 'devs' && !isWorker() ? notesTabsBar('devs') : ADMIN_VIEWS.includes(ui.view) ? adminTabs() : TR_VIEWS.includes(ui.view) ? trTabs() : REF_VIEWS.includes(ui.view) ? refTabs() : '') + (ui.view === 'draw' ? vDraw() : ui.view === 'vault' ? vVault() : ui.view === 'netshare' ? vNetshare() : ui.view === 'ssh' ? vSsh() : ui.view === 'snmap' ? modsBar('snmap') + vSnmap() : ui.view === 'match' ? modsBar('match') + vMatch() : ui.view === 'd2' ? modsBar('d2') + (isHead() ? vD2() : '<div class="empty">Модуль для руководителя</div>') : ui.view === 'mods' ? vMods() : ui.view === 'admInit' ? vAdmInit() : ui.view === 'reqeq' ? vReqEq() : ui.view === 'tor' ? vTor() : ui.view === 'disp' ? vDisp() : ui.view === 'trep' ? vTrep() : ui.view === 'tmine' ? vTmine() : ui.view === 'trips' ? vTrips() : ui.view === 'refs' ? vRefs() : ui.view === 'checks' ? vChecks() : ui.view === 'transport' ? vTransport() : ui.view === 'tparts' ? vParts() : ui.view === 'wover' ? vWOver() : ui.view === 'reqdocs' ? vReqDocs() : ui.view === 'mytasks' ? vWorkerMy() : ui.view === 'msgs' ? vMsgs() : ui.view === 'etasks' ? vETasks() : ui.view === 'est' ? vEst() : ui.view === 'calc' ? vCalc() : ui.view === 'prodscr' ? vProdScr() : ui.view === 'admFiles' ? vAdmFiles() : ui.view === 'audit' ? vAudit() : ui.view === 'orgreq' ? vOrgReq() : ui.view === 'pay' ? vPay() : ui.view === 'plan' ? vPlan() : ui.view === 'users' ? vUsers() : ui.view === 'cps' ? vCps() : ui.view === 'works' ? vWorkList() : ui.view === 'stock' ? vStock() : ui.view === 'orgs' ? vOrgs() : ui.view === 'trials' ? vTrials() : ui.view === 'server' ? vServer() : ui.view === 'notes' ? vNotes() : ui.view === 'wo' ? vWoList() : ui.view === 'staff' ? vStaff() : ui.view === 'staffp' ? vStaffProj() : ui.view === 'req' ? vReq() : ui.view === 'labels' ? vLabels() : ui.view === 'devs' ? vDevs() : ui.view === 'inc' ? vIncView() : vOrders());
+  V.innerHTML = IP_VIEWS.includes(ui.view) ? vIp(ui.view) : (inStockGroup(ui.view) ? stockTabs() : PLAN_VIEWS.includes(ui.view) && !isWorker() ? planTabs() : ui.view === 'devs' && !isWorker() ? notesTabsBar('devs') : ADMIN_VIEWS.includes(ui.view) ? adminTabs() : TR_VIEWS.includes(ui.view) ? trTabs() : REF_VIEWS.includes(ui.view) ? refTabs() : '') + (ui.view === 'draw' ? vDraw() : ui.view === 'vault' ? vVault() : ui.view === 'netshare' ? vNetshare() : ui.view === 'ssh' ? vSsh() : ui.view === 'snmap' ? modsBar('snmap') + vSnmap() : ui.view === 'match' ? modsBar('match') + vMatch() : ui.view === 'd2' ? modsBar('d2') + (isHead() ? vD2() : '<div class="empty">Модуль для руководителя</div>') : ui.view === 'mods' ? vMods() : ui.view === 'admInit' ? vAdmInit() : ui.view === 'reqeq' ? vReqEq() : ui.view === 'tor' ? vTor() : ui.view === 'disp' ? vDisp() : ui.view === 'trep' ? vTrep() : ui.view === 'tmine' ? vTmine() : ui.view === 'trips' ? vTrips() : ui.view === 'refs' ? vRefs() : ui.view === 'checks' ? vChecks() : ui.view === 'transport' ? vTransport() : ui.view === 'tparts' ? vParts() : ui.view === 'wover' ? vWOver() : ui.view === 'reqdocs' ? vReqDocs() : ui.view === 'mytasks' ? vWorkerMy() : ui.view === 'msgs' ? vMsgs() : ui.view === 'etasks' ? vETasks() : ui.view === 'est' ? vEst() : ui.view === 'calc' ? vCalc() : ui.view === 'prodscr' ? vProdScr() : ui.view === 'admFiles' ? vAdmFiles() : ui.view === 'audit' ? vAudit() : ui.view === 'orgreq' ? vOrgReq() : ui.view === 'pay' ? vPay() : ui.view === 'plan' ? vPlan() : ui.view === 'users' ? vUsers() : ui.view === 'cps' ? vCps() : ui.view === 'works' ? vWorkList() : ui.view === 'stock' ? vStock() : ui.view === 'orgs' ? vOrgs() : ui.view === 'trials' ? vTrials() : ui.view === 'server' ? vServer() : ui.view === 'notes' ? vNotes() : ui.view === 'wo' ? vWoList() : ui.view === 'staff' ? vStaff() : ui.view === 'staffp' ? vStaffProj() : ui.view === 'req' ? vReq() : ui.view === 'labels' ? vLabels() : ui.view === 'devs' ? vDevs() : ui.view === 'prods' ? vProds() : ui.view === 'inc' ? vIncView() : vOrders());
   if (changed) animateView(V);
   if (ui.view === 'draw') setTimeout(initDraw, 0);
   if (V.querySelector('.wtable')) wlClamp();
@@ -2975,7 +2991,7 @@ async function cpSave(how){
       msg = `Сохранено как новое изделие «${name}»`;
     } else if (c.id) { await upd('products', c.id, data); msg = 'Изделие сохранено'; }
     else { await add('products', { ...data, basedOn: c.basedOn || null, createdAt: new Date().toISOString() }); msg = 'Изделие создано'; }
-    const back = c.mode === 'order' ? null : 'catalog';
+    const back = c.mode === 'order' || ui.view === 'prods' ? null : 'catalog';
     ui.cp = null; if (back) openDrawer('catalog'); else closeDrawer(); render();
     toast(msg + (added ? ` · на склад добавлено новых позиций: ${added}` : ''));
   } catch(e) { fail(errText(e)); }
@@ -8963,7 +8979,7 @@ function renderDrawer(){
       <div class="row-g">${!ed ? '' : mode === 'job' ? `<button class="btn primary" data-act="cpSave" data-id="job">Сохранить материалы</button>` : mode === 'order'
         ? `<button class="btn primary" data-act="cpSave" data-id="order">Сохранить в заказе</button><button class="btn" data-act="cpSave" data-id="new">Сохранить как новое изделие</button>`
         : `<button class="btn primary" data-act="cpSave" data-id="cat">${c.id ? 'Сохранить' : 'Создать изделие'}</button>`}
-        <button class="btn" data-act="${mode === 'job' ? 'openJob' : mode === 'order' ? 'close' : 'catalog'}" data-id="${mode === 'job' ? c.jid : ''}">${mode === 'job' ? '← К работе' : mode === 'order' ? 'Отмена' : '← К списку изделий'}</button></div>
+        <button class="btn" data-act="${mode === 'job' ? 'openJob' : mode === 'order' || ui.view === 'prods' ? 'close' : 'catalog'}" data-id="${mode === 'job' ? c.jid : ''}">${mode === 'job' ? '← К работе' : mode === 'order' ? 'Отмена' : ui.view === 'prods' ? 'Закрыть' : '← К списку изделий'}</button></div>
     </div>`;
     cpResults();
   }
@@ -10676,7 +10692,7 @@ async function act(el){
     case 'catEdit': { const p = S.products.find(x => x.id === id); return p && cpOpen('cat', p); }
     case 'catBase': { const p = S.products.find(x => x.id === id); return p && cpOpen('base', p); }
     case 'catDel': { const n = S.orders.filter(o => (o.products || []).some(p => p.productId === id)).length;
-      try { await api('DELETE', '/api/products/' + id); await refresh(); renderDrawer(); toast('Изделие удалено' + (n ? ` — в ${n} заказах оно остаётся с прежним составом` : '')); } catch(e) { toast(errText(e)); } return; }
+      try { await api('DELETE', '/api/products/' + id); await refresh(); if (ui.drawer) renderDrawer(); render(); toast('Изделие удалено' + (n ? ` — в ${n} заказах оно остаётся с прежним составом` : '')); } catch(e) { toast(errText(e)); } return; }
     case 'prodMod': { const [oid, pid] = id.split('|'), p = prodOf(oid, pid); if (!p) return; return cpOpen('order', p, { oid, pid, productId: p.productId || null }); }
     case 'cpAdd': { cpRead(); const it = S.stock.find(x => x.id === id); if (!it) return; const ex = ui.cp.components.find(c => c.stockId === it.id);
       if (ex) toast('Эта позиция уже в составе — измените количество'); else ui.cp.components.push({ id: uid(), stockId: it.id, name: it.name, qty: 1, unit: it.unit || 'шт' });
@@ -10912,6 +10928,7 @@ document.addEventListener('input', e => {
   if (t.id === 'sh-new') { ui.shText = t.value; return; }
   if (t.classList.contains('cpq') && ui.cp) { ui.cp.components[Number(t.dataset.i)].qty = t.value; return; }
   if (t.classList.contains('cpu') && ui.cp) { ui.cp.components[Number(t.dataset.i)].unit = t.value; return; }
+  if (t.id === 'pr-q') { ui.prQ = t.value; const pos = t.selectionStart; $('view').innerHTML = stockTabs() + vProds(); const n = $('pr-q'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch(e) {} } return; }
   if (t.id === 'cat-q') { ui.catQ = t.value; const pos = t.selectionStart; renderDrawer(); const n = $('cat-q'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } return; }
   if (t.id === 'note-new') { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; return; }
   if (t.dataset.ln) { const [k, n, f] = t.dataset.ln.split('|'), L = ui[k]?.[Number(n)]; if (!L) return; L[f] = t.value; if (f === 'qty' || f === 'price') { const e2 = $('lnsum-' + k); if (e2) e2.innerHTML = lnSum(k); } if (f === 'name') { L.stockId = null; const c = document.querySelector(`#ln-${k} [data-m="${n}"]`); if (c) c.innerHTML = matchCell(L);
@@ -11261,10 +11278,10 @@ function route(){
     : transMode() ? (transViews().includes(h) ? h : h === 'stock' && !isWorker() ? 'cps' : transViews()[0])
     : reqMode() ? (h === 'reqdocs' || (h === 'reqeq' && isExec()) || (['users', 'admFiles', 'audit'].includes(h) && me.role === 'admin') ? h : 'req')
     : isWorker() ? (['wwork', 'wdone', 'devs', 'mytasks', 'prodscr', 'wover', 'checks', 'trips', 'refs', 'draw', 'vault', 'netshare', 'est', 'calc', 'mods', 'snmap', 'match'].includes(h) && viewOk(h) ? h : REF_VIEWS.includes(h) && refTabsList().length ? refTabsList()[0][0] : 'wwork')
-    : ['works','orders','stock','inc','cps','pay','plan','dt','labels','devs'].includes(h) || (ADMIN_VIEWS.includes(h) && !h.startsWith('req') && me?.role === 'admin') || (h === 'notes' && !isWorker()) || (h === 'wo' && (isHead() || me?.role === 'accountant')) || (['staff', 'staffp', 'transport', 'tparts'].includes(h) && isHead()) || (h === 'prodscr' && viewOk(h)) || h === 'checks' || h === 'trips' || REF_VIEWS.includes(h) ? h : (startViews().some(([k]) => k === PREFS.start) ? PREFS.start : 'works');
+    : ['works','orders','stock','prods','inc','cps','pay','plan','dt','labels','devs'].includes(h) || (ADMIN_VIEWS.includes(h) && !h.startsWith('req') && me?.role === 'admin') || (h === 'notes' && !isWorker()) || (h === 'wo' && (isHead() || me?.role === 'accountant')) || (['staff', 'staffp', 'transport', 'tparts'].includes(h) && isHead()) || (h === 'prodscr' && viewOk(h)) || h === 'checks' || h === 'trips' || REF_VIEWS.includes(h) ? h : (startViews().some(([k]) => k === PREFS.start) ? PREFS.start : 'works');
   if (!me?.sys && !reqMode() && !transMode() && !viewOk(ui.view)) {
     const top = (VIEW_KEY[ui.view] || '').split(':')[0], g = SECTIONS_UI.find(x => x[0] === top);
-    const sub = g && g[2] && g[2].map(([x]) => ({ works: 'works', labels: 'labels', stock: 'stock', inc: 'inc', wo: 'wo', pay: 'pay', list: 'refs', draw: 'draw', vault: 'vault', netshare: 'netshare', ssh: 'ssh', est: 'est', calc: 'calc', mods: 'mods', checks: 'checks', trips: 'trips' })[x]).find(x => x && viewOk(x) && (x !== 'wo' || canWo()));
+    const sub = g && g[2] && g[2].map(([x]) => ({ works: 'works', labels: 'labels', stock: 'stock', prods: 'prods', inc: 'inc', wo: 'wo', pay: 'pay', list: 'refs', draw: 'draw', vault: 'vault', netshare: 'netshare', ssh: 'ssh', est: 'est', calc: 'calc', mods: 'mods', checks: 'checks', trips: 'trips' })[x]).find(x => x && viewOk(x) && (x !== 'wo' || canWo()));
     ui.view = sub || (isWorker() ? 'wwork' : (startViews().map(([k]) => k).find(viewOk) || 'notes'));
     try { history.replaceState(null, '', '#' + ui.view); } catch(e) {}
   }
