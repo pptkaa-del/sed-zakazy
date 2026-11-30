@@ -2789,7 +2789,7 @@ async function apiInner(req, res, url) {
       vat: ['20', '10', '0', 'none', 'in20'].includes(String(b.vat ?? o.vat ?? 'none')) ? String(b.vat ?? o.vat ?? 'none') : 'none',
       basis: str(b.basis ?? o.basis, 300), via: str(b.via ?? o.via, 200), sender: str(b.sender ?? o.sender, 200), receiver: str(b.receiver ?? o.receiver, 200), opCode: str(b.opCode ?? o.opCode, 20),
       corr: str(b.corr ?? o.corr, 40), corrCode: str(b.corrCode ?? o.corrCode, 40), allowed: str(b.allowed ?? o.allowed, 200), chief: str(b.chief ?? o.chief, 200), issued: str(b.issued ?? o.issued, 200), received: str(b.received ?? o.received, 200),
-      lines: (Array.isArray(b.lines) ? b.lines : o.lines || []).slice(0, 300).map(x => ({ name: str(x.name, 300), code: str(x.code, 60), unit: str(x.unit, 20), qty: Math.max(0, Number(x.qty) || 0), price: Math.max(0, Number(x.price) || 0), acct: str(x.acct, 20), ...(x.ptype ? { ptype: str(x.ptype, 100) } : {}) })).filter(x => x.name) });
+      lines: (Array.isArray(b.lines) ? b.lines : o.lines || []).slice(0, 300).map(x => ({ name: str(x.name, 300), code: str(x.code, 60), unit: str(x.unit, 20), ucode: str(x.ucode, 10), qty: Math.max(0, Number(x.qty) || 0), price: Math.max(0, Number(x.price) || 0), acct: str(x.acct, 20), ...(x.ptype ? { ptype: str(x.ptype, 100) } : {}) })).filter(x => x.name) });
     if (m === 'GET') return send(res, 200, { list: L.slice(-500).reverse() });
     if (m === 'POST' && !p[2]) { const b = await readJsonBody(req) || {}, c = clean(b); if (!c.cpId) return fail(res, 400, 'Выберите подрядчика (получателя)'); if (!c.lines.length) return fail(res, 400, 'Добавьте хотя бы один материал');
       // the number by order (shown as 00001); a number typed by hand is kept if it is free
