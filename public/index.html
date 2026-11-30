@@ -1353,6 +1353,7 @@ body.snauto-on{overflow:hidden}
 .snaimg{max-width:100%;max-height:45vh;object-fit:contain;align-self:center;border:1px solid var(--rule);border-radius:8px}
 .wtools:empty{display:none}.wtask{display:flex;flex-direction:column;gap:3px;align-items:flex-start;text-decoration:none;color:inherit;border-left:3px solid var(--accent,#2f5bea)}.wtask.late{border-left-color:var(--bad)}.wtask .btn{margin-top:4px}.wtnote{white-space:pre-wrap}.wtbar{display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center;margin:0 0 8px}.wtbar.wmove{background:var(--warn-soft);border-radius:10px;padding:8px 10px}.wtbar.wmove .row-g{flex-wrap:wrap;gap:6px;width:100%}.wtbar.wmove .in{flex:1;min-width:180px}
 .etmyrow{flex-wrap:wrap}.etmyx{flex-basis:100%;order:3}.etmyd{display:flex;flex-direction:column;gap:2px;align-items:flex-end;order:4;margin-left:auto}.etphb{display:flex;gap:4px;flex-wrap:wrap}.etphadd{border-style:dashed}.etphq{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:4px;font-size:13px}.etphs{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0}.etph{display:flex;flex-direction:column;gap:4px;align-items:flex-start;border:1px dashed var(--rule);border-radius:8px;padding:6px 8px;min-width:120px}.etph.ok{border-style:solid;border-color:var(--ok,#2e7d32)}.etph img{width:110px;height:80px;object-fit:cover;border-radius:6px;display:block}.pin.etask{color:#E36414}label.busy{opacity:.6;pointer-events:none}
+dialog.lbdlg{border:0;padding:0;margin:0;width:100vw;height:100dvh;max-width:none;max-height:none;background:rgba(10,14,20,.97);color:#fff}dialog.lbdlg::backdrop{background:rgba(10,14,20,.6)}.lbtop{position:absolute;top:0;left:0;right:0;display:flex;gap:8px;align-items:center;padding:10px 12px;z-index:2;background:linear-gradient(rgba(0,0,0,.55),transparent)}.lbcap{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.lbcap small{opacity:.75;font-weight:400}.lbimg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:56px 12px 12px}.lbimg img{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px;box-shadow:0 10px 40px rgba(0,0,0,.5)}.lbnav{position:absolute;top:50%;transform:translateY(-50%);width:48px;height:64px;border:0;border-radius:10px;background:rgba(255,255,255,.16);color:#fff;font-size:34px;cursor:pointer}.lbnav:hover{background:rgba(255,255,255,.3)}.lbnav.prev{left:10px}.lbnav.next{right:10px}
 </style>
 </head>
 <body>
@@ -3658,6 +3659,32 @@ const etPhotos = (t, mine) => { const spec = t.photoSpec || [], ex = t.extra || 
       ${can ? btns(`data-etph="${esc(t.id)}|${esc(n)}"`, f ? 'Переснять' : 'Снять', !f) : !f ? '<small class="dim">ещё нет</small>' : ''}</div>`; }).join('')}
     ${ex.map(f => `<div class="etph ok"><small>📎 ${esc(who(f.by))}</small><a href="/files/${esc(f.id)}" target="_blank" rel="noopener"><img src="/files/${esc(f.id)}" alt="${esc(f.name)}" loading="lazy"></a>${(mine && f.by === me.id) || isHead() ? `<button class="linkish" data-etact="exDel" data-id="${esc(t.id)}|${esc(f.id)}">убрать</button>` : ''}</div>`).join('')}
     ${can ? `<div class="etph etphadd"><small>＋ ${spec.length ? 'Другие фото' : 'Фото к задаче'}</small>${btns(`data-etphx="${esc(t.id)}"`, 'Снять', !spec.length)}</div>` : ''}</div>`; };
+
+/* ===== the preview of photos: a click on a thumbnail (a link to a file with a picture inside) opens it over the page instead of a new tab;
+   ← → (or the buttons, or a swipe) — the other photos of the same block, Esc — close ===== */
+function lbOpen(list, i){
+  document.getElementById('lbDlg')?.remove();
+  const d = document.createElement('dialog'); d.id = 'lbDlg'; d.className = 'lbdlg'; let k = i, x0 = null;
+  const draw = () => { const it = list[k];
+    d.innerHTML = `<div class="lbtop"><span class="lbcap">${esc(it.cap || '')}${list.length > 1 ? ` <small>${k + 1} из ${list.length}</small>` : ''}</span><a class="btn sm" href="${esc(it.href)}" download="${esc(it.cap || 'фото')}" title="Скачать">⬇ Скачать</a><a class="btn sm" href="${esc(it.href)}" target="_blank" rel="noopener" title="Открыть в новой вкладке">↗</a><button class="btn sm" data-lb="x" aria-label="Закрыть">✕</button></div>
+      <div class="lbimg">${list.length > 1 ? '<button class="lbnav prev" data-lb="p" aria-label="Предыдущее">‹</button>' : ''}<img src="${esc(it.href)}" alt="${esc(it.cap || '')}">${list.length > 1 ? '<button class="lbnav next" data-lb="n" aria-label="Следующее">›</button>' : ''}</div>`; };
+  const go = s2 => { k = (k + s2 + list.length) % list.length; draw(); };
+  d.addEventListener('click', e => { const b = e.target.closest('[data-lb]'); if (b) { e.preventDefault(); if (b.dataset.lb === 'x') d.close(); else go(b.dataset.lb === 'n' ? 1 : -1); return; } if (e.target === d || e.target.classList.contains('lbimg')) d.close(); });
+  d.addEventListener('keydown', e => { if (e.key === 'ArrowRight') { e.preventDefault(); go(1); } else if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); } });
+  d.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
+  d.addEventListener('touchend', e => { if (x0 == null || list.length < 2) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1); });
+  d.addEventListener('close', () => d.remove());
+  document.body.appendChild(d); draw(); d.showModal();
+}
+document.addEventListener('click', e => {
+  if (e.button || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const a = e.target.closest('a[href^="/files/"]'); if (!a || !a.querySelector('img') || a.closest('#lbDlg')) return;
+  e.preventDefault();
+  const box = a.closest('.etphs, .thumbs, .msgfiles, .etcard, .etmyrow, .wtask, .d-body, .leaflet-popup') || a.parentElement;
+  const L = [...box.querySelectorAll('a[href^="/files/"]')].filter(x => x.querySelector('img'));
+  const list = L.map(x => { const im = x.querySelector('img'), cap = x.closest('.etph')?.querySelector('small')?.textContent.replace(/^[✓📷📎]\s*/u, '').trim() || im.alt || ''; return { href: x.getAttribute('href'), cap }; });
+  lbOpen(list, Math.max(0, L.indexOf(a)));
+}, true);
 function etCard(t){
   const u = t.assignee && STAFF.find(x => x.id === t.assignee), j = t.jobId && jobOf(t.jobId), ed = ui.etEdit === t.id;
   if (ed) return `<article class="etcard" data-keep><div class="etform"><label class="wide">Что нужно сделать<input class="in" data-ete="title" value="${esc(t.title)}" maxlength="300"></label>
