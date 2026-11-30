@@ -4471,6 +4471,12 @@ function syncNeeds(){
 const DT_SHOW = (() => { const d = { road:true, mkad:true, ttk:true, bridge:true, other:true, n_none:true, ...Object.fromEntries(Object.keys(DT_NEED).map(k => ['n_' + k, true])) }; try { return { ...d, ...JSON.parse(localStorage.getItem('sed-dt-show') || '{}') }; } catch(e) { return d; } })();
 const dtMode = () => ['type', 'ptype', 'need', 'person'].includes(ui.dtColor) ? ui.dtColor : ['type', 'ptype', 'need', 'person'].includes(typeof PREFS !== 'undefined' && PREFS.dtColor) ? PREFS.dtColor : 'type';
 const dtFill = p => { const m = dtMode(); return m === 'ptype' ? dtPTColor(p.ptype) : m === 'person' ? dtPersonColor(p.assignee || (p.cpAssignee ? 'cp:' + p.cpAssignee : null)) : m === 'need' ? (DT_NEED[p.need] ? needColor(p.need) : '#9AA3AD') : DT_COLOR[dtCatOf(p)]; };
+/* the legend under the map filters by the kinds of the chosen colouring: «по доступу» — roads, МКАД, ТТК, overpasses, other;
+   «по типу точки» — the types; «по исполнителям» — the executors (the off kinds are kept per viewer) */
+const DT_OFF = (() => { try { const o = JSON.parse(localStorage.getItem('sed-dt-off') || '{}'); return { type: new Set(o.type || []), ptype: new Set(o.ptype || []), person: new Set(o.person || []) }; } catch(e) { return { type: new Set(), ptype: new Set(), person: new Set() }; } })();
+const dtOffSave = () => { try { localStorage.setItem('sed-dt-off', JSON.stringify({ type: [...DT_OFF.type], ptype: [...DT_OFF.ptype], person: [...DT_OFF.person] })); } catch(e) {} };
+const dtPersonKey = p => p.assignee || (p.cpAssignee ? 'cp:' + p.cpAssignee : '_');
+const dtKindOk = p => { const m = dtMode(); return m === 'type' ? !DT_OFF.type.has(dtCatOf(p)) : m === 'ptype' ? !DT_OFF.ptype.has(p.ptype || '_') : m === 'person' ? !DT_OFF.person.has(dtPersonKey(p)) : true; };
 const dtNeedOk = p => DT_SHOW['n_' + (DT_NEED[p.need] ? p.need : 'none')] !== false;
 // public Overpass servers (OpenStreetMap); the Russian mirror goes second
 const OVERPASS = ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
@@ -4516,7 +4522,7 @@ const dtJobSet = () => { if (ui.dtJob === '_free') return dtFreeNos(); const j =
 const dtTypeOk = (p, t) => t === 'all' ? true : t === 'bridge_ring' ? (p.cats || []).includes('bridge') && ((p.cats || []).includes('mkad') || (p.cats || []).includes('ttk')) : dtCatOf(p) === t;
 const dtMarkOk = p => !ui.dtMarkType || dtTypeOk(p, ui.dtMarkType);
 const dtPtOk = p => !ui.dtPT || (ui.dtPT === '_' ? !p.ptype : (p.ptype || '') === ui.dtPT);
-const dtMatch = p => dtPtOk(p) && (!ui.dtJob || (dtJobSet() || new Set()).has(p.no)) && (ui.dtMarking ? dtMarkOk(p) : dtNeedOk(p)) && dtAsgOk(p) && (!ui.dtOnlySel || dtSel.has(p.no)) && (!ui.dtQ || String(p.no).toLowerCase().includes(ui.dtQ.toLowerCase()) || (p.road + ' ' + p.bridge).toLowerCase().includes(ui.dtQ.toLowerCase()));
+const dtMatch = p => dtPtOk(p) && (ui.dtMarking || dtKindOk(p)) && (!ui.dtJob || (dtJobSet() || new Set()).has(p.no)) && (ui.dtMarking ? dtMarkOk(p) : dtNeedOk(p)) && dtAsgOk(p) && (!ui.dtOnlySel || dtSel.has(p.no)) && (!ui.dtQ || String(p.no).toLowerCase().includes(ui.dtQ.toLowerCase()) || (p.road + ' ' + p.bridge).toLowerCase().includes(ui.dtQ.toLowerCase()));
 let dtFitted = false;
 /* where the points stand most densely: a grid of about 1/25 of the spread (not finer than ~500 m); the cell with the most points
    together with its neighbours gives the area the map opens on */
@@ -4751,8 +4757,13 @@ function renderDt(){
   // the hint lives on the map itself, so the panel above never changes height while points are being picked
   let hint = $('dtLassoHint'); if (!hint) { hint = document.createElement('div'); hint.id = 'dtLassoHint'; hint.className = 'dthint'; $('dtmap').appendChild(hint); }
   hint.hidden = !ui.dtLasso; hint.textContent = 'Режим выделения: обведите область или щёлкайте по точкам — щелчок выделяет точку, повторный снимает выделение.';
-  $('dtLegend').innerHTML = dtMode() === 'need' && P.length ? '<span class="dim">Фильтр по пометкам:</span>' + [...Object.keys(DT_NEED).map(k => [k, DT_NEED[k], needColor(k), P.filter(p => p.need === k).length]), ['none', 'Без пометки', '#9AA3AD', P.filter(p => !DT_NEED[p.need]).length]].map(([k, l, c, n]) => `<button class="legbtn ${DT_SHOW['n_' + k] === false ? 'off' : ''}" data-act="dtLegNeed" data-id="${k}" aria-pressed="${DT_SHOW['n_' + k] !== false}"><i style="background:${c};border-radius:50%"></i>${esc(l)} ${n}</button>`).join('') + (ui.dtMarking ? '' : ` <button class="linkish" data-act="dtShowAll">показать все</button>`)
-    : dtMode() === 'person' && P.length ? [...A.map(id => `<span><i style="background:${dtPersonColor(id)};border-radius:50%"></i>${esc(dtWho(id))} ${PO.filter(p => (p.assignee || (p.cpAssignee ? 'cp:' + p.cpAssignee : '')) === id).length}</span>`), `<span><i style="background:#9AA3AD;border-radius:50%"></i>Не назначены ${PO.length - nAsg}</span>`].join('') : P.length ? `<span class="dim">Эстакада важнее МКАД и ТТК: эстакада над МКАД — бордовая с красной обводкой, над ТТК — с фиолетовой${cnt('check') ? ', жёлтая — точку нужно проверить' : ''}. Что показывать — кнопка «Показать».</span>` : '';
+  const legB = (grp, k, l, c, n) => `<button class="legbtn ${DT_OFF[grp].has(k) ? 'off' : ''}" data-act="dtLegKind" data-id="${grp}|${esc(k)}" aria-pressed="${!DT_OFF[grp].has(k)}"><i style="background:${c};border-radius:50%"></i>${esc(l)} ${n}</button>`;
+  const legAll = grp => DT_OFF[grp].size ? ` <button class="linkish" data-act="dtLegAll" data-id="${grp}">показать все</button>` : '';
+  const VP = PB.filter(p => !dtDone(p) || ui.dtAsg === 'done');
+  $('dtLegend').innerHTML = !P.length ? '' : dtMode() === 'need' ? '<span class="dim">Фильтр по пометкам:</span>' + [...Object.keys(DT_NEED).map(k => [k, DT_NEED[k], needColor(k), P.filter(p => p.need === k).length]), ['none', 'Без пометки', '#9AA3AD', P.filter(p => !DT_NEED[p.need]).length]].map(([k, l, c, n]) => `<button class="legbtn ${DT_SHOW['n_' + k] === false ? 'off' : ''}" data-act="dtLegNeed" data-id="${k}" aria-pressed="${DT_SHOW['n_' + k] !== false}"><i style="background:${c};border-radius:50%"></i>${esc(l)} ${n}</button>`).join('') + (ui.dtMarking ? '' : ` <button class="linkish" data-act="dtShowAll">показать все</button>`)
+    : dtMode() === 'type' ? '<span class="dim">Фильтр по доступу:</span>' + ['road', 'mkad', 'ttk', 'bridge', 'other'].map(k => [k, VP.filter(p => dtCatOf(p) === k).length]).filter(([k, n]) => n || DT_OFF.type.has(k)).map(([k, n]) => legB('type', k, DT_CAT[k], DT_COLOR[k], n)).join('') + legAll('type') + ' <span class="dim">· эстакада над МКАД — с красной обводкой, над ТТК — с фиолетовой</span>'
+    : dtMode() === 'ptype' ? '<span class="dim">Фильтр по типу точки:</span>' + [...dtPTypes().map(([t]) => [t, t, dtPTColor(t)]), ['_', 'без типа', dtPTColor('')]].map(([k, l, c]) => [k, l, c, VP.filter(p => (p.ptype || '_') === k).length]).filter(x => x[3] || DT_OFF.ptype.has(x[0])).map(([k, l, c, n]) => legB('ptype', k, l, c, n)).join('') + legAll('ptype')
+    : dtMode() === 'person' ? '<span class="dim">Фильтр по исполнителям:</span>' + [...A.map(id => [id, dtWho(id), dtPersonColor(id)]), ['_', 'Не назначены', '#9AA3AD']].map(([k, l, c]) => [k, l, c, VP.filter(p => dtPersonKey(p) === k).length]).filter(x => x[3] || DT_OFF.person.has(x[0])).map(([k, l, c, n]) => legB('person', k, l, c, n)).join('') + legAll('person') : '';
   ensureDtMap(); if (!dtMap) return;
   $('dtmap').classList.toggle('adding', !!ui.dtAdding); $('dtmap').classList.toggle('lasso', !!ui.dtLasso);
   // selection mode: no panning and no double-click zoom (two quick taps select and deselect a point)
@@ -10060,6 +10071,8 @@ async function act(el){
     case 'dtMarkType': ui.dtMarkType = id; dtSel.clear(); ui.dtJobFit = true; return renderDt();
     case 'dtSelVisible': { let n = 0; DT.points.forEach(p => { if (dtMatch(p) && !dtSel.has(p.no)) { dtSel.add(p.no); n++; } }); renderDt(); return toast(`Выделено: ${dtSel.size}`); }
     case 'dtMarkSet': { const nos = [...dtSel]; if (!nos.length) return; await dtSetNeed(nos, id); dtSel.clear(); return renderDt(); }
+    case 'dtLegKind': { const [g, ...r] = id.split('|'), k = r.join('|'), S2 = DT_OFF[g]; if (!S2) return; if (S2.has(k)) S2.delete(k); else S2.add(k); dtOffSave(); return renderDt(); }
+    case 'dtLegAll': { if (DT_OFF[id]) DT_OFF[id].clear(); dtOffSave(); return renderDt(); }
     case 'dtLegNeed': { const k = 'n_' + id; DT_SHOW[k] = DT_SHOW[k] === false; try { localStorage.setItem('sed-dt-show', JSON.stringify(DT_SHOW)); } catch(err){} prefsSave({ dtShow: { ...DT_SHOW } }); return renderDt(); }
     case 'dtNeedNew': return openDrawer('dtNeeds');
     case 'dtNeedDel': { try { const r = await api('DELETE', '/api/dt/needs/' + id); await refresh(); await loadDt(); renderDrawer(); toast('Пометка удалена' + (r.cleared ? ` — снята с точек: ${r.cleared}` : '')); } catch(e) { toast(errText(e)); } return; }
