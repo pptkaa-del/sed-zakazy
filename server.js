@@ -792,6 +792,9 @@ async function api(req, res, url) {
   const p = url.pathname.split('/').filter(Boolean), pre = auditPre(p);
   try { return await apiInner(req, res, url); } finally { try { auditLog(req, res, p, m, pre); } catch (e) {} }
 }
+/* the price of a unit from the accounting balance of 1C: the sum of the balance divided by its quantity */
+const acctPrice = r => r.sum != null && Number(r.qty) > 0 ? Math.round(r.sum / r.qty * 100) / 100 : null;
+function acctSetPrice(it, r, now){ const pr = acctPrice(r); if (pr == null) return false; it.price = pr; it.priceAt = now; it.priceSrc = '1С'; it.acctSum = r.sum; return true; }
 async function apiInner(req, res, url) {
   const p = url.pathname.split('/').filter(Boolean); // ['api', ...]
   const m = req.method;
@@ -2338,29 +2341,30 @@ async function apiInner(req, res, url) {
       const name = String(r.name || '').trim(), sku = String(r.sku || '').trim(), qty = Number(r.qty);
       if (!name || !Number.isFinite(qty)) continue;
       const key = sku ? 'a:' + normName(sku) : 'n:' + normName(name);
-      const cur = agg.get(key) || { name, sku, unit: String(r.unit || '').trim(), qty: 0 };
-      cur.qty = Math.round((cur.qty + qty) * 1000) / 1000; agg.set(key, cur);
+      const cur = agg.get(key) || { name, sku, unit: String(r.unit || '').trim(), qty: 0, sum: null };
+      cur.qty = Math.round((cur.qty + qty) * 1000) / 1000; const sm = Number(r.sum); if (r.sum != null && r.sum !== '' && Number.isFinite(sm)) cur.sum = Math.round(((cur.sum || 0) + sm) * 100) / 100; agg.set(key, cur);
     }
     const items = Object.entries(db.stock);
     const bySku = new Map(items.filter(([, it]) => it.sku).map(([id, it]) => [normName(it.sku), id]));
     const byName = new Map(items.map(([id, it]) => [normName(it.name), id]));
-    const seen = new Set(); let matched = 0, created = 0, skipped = 0;
+    const seen = new Set(); let matched = 0, created = 0, skipped = 0, priced = 0;
     const now = new Date().toISOString();
     for (const r of agg.values()) {
       const id = (r.sku && bySku.get(normName(r.sku))) || byName.get(normName(r.name));
-      if (id) { if (!seen.has(id)) { db.stock[id].acctQty = r.qty; seen.add(id); matched++; } else db.stock[id].acctQty = Math.round((db.stock[id].acctQty + r.qty) * 1000) / 1000; }
+      if (id) { if (!seen.has(id)) { db.stock[id].acctQty = r.qty; seen.add(id); matched++; } else db.stock[id].acctQty = Math.round((db.stock[id].acctQty + r.qty) * 1000) / 1000; if (acctSetPrice(db.stock[id], r, now)) priced++; }
       else if (b.createMissing) {
         const nid = newId();
         // a new position: the quantity of the file goes to the accounting and to the actual balance
         const q0 = r3(Math.max(0, r.qty));
         db.stock[nid] = { name: r.name, sku: r.sku, unit: r.unit || 'шт', location: '', minQty: 0, note: 'Добавлено из выгрузки 1С', qty: q0, acctQty: r.qty, createdAt: now, createdBy: user.id,
           moves: q0 > 0 ? [{ id: newId(), type: 'init', qty: q0, acct: true, acctBalance: r.qty, balance: q0, note: 'Новая позиция из выгрузки 1С' + (b.file ? ' (' + String(b.file).slice(0, 200) + ')' : ''), by: user.id, at: now }] : [] };
+        if (acctSetPrice(db.stock[nid], r, now)) priced++;
         seen.add(nid); created++;
       } else skipped++;
     }
     let zeroed = 0;
     for (const [id, it] of items) if (!seen.has(id)) { if (Number(it.acctQty)) zeroed++; it.acctQty = 0; }   // not in the export: nothing on the books
-    db.meta.acct = { at: now, by: user.id, file: String(b.file || '').slice(0, 200), rows: agg.size, matched, created, skipped, zeroed };
+    db.meta.acct = { at: now, by: user.id, file: String(b.file || '').slice(0, 200), rows: agg.size, matched, created, skipped, zeroed, priced };
     saveDb();
     return send(res, 200, db.meta.acct);
   }
@@ -2375,8 +2379,8 @@ async function apiInner(req, res, url) {
       const name = String(r.name || '').trim(), sku = String(r.sku || '').trim(), qty = Number(r.qty);
       if (!name || !Number.isFinite(qty) || qty < 0) continue;
       const key = sku ? 'a:' + normName(sku) : 'n:' + normName(name);
-      const cur = agg.get(key) || { name, sku, unit: String(r.unit || '').trim(), qty: 0 };
-      cur.qty = r3(cur.qty + qty); agg.set(key, cur);
+      const cur = agg.get(key) || { name, sku, unit: String(r.unit || '').trim(), qty: 0, sum: null };
+      cur.qty = r3(cur.qty + qty); const sm = Number(r.sum); if (r.sum != null && r.sum !== '' && Number.isFinite(sm)) cur.sum = Math.round(((cur.sum || 0) + sm) * 100) / 100; agg.set(key, cur);
     }
     if (!agg.size) return fail(res, 400, 'В файле не найдено строк с наименованием и количеством');
     const items = Object.entries(db.stock);
@@ -2386,21 +2390,21 @@ async function apiInner(req, res, url) {
     // the balances were already loaded: a repeated upload updates the accounting balance of every line of the file,
     // the positions not in the file get 0 on the books, the actual balance of the existing positions stays
     const again = !!(db.meta.acct || db.meta.initial);
-    let matched = 0, created = 0, zeroed = 0;
+    let matched = 0, created = 0, zeroed = 0, priced = 0;
     for (const r of agg.values()) {
       let id = (r.sku && bySku.get(normName(r.sku))) || byName.get(normName(r.name));
-      if (id && again) { const it = db.stock[id]; if (!seen.has(id)) { matched++; it.acctQty = r.qty; } else it.acctQty = r3((Number(it.acctQty) || 0) + r.qty); seen.add(id); it.updatedAt = now; it.updatedBy = user.id; continue; }
+      if (id && again) { const it = db.stock[id]; if (!seen.has(id)) { matched++; it.acctQty = r.qty; } else it.acctQty = r3((Number(it.acctQty) || 0) + r.qty); if (acctSetPrice(it, r, now)) priced++; seen.add(id); it.updatedAt = now; it.updatedBy = user.id; continue; }
       if (!id) { id = newId(); created++; db.stock[id] = { name: r.name, sku: r.sku, unit: r.unit || 'шт', location: '', minQty: 0, note: 'Добавлено из начальных остатков 1С', qty: 0, moves: [], acctQty: 0, createdAt: now, createdBy: user.id }; }
       else if (!seen.has(id)) matched++;
       const it = db.stock[id], q = seen.has(id) ? r3((Number(it.qty) || 0) + r.qty) : r.qty;
-      it.qty = q; it.acctQty = q; seen.add(id);
+      it.qty = q; it.acctQty = q; seen.add(id); if (acctSetPrice(it, r, now)) priced++;
       it.moves = Array.isArray(it.moves) ? it.moves : [];
       it.moves.push({ id: newId(), type: 'init', qty: r.qty, acct: true, acctBalance: q, balance: q, note: 'Начальный остаток из 1С' + (file ? ' (' + file + ')' : ''), by: user.id, at: now });
       it.updatedAt = now; it.updatedBy = user.id;
     }
     if (again) for (const [id, it] of items) if (!seen.has(id) && Number(it.acctQty)) { it.acctQty = 0; zeroed++; }
-    db.meta.initial = { at: now, by: user.id, file, rows: agg.size, matched, created, again, zeroed };
-    if (again) db.meta.acct = { at: now, by: user.id, file, rows: agg.size, matched, created, skipped: 0, zeroed };
+    db.meta.initial = { at: now, by: user.id, file, rows: agg.size, matched, created, again, zeroed, priced };
+    if (again) db.meta.acct = { at: now, by: user.id, file, rows: agg.size, matched, created, skipped: 0, zeroed, priced };
     saveDb();
     return send(res, 200, db.meta.initial);
   }
