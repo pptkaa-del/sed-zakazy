@@ -994,7 +994,7 @@ async function apiInner(req, res, url) {
       if (ch) saveDb(); }
     // works with production made before orders were created for them
     if (HEAD(user)) { let ch = false; for (const [jid, j] of Object.entries(db.jobs || {})) if (ensureJobOrder(j, jid, user)) ch = true; if (ch) saveDb(); }
-    const out = { rev: db.rev, users: Object.fromEntries(orgUsers().map(u => [u.id, u.name])), meta: db.meta,
+    const out = { rev: db.rev, users: Object.fromEntries(orgUsers().map(u => [u.id, u.name])), meta: (({ checkApi, ...M }) => ({ ...M, checkApi: checkApi && checkApi.tok ? { set: true } : null }))(db.meta || {}),   // the token of the receipt service never leaves the server
       // the system administrator does not work with the organization's data: he is not offered as staff
       staff: orgUsers().filter(u => !u.blocked && !u.sys).map(u => ({ id: u.id, name: u.name, role: u.role })) };
     // a worker gets only the points assigned to him; points without an executor only when he is the job's only worker
@@ -2792,6 +2792,37 @@ async function apiInner(req, res, url) {
     return fail(res, 404, 'Не найдено');
   }
   /* the requisites of the own organization (the administrator): for the documents — накладная М-15 and others */
+  /* «Проверка чеков»: the receipt from the FNS by the data of its QR code, through proverkacheka.com (the service gives the goods,
+     the seller, its INN and the total). The token of the service is entered by the administrator and kept encrypted; it is never sent
+     to the browser. The answers are kept by the QR data, so one receipt costs one request. */
+  if (p[1] === 'checkapi') {
+    db.meta = db.meta || {}; const C = db.meta.checkApi || null, tok = () => { const v = C && C.tok && vaultDec(C.tok); return v && v.t || ''; };
+    if (m === 'GET' && !p[2]) return send(res, 200, { set: !!tok(), at: C && C.at || null, by: C && C.by || null, tail: tok() ? tok().slice(-4) : '' });
+    if (m === 'PUT' && !p[2]) { if (user.role !== 'admin') return fail(res, 403, 'Токен вносит администратор');
+      const b = await readJsonBody(req) || {}, v = String(b.token || '').trim().slice(0, 200);
+      if (!v) { delete db.meta.checkApi; saveDb(); return send(res, 200, { set: false, rev: db.rev }); }
+      if (!/^[\w.\-]{8,200}$/.test(v)) return fail(res, 400, 'Токен — строка из букв, цифр, точек и дефисов');
+      db.meta.checkApi = { tok: vaultEnc({ t: v }), at: new Date().toISOString(), by: user.id }; saveDb(); return send(res, 200, { set: true, tail: v.slice(-4), rev: db.rev }); }
+    if (m === 'POST' && p[2] === 'receipt') {
+      const b = await readJsonBody(req) || {}, raw = String(b.qrraw || '').trim().slice(0, 300);
+      if (!/(^|&)fn=\d+/.test(raw) || !/(^|&)fp=\d+/.test(raw) || !/(^|&)i=\d+/.test(raw)) return fail(res, 400, 'Это не QR-код кассового чека');
+      const T = tok(); if (!T) return fail(res, 409, 'Токен проверки чеков не указан — Администрирование → Проверка чеков');
+      db.checkCache = db.checkCache && typeof db.checkCache === 'object' ? db.checkCache : {};
+      const norm = j => { const its = Array.isArray(j.items) ? j.items : [];
+        return { seller: String(j.user || j.retailPlace || '').trim(), inn: String(j.userInn || '').trim(), place: String(j.retailPlace || '').trim(), date: String(j.dateTime || '').slice(0, 10), total: (Number(j.totalSum) || 0) / 100,
+          items: its.map(x => ({ name: String(x.name || '').trim(), qty: Number(x.quantity) || 0, price: (Number(x.price) || 0) / 100, sum: (Number(x.sum) || 0) / 100 })).filter(x => x.name) }; };
+      if (db.checkCache[raw]) return send(res, 200, { ok: true, cached: true, ...db.checkCache[raw].r });
+      let r, j;
+      try { r = await fetch(process.env.CHECKAPI_URL || 'https://proverkacheka.com/api/v1/check/get', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token: T, qrraw: raw }).toString(), signal: AbortSignal.timeout(25000) }); j = await r.json(); }
+      catch (e) { return fail(res, 502, 'Сервис проверки чеков не ответил: ' + (e && e.message || e)); }
+      const MSG = { 0: 'Чек некорректен', 2: 'Данные чека пока не получены из ФНС — попробуйте позже', 3: 'Закончился лимит запросов сервиса проверки чеков', 4: 'Сервис просит подождать перед следующим запросом', 5: 'Ошибка сервиса проверки чеков' };
+      if (!j || j.code !== 1 || !j.data || !j.data.json) return fail(res, 422, (MSG[j && j.code] || 'Чек не найден') + (j && typeof j.data === 'string' ? ': ' + j.data.slice(0, 200) : ''));
+      const out = norm(j.data.json); db.checkCache[raw] = { at: new Date().toISOString(), by: user.id, r: out };
+      const ks = Object.keys(db.checkCache); if (ks.length > 3000) ks.slice(0, ks.length - 3000).forEach(k => delete db.checkCache[k]);
+      msgSave(); return send(res, 200, { ok: true, ...out });   // the cache is not a change of the data (no new revision)
+    }
+    return fail(res, 405, 'Метод не поддерживается');
+  }
   if (p[1] === 'orgreq') {
     if (m === 'GET') return send(res, 200, { req: (db.meta || {}).orgReq || {} });
     if (m === 'PUT') { if (user.role !== 'admin') return fail(res, 403, 'Реквизиты организации вносит администратор');
