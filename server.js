@@ -2408,6 +2408,24 @@ async function apiInner(req, res, url) {
     }
     return fail(res, 405, 'Метод не поддерживается');
   }
+  /* «Очистить наименования»: the names of the lines of the waybills and invoices read before the cleaning (the code of the goods and
+     «№ п/п» before the name, the number of the customs declaration, «Страница N из M», the id of the document) are cleaned; the warehouse
+     positions made of them get the clean name everywhere (merged with a position that has it already) */
+  if (p[1] === 'stock-clean-names' && m === 'POST') {
+    if (user.role !== 'admin') return fail(res, 403, 'Очищает наименования администратор');
+    let lines = 0, positions = 0, merged = 0;
+    const fixLine = ln => { if (!ln || typeof ln.name !== 'string') return; const c = docNameCleanS(ln.name); if (!c || c === ln.name) return; const was = ln.name; ln.name = c; lines++;
+      const it = ln.stockId && db.stock[ln.stockId]; if (!it || normName(docNameCleanS(it.name)) !== normName(c) || it.name === c) return;
+      const twin = listOf('stock').find(x => x.id !== ln.stockId && normName(x.name) === normName(c));
+      if (twin) { mergeStock(ln.stockId, twin.id, user); renameStockEverywhere(twin.id, was, db.stock[twin.id].name, user); merged++; } else { renameStockEverywhere(ln.stockId, it.name, c, user); positions++; } };
+    for (const r of Object.values(db.receipts || {})) (r.lines || []).forEach(fixLine);
+    for (const inv of Object.values(db.invoices || {})) { (inv.items || []).forEach(fixLine); ((inv.income && inv.income.lines) || []).forEach(fixLine); }
+    // the positions that were made of such lines and are not tied to a line any more
+    for (const [id, it] of Object.entries(db.stock)) { const c = docNameCleanS(it.name); if (!c || c === it.name) continue; const twin = listOf('stock').find(x => x.id !== id && normName(x.name) === normName(c));
+      if (twin) { const was = it.name; mergeStock(id, twin.id, user); renameStockEverywhere(twin.id, was, db.stock[twin.id].name, user); merged++; } else { renameStockEverywhere(id, it.name, c, user); positions++; } }
+    if (lines || positions || merged) saveDb();
+    return send(res, 200, { ok: true, lines, positions, merged, rev: db.rev });
+  }
   // «Цены из накладных»: the prices of the positions without a price from the waybills, invoices and receipts posted earlier
   if (p[1] === 'stock-prices' && m === 'POST') {
     if (!canEdit(user)) return fail(res, 403, 'Цены заполняет руководитель или администратор');
@@ -3807,6 +3825,13 @@ function mergeStock(src, dst, user){
    make a second one; the article too, when the report has it */
 const set1c = (it, r) => { if (!it || !r) return; const n = String(r.name || '').trim(); if (n) it.name1c = n; if (r.sku && !it.sku) it.sku = String(r.sku).trim(); };
 const name1c = (it, fallback) => (it && (it.name1c || it.name)) || fallback || '';
+// the same cleaning as the browser does when it reads a waybill (docNameClean): only the name of the goods stays
+function docNameCleanS(s){
+  let n = String(s || '').replace(/Страница\s+\d+\s+из\s+\d+/gi, ' ').replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, ' ')
+    .replace(/\b\d{8}\/\d{6}\/\d{7}\b/g, ' ').replace(/(^|\s)\d{4}\/\d{6,8}(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
+  const m = /^((?:\d+\s+){2,})(?=\D)/.exec(n); if (m) { const T = m[1].trim().split(/\s+/); if (T[T.length - 1].length <= 4) n = n.slice(m[0].length); }
+  return n.trim();
+}
 function renameStockEverywhere(sid, oldName, newName, user){
   const it = db.stock[sid]; if (!it) return 0; const old = normName(oldName); let n = 0;
   const fix = x => { if (!x || typeof x !== 'object') return; if (x.stockId === sid || (!x.stockId && old && normName(x.name) === old)) { if (x.name !== newName) { x.name = newName; n++; } if (!x.stockId && 'stockId' in x) x.stockId = sid; } };
