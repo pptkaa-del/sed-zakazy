@@ -2589,6 +2589,7 @@ function vStock(){
   const head = `<div class="toolbar">
     <span data-keep style="display:contents"><input class="in" id="sq" type="search" value="${esc(ui.sq)}" style="flex:1 1 220px;min-width:0;max-width:360px" aria-label="Поиск по складу"></span>
     <button class="btn ${ui.sDiff ? 'primary' : ''}" data-act="sDiff" aria-pressed="${!!ui.sDiff}" title="Позиции, у которых фактический и бухгалтерский остатки различаются">${ui.sDiff ? '✓ ' : ''}Показать разницу <span class="${ui.sDiff ? '' : 'dim'}">${nDiff}</span></button>
+    ${canEdit() ? `<button class="btn" data-act="stockPrices" title="Поставить цену за единицу позициям без цены — по накладным, счетам и чекам, оприходованным раньше (средняя по количеству)">₽ Цены из накладных${S.stock.filter(it => it.price == null || it.price === '').length ? ` <span class="dim">без цены: ${S.stock.filter(it => it.price == null || it.price === '').length}</span>` : ''}</button>` : ''}
     ${canEdit() ? '<button class="btn primary" data-act="newStock">+ Позиция</button>' : ''}
   </div>`;
   if (!S.stock.length) return head + `<div class="empty"><h3>На складе пока пусто</h3>${canEdit() ? 'Добавьте позиции кнопкой «+ Позиция»: наименование, единица, где хранится и фактический остаток. ' : 'Позиции склада добавляет руководитель или администратор. '}${me?.role === 'admin' ? 'Остатки из 1С загружаются в «Администрирование → Начальные остатки».' : ''}</div>`;
@@ -10603,6 +10604,7 @@ async function act(el){
     case 'logout': await api('POST','/api/logout').catch(() => {}); return showLogin();
     case 'password': return openDrawer('password');
     case 'userNew': ui.ufPrefill = null; return openDrawer('userForm');
+    case 'stockPrices': try { const r = await api('POST', '/api/stock-prices', {}); await refresh(); render(); return toast(r.filled ? `Цены проставлены позициям: ${r.filled}` : 'Новых цен нет: у позиций без цены нет накладных, счетов или чеков с ценой'); } catch(e) { return toast(errText(e)); }
     case 'initImport': ui.acct = null; return openDrawer('acctImport', null, 'initial');
     case 'afF': ui.afF = id; return render();
     case 'afReload': ui.admFiles = null; return render();
