@@ -2708,6 +2708,19 @@ async function apiInner(req, res, url) {
   }
   if (p[1] === 'receipts') {
     if (!db.receipts || typeof db.receipts !== 'object') db.receipts = {};
+    /* the name of a line of a posted waybill (administrator): the line is renamed; the warehouse position made by this waybill
+       (nothing else moved it) gets the new name too */
+    if (m === 'PATCH' && p[2] && p[3] === 'lines' && p[4] != null) {
+      if (user.role !== 'admin') return fail(res, 403, 'Наименование в приходе исправляет администратор');
+      const r = db.receipts[p[2]]; if (!r) return fail(res, 404, 'Приход не найден');
+      const i = Number(p[4]), ln = Number.isInteger(i) && (r.lines || [])[i]; if (!ln) return fail(res, 404, 'Строка не найдена');
+      const b = await readJsonBody(req) || {}, name = String(b.name || '').trim().slice(0, 300); if (!name) return fail(res, 400, 'Укажите наименование');
+      const was = ln.name; ln.name = name; let stockRenamed = false;
+      const it = ln.stockId && db.stock[ln.stockId];
+      if (it && (it.moves || []).length === 1 && it.moves[0].id === ln.moveId && it.name === was) { it.name = name; it.updatedAt = new Date().toISOString(); it.updatedBy = user.id; stockRenamed = true; }
+      r.edits = (Array.isArray(r.edits) ? r.edits : []).concat({ at: new Date().toISOString(), by: user.id, line: i, from: was, to: name }).slice(-100);
+      saveDb(); return send(res, 200, { ok: true, stockRenamed, rev: db.rev });
+    }
     if (m === 'POST' && !p[2]) {
       if (!canMoveStock(user)) return fail(res, 403, 'Недостаточно прав');
       const b = await readJsonBody(req), wb = cleanWaybill(b.waybill);
