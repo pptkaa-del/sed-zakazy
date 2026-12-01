@@ -6479,8 +6479,15 @@ async function ckRecognize(file){
     else if (R.total != null) got.push('итог');
   }
   ui.ckOcr = got.length ? `✓ Распознано${qr ? ' (QR-код и текст)' : ''}: ${got.join(', ')}. <b>Проверьте и при необходимости исправьте.</b>` : 'Не удалось распознать чек — заполните поля вручную.';
-  // the form is redrawn at once, or — while the user types in it — as soon as he leaves the field (his input is not lost)
-  st(ui.ckOcr); render();
+  // the form is redrawn at once — what the user types is kept (it is in «ui» already), the focus and the caret come back
+  st(ui.ckOcr); renderKeepFocus();
+}
+function renderKeepFocus(){
+  const a = document.activeElement, id = a?.id, cki = a?.dataset?.cki, sel = a && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
+  if (a && a !== document.body && a.closest?.('[data-keep]')) a.blur();
+  render();
+  const b = id ? $(id) : cki ? document.querySelector(`[data-cki="${cki}"]`) : null;
+  if (b) { b.focus({ preventScroll: true }); if (sel) try { b.setSelectionRange(...sel); } catch(e) {} }
 }
 /* «Сотрудники → Успеваемость»: сколько точек сделал сотрудник в каждый день; минимум дня — наибольший «минимум точек в день»
    среди работ, назначенных ему в этот рабочий день (в выходные, на больничном, в отпуске минимума нет).
