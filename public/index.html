@@ -4403,7 +4403,7 @@ document.addEventListener('dblclick', e => { const td = e.target.closest('[data-
   td.innerHTML = `<input class="in" value="${esc(was)}" aria-label="Наименование">`; const inp = td.querySelector('input'); inp.focus(); inp.select(); let done = false;
   const back = () => { if (!done) { done = true; td.textContent = was; } };
   const save = async () => { if (done) return; const v = inp.value.trim(); if (!v || v === was) return back(); done = true;
-    try { const r = await api('PATCH', `/api/receipts/${rid}/lines/${i}`, { name: v }); await refresh(); renderDrawer(); toast('Наименование исправлено' + (r.stockRenamed ? ` — везде: на складе${r.places ? ` и ещё в ${r.places} строк(ах) изделий, работ, списков для списания и документов` : ''}` : '')); } catch(err) { td.textContent = was; toast(errText(err)); } };
+    try { const r = await api('PATCH', `/api/receipts/${rid}/lines/${i}`, { name: v }); await refresh(); renderDrawer(); toast(r.merged ? `На складе уже была позиция «${r.merged}» — позиции объединены (остатки сложены), наименование заменено везде` : 'Наименование исправлено' + (r.stockRenamed ? ` — везде: на складе${r.places ? ` и ещё в ${r.places} строк(ах) изделий, работ, списков для списания и документов` : ''}` : '')); } catch(err) { td.textContent = was; toast(errText(err)); } };
   inp.addEventListener('keydown', k => { if (k.key === 'Enter') { k.preventDefault(); save(); } else if (k.key === 'Escape') { k.preventDefault(); back(); } });
   inp.addEventListener('blur', () => setTimeout(save, 0)); });
 document.addEventListener('dblclick', e => { const el = e.target.closest('[data-reqed]'); if (!el || el.querySelector('textarea')) return;
