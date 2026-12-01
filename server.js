@@ -2449,6 +2449,20 @@ async function apiInner(req, res, url) {
     return fail(res, 405, 'Метод не поддерживается');
   }
   /* saving the write-off list: only when every line is covered by the accounting balances */
+  /* «Удалить списание»: the saved write-off list is cancelled — what it took goes back to the accounting balance
+     (a move «Отмена списания» in every position), the list of the materials stays */
+  if ((p[1] === 'orders' || p[1] === 'jobs') && p[3] === 'writeoff' && m === 'DELETE') {
+    if (!canEdit(user)) return fail(res, 403, 'Удалить списание может администратор или руководитель');
+    const target = db[p[1]] && db[p[1]][p[2]]; if (!target) return fail(res, 404, p[1] === 'jobs' ? 'Работа не найдена' : 'Заказ не найден');
+    if (!target.writeoff) return fail(res, 400, 'Списание не сохранено');
+    const prev = woTaken(target), at = new Date().toISOString(), what = p[1] === 'jobs' ? `работе «${target.title || ''}»` : `заказу ${target.number || ''} · ${target.title || ''}`; let n = 0;
+    for (const [sid, q] of Object.entries(prev)) { const it = db.stock[sid]; if (!it || !q) continue;
+      it.acctQty = r3((Number(it.acctQty) || 0) + q); it.moves = Array.isArray(it.moves) ? it.moves : [];
+      it.moves.push({ id: newId(), type: 'wo', qty: -q, acct: true, acctBalance: it.acctQty, balance: Number(it.qty) || 0, orderId: p[1] === 'orders' ? p[2] : (target.orderId || null), note: 'Отмена списания по ' + what, by: user.id, at });
+      it.updatedAt = at; it.updatedBy = user.id; n++; }
+    target.woCancelled = { at, by: user.id, was: target.writeoff.at }; delete target.writeoff; saveDb();
+    return send(res, 200, { ok: true, returned: n, rev: db.rev });
+  }
   if ((p[1] === 'orders' || p[1] === 'jobs') && p[3] === 'writeoff' && m === 'POST') {
     if (!canEdit(user)) return fail(res, 403, 'Сохранить список для списания может администратор или руководитель');
     const o = woDoc(p[1], p[2]); if (!o) return fail(res, 404, p[1] === 'jobs' ? 'Работа не найдена' : 'Заказ не найден');
