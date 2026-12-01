@@ -1781,13 +1781,29 @@ async function apiInner(req, res, url) {
         const calc = Math.round(items.reduce((a, it) => a + it.qty * it.price, 0) * 100) / 100, sum = money(b.sum);
         if (Number.isNaN(sum)) return fail(res, 400, 'Сумма — число');
         Object.assign(x, { jobId: job ? b.jobId : null, work: job ? '' : work, seller, items, sum: sum == null ? calc : sum });
+        // the goods of the receipt go to the warehouse (the actual and the accounting balance): a position is found by its name or made;
+        // the price of the position becomes the average of what was on the books and what was bought
+        if (b.toStock !== false) {
+          const r = postIncome(items.map(it => ({ name: it.name, sku: '', unit: it.unit || 'шт', qty: it.qty, price: it.price })), `чеку от ${date.split('-').reverse().join('.')}, ${seller}`, { orderId: (job && job.orderId) || null }, user);
+          const prev = {}; r.out.forEach(ln => { const it = db.stock[ln.stockId]; if (it && !(ln.stockId in prev)) prev[ln.stockId] = { price: it.price ?? null, acctSum: it.acctSum ?? null }; });
+          r.out.forEach(ln => { const it = db.stock[ln.stockId]; if (!it) return; const q0 = r3((Number(it.acctQty) || 0) - ln.qty), p0 = Number(it.price);
+            it.price = !Number.isFinite(p0) || it.price == null || it.price === '' || q0 <= 0 ? ln.price : r2((p0 * q0 + ln.price * ln.qty) / (q0 + ln.qty));
+            if (it.acctSum != null && Number.isFinite(Number(it.acctSum))) it.acctSum = r2(Number(it.acctSum) + ln.qty * ln.price);
+            const mv = (it.moves || []).find(v => v.id === ln.moveId); if (mv) mv.checkId = x.id; });
+          x.stock = r.out.map(l => ({ stockId: l.stockId, moveId: l.moveId, qty: l.qty })); x.stockAt = r.at; x.stockNew = r.created; x.stockPrev = prev;
+        }
       }
       C.push(x); saveDb();
       return send(res, 200, { ok: true, check: x, rev: db.rev });
     }
     const x = p[2] && C.find(e => e.id === p[2]);
     if (!x || !(x.by === user.id || HEAD(user))) return fail(res, 404, 'Чек не найден — обновите страницу');
-    if (m === 'DELETE') { db.checks = C.filter(e => e !== x); saveDb(); return send(res, 200, { ok: true, rev: db.rev }); }
+    // deleting a receipt takes its goods back from the warehouse (when they are still there)
+    if (m === 'DELETE') { if (Array.isArray(x.stock) && x.stock.length) { const e = rollbackIncome(x.stock, user); if (e) return fail(res, 409, e.replace('Отменить приход нельзя', 'Удалить чек нельзя'));
+        for (const [sid, v] of Object.entries(x.stockPrev || {})) { const it = db.stock[sid]; if (!it) continue; if (v.price == null) delete it.price; else it.price = v.price; if (v.acctSum == null) delete it.acctSum; else it.acctSum = v.acctSum; }
+        // a position this receipt made and nothing else moved is removed with it
+        for (const l of x.stock) { const it = db.stock[l.stockId]; if (it && !(it.moves || []).length && !Number(it.qty) && !Number(it.acctQty) && /^Добавлено по чеку/.test(it.note || '')) delete db.stock[l.stockId]; } }
+      db.checks = C.filter(e => e !== x); saveDb(); return send(res, 200, { ok: true, rev: db.rev }); }
     return fail(res, 405, 'Метод не поддерживается');
   }
   /* «Транспорт» (managers): a vehicle — name, number, VIN, year, mileage, note; its maintenance (date, mileage, what was done)
