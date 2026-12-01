@@ -248,7 +248,7 @@ table.comp{border-collapse:collapse;width:100%;min-width:640px;font-size:14px}
 .feat .fbtn{display:flex;gap:2px;flex:none;padding-top:2px}
 .feat-add{display:flex;gap:8px;align-items:flex-start}
 .ok-t{color:var(--ok);font-weight:600}.warn-t{color:var(--warn);font-weight:600}
-.stk{display:grid;grid-template-columns:minmax(0,1fr) 190px 120px 140px;gap:12px;align-items:center;padding:11px 16px;border-top:1px solid var(--rule-2);font-size:14px}
+.stk{display:grid;grid-template-columns:minmax(0,1fr) 190px 120px 140px 110px;gap:12px;align-items:center;padding:11px 16px;border-top:1px solid var(--rule-2);font-size:14px}
 .stk:first-child{border-top:0}
 .stk.head{background:var(--mute-soft);font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-2);padding-block:8px}
 .stk.click{cursor:pointer}.stk.click:hover{background:var(--paper)}
@@ -429,7 +429,7 @@ table.devacc{width:100%;border-collapse:collapse;font-size:14px}table.devacc th{
 .incrow:first-child{border-top:0}.incrow:hover{background:var(--paper)}
 .incrow b{font-weight:500}.incrow small{display:block;color:var(--ink-2);font-size:12px}.incrow .acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 @media (max-width:820px){.incrow{grid-template-columns:1fr auto}.incrow>:nth-child(1){grid-column:1/-1}}
-@media (max-width:820px){.stk{grid-template-columns:1fr auto auto}.stk.head{display:none}.stk>:nth-child(1){grid-column:1/-1}.stk>:nth-child(4){grid-column:1/-1}.stk .bal{grid-row:2}.stk .bal.acct{grid-row:2}.stk .acts{grid-column:1/-1;justify-content:flex-start}}
+@media (max-width:820px){.stk{grid-template-columns:1fr auto auto}.stk.head{display:none}.stk>:nth-child(1){grid-column:1/-1}.stk>:nth-child(4){grid-column:1/-1}.stk>.stkpr{grid-row:2}.stk .bal{grid-row:2}.stk .bal.acct{grid-row:2}.stk .acts{grid-column:1/-1;justify-content:flex-start}}
 .stk .bal small{font:500 11px var(--f-body);color:var(--ink-2);display:block}
 .stk .bal.acct{color:var(--info)}
 .diff{color:var(--warn);font-size:12px}
@@ -2594,12 +2594,13 @@ function vStock(){
   if (!S.stock.length) return head + `<div class="empty"><h3>На складе пока пусто</h3>${canEdit() ? 'Добавьте позиции кнопкой «+ Позиция»: наименование, единица, где хранится и фактический остаток. ' : 'Позиции склада добавляет руководитель или администратор. '}${me?.role === 'admin' ? 'Остатки из 1С загружаются в «Администрирование → Начальные остатки».' : ''}</div>`;
   if (!list.length) return head + (ui.sDiff && !nDiff ? `<div class="empty"><h3>Расхождений нет</h3>Фактический и бухгалтерский остатки совпадают по всем позициям.</div>` : `<div class="empty"><h3>Ничего не найдено</h3>Измените поиск или фильтр.</div>`);
   return head + `<section class="card" style="padding:0;overflow:hidden">
-    <div class="stk head"><span>Наименование</span><span style="text-align:right">Бухгалтерский</span><span style="text-align:right">Фактический</span><span>Где</span></div>
+    <div class="stk head"><span>Наименование</span><span style="text-align:right">Бухгалтерский</span><span style="text-align:right">Фактический</span><span>Где</span><span style="text-align:right" title="Стоимость единицы: из остатков 1С (сумма ÷ количество), накладных, счетов и чеков">Цена ед.</span></div>
     ${list.map(it => `<div class="stk click" data-act="viewStock" data-id="${it.id}" role="button" tabindex="0">
-      <div><b>${esc(it.name)}</b>${it.note ? `<small>${esc(it.note)}</small>` : ''}${it.price != null ? `<small class="mono" title="Стоимость за единицу из бухгалтерских остатков 1С (сумма ÷ количество)">${money(it.price)} / ${esc(it.unit || 'шт')}</small>` : ''}</div>
+      <div><b>${esc(it.name)}</b>${it.note ? `<small>${esc(it.note)}</small>` : ''}</div>
       <div class="bal acct">${fmtQty(it.acctQty) + ' ' + esc(it.unit || 'шт')}<small>бухгалтерский${Math.abs((Number(it.acctQty)||0) - (Number(it.qty)||0)) > 1e-9 ? ` · <span class="diff">разница ${((Number(it.qty)||0) - (Number(it.acctQty)||0) > 0 ? '+' : '')}${fmtQty((Number(it.qty)||0) - (Number(it.acctQty)||0))}</span>` : ''}</small></div>
       <div class="bal ">${fmtQty(it.qty)} ${esc(it.unit || 'шт')}<small>фактический</small></div>
       <div class="dim">${it.location ? '📍 ' + esc(it.location) : '—'}</div>
+      <div class="mono stkpr" style="text-align:right">${it.price != null && it.price !== '' ? money(it.price) + `<small>за ${esc(it.unit || 'шт')}</small>` : '<span class="dim">—</span>'}</div>
     </div>`).join('')}
   </section>
   <datalist id="stock-names">${S.stock.map(it => `<option value="${esc(it.name)}"></option>`).join('')}</datalist>`;
@@ -8529,6 +8530,13 @@ function woDraftSave(now){
 // the cost of a write-off line: what will be written off × the price of the warehouse position (as entered: the sum ÷ the quantity)
 const woPrice = x => { const it = x.stockId && S.stock.find(s2 => s2.id === x.stockId); return it && it.price != null && it.price !== '' && Number.isFinite(Number(it.price)) ? Number(it.price) : null; };
 const woCost = x => { const pr = woPrice(x); return pr == null ? 0 : Math.round(pr * (Number(x.take) || 0) * 100) / 100; };
+// the list «на весь объём»: the cost of a line — the quantity × the price of a unit of the warehouse position; the total under the table
+const wofUnitPrice = x => { const it = stockByName(x.name), v = it && it.price; return v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null; };
+const wofCost = x => { const p = wofUnitPrice(x); return p == null ? 0 : Math.round(p * woQtyNum(x.qty) * 100) / 100; };
+const wofCostCells = x => { const p = wofUnitPrice(x); return `<td class="r mono wofpr">${p != null ? money(p) : '<span class="dim" title="У позиции на складе нет цены">—</span>'}</td><td class="r mono wofsm">${p != null ? money(wofCost(x)) : '—'}</td>`; };
+const wofCostTotal = () => { const D = ui.woFullDraft || [], T = D.reduce((a, x) => a + wofCost(x), 0), np = D.filter(x => String(x.name || '').trim() && wofUnitPrice(x) == null).length;
+  return `Общая стоимость: <b class="mono">${money(T)}</b>${np ? ` <small class="dim">· без цены: ${np} поз.</small>` : ''}`; };
+function wofCostPaint(){ const D = ui.woFullDraft || []; document.querySelectorAll('#drawer .wofullt tbody tr[data-selid]').forEach((tr, i) => { const x = D[i]; if (!x) return; const a = tr.querySelector('.wofpr'), b = tr.querySelector('.wofsm'); if (!a || !b) return; const p = wofUnitPrice(x); a.innerHTML = p != null ? money(p) : '<span class="dim">—</span>'; b.textContent = p != null ? money(wofCost(x)) : '—'; }); const e = $('wof-cost'); if (e) e.innerHTML = wofCostTotal(); }
 const woSelHas = (t, id) => !!(ui.woSel && ui.woSel[t] && ui.woSel[t].includes(id));
 const woQtyNum = v => { const n = Number(String(v ?? '').replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : 0; };
 function woSelSum(t, L){
@@ -8550,7 +8558,7 @@ function woSelPaint(t){
 }
 // after a quantity or a name changes: the states of the lines (short / enough) are redrawn in place
 let woRecheckTimer = null;
-function woFullRecheck(){ clearTimeout(woRecheckTimer); woRecheckTimer = setTimeout(() => {
+function woFullRecheck(){ setTimeout(wofCostPaint, 0); clearTimeout(woRecheckTimer); woRecheckTimer = setTimeout(() => {
   const d = ui.drawer; if (!d || d.kind !== 'writeoff') return; const src = woSrcOf(d.ctx === 'jobs' ? 'jobs' : 'orders', d.id), o = src && (d.ctx === 'jobs' ? jobWoDoc(src) : src), D = ui.woFullDraft; if (!o || !D) return;
   const CH = writeoffLines({ ...o, woFull: { lines: D.filter(x => String(x.name || '').trim()).map(x => ({ stockId: x.stockId, name: x.name, unit: x.unit, qty: woQtyNum(x.qty) })) } }, {});
   const chMap = new Map(CH.map(L => [L.key, L])), byId = new Map(D.map(y => [y.id, y])), cnt = new Map();
@@ -8597,11 +8605,12 @@ function woFullHtml(o, ed, col = 'orders'){
   return seg + `<section class="box wofull"><h4>${job ? 'Список на весь объём работы' : 'Список на весь объём'}${on ? ` <span class="dim">· сохранён ${esc(fmtDT(o.woFull.at))} · ${esc(who(o.woFull.by))}</span>` : ''}</h4>
     <small class="dim">${job ? 'Материалы на весь объём работы. Пока этот список есть, материалы работы («+ Материалы» в карточке) при списании не считаются.' : 'Материалы на всё производство заказа. Пока этот список есть, списание по изделиям заказа не считается.'} Номенклатура — из бухгалтерских остатков склада.</small>
     ${ed ? `    <div class="wofunits" data-keep><label>${job ? 'Объём работ, шт' : 'Количество продукции, шт'} <input class="in mono" id="wof-units" value="${esc(ui.woFullUnits || '')}" inputmode="decimal" placeholder="например, 27"></label><small class="dim">Заполните «На 1 шт» — количество посчитается: ${job ? 'объём' : 'продукция'} × на 1 шт. Количество можно ввести и вручную.</small></div>
-    <div class="tscroll"><table class="wo wofullt"><thead><tr><th>№</th><th>Номенклатура</th><th>Ед.</th><th class="r">Количество</th><th class="r">Бух. остаток</th><th class="r">На 1 шт</th><th class="r">Не хватает</th><th></th></tr></thead><tbody data-keep>
+    <div class="tscroll"><table class="wo wofullt"><thead><tr><th>№</th><th>Номенклатура</th><th>Ед.</th><th class="r">Количество</th><th class="r">Бух. остаток</th><th class="r">На 1 шт</th><th class="r">Не хватает</th><th class="r" title="Стоимость единицы на складе">Цена ед.</th><th class="r" title="Количество × цена">Сумма</th><th></th></tr></thead><tbody data-keep>
       ${D.map((x, i) => { const it = stockByName(x.name), c = chOf(x), sh = c && c.source !== 'acct'; return `<tr class="${woSelHas('f', x.id) ? 'wosel' : ''} ${sh ? 'wofshort' : ''}" data-selid="${esc(x.id)}"><td class="won" data-act="woSel" data-id="f|${esc(x.id)}" role="button" tabindex="0" title="Выделить строку — сумма количества внизу">${i + 1}</td><td><textarea class="in wofname" data-wof="${i}|name" rows="1" data-sugg="acct" autocomplete="off" spellcheck="false" placeholder="Начните вводить название" aria-label="Номенклатура, строка ${i + 1}">${esc(x.name || '')}</textarea></td>
         <td>${esc((it && it.unit) || x.unit || 'шт')}</td><td class="r"><input class="in mono" data-wof="${i}|qty" value="${esc(x.qty ?? '')}" inputmode="decimal" aria-label="Количество, строка ${i + 1}" style="width:110px;text-align:right">${sh ? `<small class="wofwill">спишется <b>${fmtQty(c.take)}</b></small>` : ''}</td>
-        <td class="r mono">${it ? fmtQty(c ? c.acct : it.acctQty) : '<span class="bad-t">нет на складе</span>'}</td><td class="r wofpert"><input class="in mono wofper" data-wof="${i}|per" value="${esc(x.per ?? '')}" inputmode="decimal" aria-label="На 1 штуку продукции, строка ${i + 1}" title="Сколько нужно на 1 штуку продукции"></td>${wofShortCell(it, c, twice(x))}
+        <td class="r mono">${it ? fmtQty(c ? c.acct : it.acctQty) : '<span class="bad-t">нет на складе</span>'}</td><td class="r wofpert"><input class="in mono wofper" data-wof="${i}|per" value="${esc(x.per ?? '')}" inputmode="decimal" aria-label="На 1 штуку продукции, строка ${i + 1}" title="Сколько нужно на 1 штуку продукции"></td>${wofShortCell(it, c, twice(x))}${wofCostCells(x)}
         <td class="wofacts"><button type="button" class="btn sm ghost" data-act="wofMove" data-id="${i}|-1" ${i ? '' : 'disabled'} aria-label="Поднять строку ${i + 1}" title="Выше">↑</button><button type="button" class="btn sm ghost" data-act="wofMove" data-id="${i}|1" ${i < D.length - 1 ? '' : 'disabled'} aria-label="Опустить строку ${i + 1}" title="Ниже">↓</button><button type="button" class="btn sm ghost" data-act="wofDel" data-id="${i}" aria-label="Убрать строку">✕</button></td></tr>`; }).join('')}</tbody></table></div>
+    <p class="wofcost" id="wof-cost">${wofCostTotal()}</p>
     ${woSumHtml('f')}
     <div class="row-g"><button type="button" class="btn sm" data-act="wofAdd">+ Строка</button><button type="button" class="btn sm" data-act="wofFromProd" data-id="${ref}" title="${job ? 'Заполнить материалами работы — затем поправить' : 'Заполнить суммой по изделиям заказа — затем поправить'}">${job ? 'Заполнить из материалов работы' : 'Заполнить из изделий'}</button>
       <span style="flex:1"></span><button type="button" class="btn primary" data-act="wofSave" data-id="${ref}">Сохранить список на весь объём</button>${on ? armBtn('wofd:' + o.id, 'Удалить список на весь объём', 'wofDelAll', ref, 'btn danger') : ''}</div>`
@@ -11047,7 +11056,7 @@ document.addEventListener('input', e => {
     if (c !== v) { const pos = Math.max(0, (t.selectionStart || 0) - (v.length - c.length)); t.value = c; try { t.setSelectionRange(pos, pos); } catch(err) {} } }
   if (t.classList?.contains('wofname')) { if (/[\r\n]/.test(t.value)) t.value = t.value.replace(/[\r\n]+/g, ' '); wofFit(t); }
   if (t.dataset && t.dataset.wof && ui.woFullDraft) { const [i, k] = t.dataset.wof.split('|'), x = ui.woFullDraft[Number(i)]; if (x) { x[k] = t.value; if (k === 'name') x.stockId = stockByName(t.value)?.id || null; if (k === 'per') wofCalc(Number(i)); woDraftSave(); woFullRecheck(); if (k === 'qty' && woSelHas('f', x.id)) woSelPaint('f'); } return; }
-  if (t.id === 'wof-units') { ui.woFullUnits = t.value; wofCalc(); woDraftSave(); return; }
+  if (t.id === 'wof-units') { ui.woFullUnits = t.value; wofCalc(); woDraftSave(); wofCostPaint(); return; }
   if (t.id === 'nsq') { ui.nsq = t.value; const pos = t.selectionStart; $('view').innerHTML = refTabs() + vNetshare(); const n = $('nsq'); n.focus(); try { n.setSelectionRange(pos, pos); } catch(e){} return; }
   if (t.id === 'snq') { ui.snq = t.value; ui.snAll = false; snRedraw(); return; }
   if (t.id === 'sn-scan') { ui.snScan = t.value; return; }
