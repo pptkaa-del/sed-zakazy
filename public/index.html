@@ -2178,6 +2178,17 @@ async function docText(file, onProgress){
 }
 const OCR_NOTE = ' <b>Текст распознан с изображения — сверьте номер, сумму и строки с документом.</b>';
 const MONTHS_GEN = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+/* the name of a line of a waybill or an invoice (УПД and the like) holds what the neighbouring columns and the page left in it:
+   «Код товара» and «№ п/п» before the name («17 429 934 1 Powercom …»), the number of the customs declaration («10131010/270726/5256998»
+   or its tail), the page footer («Страница 1 из 3», the id of the document) — only the name stays */
+function docNameClean(x){
+  if (!x || typeof x.name !== 'string') return x;
+  let n = x.name.replace(/Страница\s+\d+\s+из\s+\d+/gi, ' ').replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, ' ')
+    .replace(/\b\d{8}\/\d{6}\/\d{7}\b/g, ' ').replace(/(^|\s)\d{4}\/\d{6,8}(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
+  const m = /^((?:\d+\s+){2,})(?=\D)/.exec(n);
+  if (m) { const T = m[1].trim().split(/\s+/); if (T[T.length - 1].length <= 4) n = n.slice(m[0].length); }
+  x.name = n.trim() || x.name; return x;
+}
 function parseInvoiceText(raw){
   const t = String(raw || '').replace(/ /g, ' ').replace(/[ \t]+/g, ' ');
   const r = {};
@@ -2225,7 +2236,7 @@ function parseInvoiceText(raw){
   if (supOrg) r.supplier = supOrg.name;
   else if (supInn) { const near = orgsFound.find(x => Math.abs(x.i - supInn.i) <= 2 && !buyerNames.has(normName(x.name))); if (near) r.supplier = near.name; }
   if (supInn) r.inn = supInn.inn;
-  r.items = parseInvoiceItems(raw);
+  r.items = parseInvoiceItems(raw); r.items.forEach(docNameClean);
   return r;
 }
 // table rows of an invoice: «№ Наименование Кол-во Ед. Цена Сумма» (Ед. and Кол-во may swap, a VAT column may sit between);
@@ -2329,6 +2340,7 @@ function parseWaybillText(raw){
   }
   r.items = parseWaybillItems(raw);
   if (!r.items.length) r.items = base.items;
+  r.items.forEach(docNameClean);
   return r;
 }
 /* goods rows of a waybill: somewhere in the row stand «unit [code] quantity price sum» with quantity × price = sum;
