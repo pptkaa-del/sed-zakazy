@@ -6364,10 +6364,25 @@ async function receiptQR(file){
 const rNum = s => Number(String(s).replace(/\s/g, '').replace(',', '.'));
 /* a receipt is printed in large letters across a narrow tape: it is read best at about 900–1100 px wide
    (the invoices are enlarged much more — for a receipt that spoils the digits) */
+/* a photo of a receipt on a table: the light paper is found (the rows and the columns where most pixels are light) and the
+   rest is cut off, so the letters of the tape become large enough for the recognition */
+function receiptBox(img){
+  const k = Math.min(1, 480 / Math.max(img.width, img.height)), w = Math.max(1, Math.round(img.width * k)), h = Math.max(1, Math.round(img.height * k));
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(img, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data, L = new Float32Array(w * h); let sum = 0, mx = 0;
+  for (let i = 0; i < w * h; i++) { const v = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2]; L[i] = v; sum += v; if (v > mx) mx = v; }
+  const thr = (sum / (w * h) + mx) / 2, on = i => L[i] > thr;
+  const span = (n, f, lim) => { const A = []; for (let i = 0; i < n; i++) A.push(f(i)); let best = null, s0 = -1; for (let i = 0; i <= n; i++) { if (i < n && A[i] >= lim) { if (s0 < 0) s0 = i; } else if (s0 >= 0) { if (!best || i - s0 > best[1] - best[0]) best = [s0, i]; s0 = -1; } } return best; };
+  const cx = span(w, x => { let n = 0; for (let y = 0; y < h; y++) n += on(y * w + x); return n / h; }, 0.3); if (!cx) return null;
+  const cy = span(h, y => { let n = 0; for (let x = cx[0]; x < cx[1]; x++) n += on(y * w + x); return n / (cx[1] - cx[0]); }, 0.45); if (!cy) return null;
+  const bw = cx[1] - cx[0], bh = cy[1] - cy[0]; if (bw * bh < w * h * 0.08 || (bw > w * 0.9 && bh > h * 0.9)) return null;
+  const m = 0.02, x0 = Math.max(0, cx[0] / w - m), y0 = Math.max(0, cy[0] / h - m), x1 = Math.min(1, cx[1] / w + m), y1 = Math.min(1, cy[1] / h + m);
+  return { x: x0 * img.width, y: y0 * img.height, w: (x1 - x0) * img.width, h: (y1 - y0) * img.height };
+}
 async function receiptCanvas(file, width){
-  const img = await createImageBitmap(file), k = Math.min(2.5, width / img.width);
-  const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.filter = 'grayscale(1) contrast(1.25)'; g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, c.width, c.height);
+  const img = await createImageBitmap(file), B = receiptBox(img) || { x: 0, y: 0, w: img.width, h: img.height }, k = Math.min(2.5, width / B.w);
+  const c = document.createElement('canvas'); c.width = Math.round(B.w * k); c.height = Math.round(B.h * k);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.filter = 'grayscale(1) contrast(1.25)'; g.imageSmoothingQuality = 'high'; g.drawImage(img, B.x, B.y, B.w, B.h, 0, 0, c.width, c.height);
   return c;
 }
 /* a receipt text → { seller, date, total, items:[{name, qty, unit, price}], liters } */
