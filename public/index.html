@@ -4553,7 +4553,8 @@ const dtJobSet = () => { if (ui.dtJob === '_free') return dtFreeNos(); const j =
 // «Эстакады на МКАД и ТТК»: points with both marks — an overpass and the МКАД or the ТТК
 const dtTypeOk = (p, t) => t === 'all' ? true : t === 'bridge_ring' ? (p.cats || []).includes('bridge') && ((p.cats || []).includes('mkad') || (p.cats || []).includes('ttk')) : dtCatOf(p) === t;
 const dtMarkOk = p => !ui.dtMarkType || dtTypeOk(p, ui.dtMarkType);
-const dtPtOk = p => !ui.dtPT || (ui.dtPT === '_' ? !p.ptype : (p.ptype || '') === ui.dtPT);
+const dtPtOk = p => { const m = dtMode(), v = ui.dtOne?.[m]; if (!v) return true;
+  return m === 'type' ? dtCatOf(p) === v : m === 'need' ? (v === 'none' ? !DT_NEED[p.need] : p.need === v) : m === 'ptype' ? (v === '_' ? !p.ptype : (p.ptype || '') === v) : m === 'person' ? dtPersonKey(p) === v : true; };
 const dtMatch = p => dtPtOk(p) && (ui.dtMarking || dtKindOk(p)) && (!ui.dtJob || (dtJobSet() || new Set()).has(p.no)) && (ui.dtMarking ? dtMarkOk(p) : dtNeedOk(p)) && dtAsgOk(p) && (!ui.dtOnlySel || dtSel.has(p.no)) && (!ui.dtQ || String(p.no).toLowerCase().includes(ui.dtQ.toLowerCase()) || (p.road + ' ' + p.bridge).toLowerCase().includes(ui.dtQ.toLowerCase()));
 let dtFitted = false;
 /* where the points stand most densely: a grid of about 1/25 of the spread (not finer than ~500 m); the cell with the most points
@@ -4769,8 +4770,11 @@ function renderDt(){
     <div class="dtmark-row"><b>3. Поставьте пометку:</b><div class="dtneeds">${Object.entries(DT_NEED).map(([k, l]) => `<button class="needbtn" style="--c:${needColor(k)}" data-act="dtMarkSet" data-id="${k}" ${dtSel.size ? '' : 'disabled'}><i></i>${esc(l)} <span class="dim">${PB.filter(p => p.need === k).length}</span></button>`).join('')}<button class="needbtn none" data-act="dtMarkSet" data-id="" ${dtSel.size ? '' : 'disabled'}>Снять пометку</button><button class="btn sm" data-act="dtNeedNew">+ Своя пометка</button></div></div>
     <div class="dtmark-row dim">Размечено: ${PB.filter(p => DT_NEED[p.need]).length} из ${PB.length}. Когда закончите — «✓ Закончить разметку»: на карте будут все точки, раскрашенные по пометкам.</div></div>` : `
     <div class="seg" role="group" aria-label="Назначение">${[['all', `Все ${PO.length}`], ['any', `Назначенные ${nAsg}`], ['none', `Неназначенные ${PO.length - nAsg}`], ['done', `✓ Закрытые ${nDone}`]].map(([k, l]) => `<button data-act="dtAsg" data-id="${k}" class="${(ui.dtAsg || 'all') === k || (k === 'any' && A.includes(ui.dtAsg)) ? 'on' : ''}">${l}</button>`).join('')}</div>
-    ${A.length ? `<select class="f" id="dtAsgWho" aria-label="Исполнитель"><option value="">Любой исполнитель</option>${A.map(id => `<option value="${id}" ${ui.dtAsg === id ? 'selected' : ''}>${esc(dtWho(id))} — ${PO.filter(p => p.assignee === id || (p.cpAssignee && 'cp:' + p.cpAssignee === id)).length}</option>`).join('')}</select>` : ''}
-    ${dtPTypes().length ? `<select class="f" id="dtPT" aria-label="Тип точки"><option value="">Все типы точек</option>${dtPTypes().map(([t, n]) => `<option value="${esc(t)}" ${ui.dtPT === t ? 'selected' : ''}>${esc(t)} — ${n}</option>`).join('')}<option value="_" ${ui.dtPT === '_' ? 'selected' : ''}>без типа — ${P.filter(x => !x.ptype).length}</option></select>` : ''}
+    ${(() => { const m = dtMode(), sel = (id, all, O) => `<select class="f" id="${id}" aria-label="Фильтр по ${({ type: 'доступу', ptype: 'типу точки', need: 'пометкам', person: 'исполнителям' })[m]}"><option value="">${all}</option>${O.map(([v, l, n]) => `<option value="${esc(v)}" ${(ui.dtOne?.[m] || '') === v ? 'selected' : ''}>${esc(l)} — ${n}</option>`).join('')}</select>`, VP = PB.filter(p => !dtDone(p) || ui.dtAsg === 'done');
+      if (m === 'type') return sel('dtOne', 'Все виды доступа', ['road', 'mkad', 'ttk', 'bridge', 'other'].map(k => [k, DT_CAT[k], VP.filter(p => dtCatOf(p) === k).length]).filter(x => x[2]));
+      if (m === 'need') return sel('dtOne', 'Все пометки', [...Object.keys(DT_NEED).map(k => [k, DT_NEED[k], VP.filter(p => p.need === k).length]), ['none', 'Без пометки', VP.filter(p => !DT_NEED[p.need]).length]].filter(x => x[2]));
+      if (m === 'ptype') return dtPTypes().length ? sel('dtOne', 'Все типы точек', [...dtPTypes().map(([t]) => [t, t, VP.filter(p => p.ptype === t).length]), ['_', 'без типа', VP.filter(p => !p.ptype).length]].filter(x => x[2])) : '';
+      return A.length ? sel('dtOne', 'Любой исполнитель', [...A.map(id => [id, dtWho(id), VP.filter(p => dtPersonKey(p) === id).length]), ['_', 'Не назначены', VP.filter(p => dtPersonKey(p) === '_').length]].filter(x => x[2])) : ''; })()}
     <div class="seg" role="group" aria-label="Цвет точек"><span class="seg-l">Цвет:</span>${[['type', 'по доступу'], ['ptype', 'по типу точки'], ['need', 'по пометкам'], ['person', 'по исполнителям']].map(([k, l]) => `<button data-act="dtColor" data-id="${k}" class="${dtMode() === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     ${lead ? `<span class="dtsep"></span>
     <button class="btn ${ui.dtLasso ? 'primary' : ''}" data-act="dtLasso">${ui.dtLasso ? 'Закончить выделение' : '◌ Режим выделения'}</button>
@@ -11074,8 +11078,7 @@ document.addEventListener('change', async e => {
   if (t.name === 'jf-kind') { if ($('jp-kind-w')) $('jp-kind-w').hidden = t.value !== 'both'; ui.jfKind = t.value; t.closest('.kindseg').querySelectorAll('label').forEach(l => l.classList.toggle('on', l.querySelector('input').checked)); $('j-photos-w').hidden = ['prod', 'ops'].includes(t.value); if ($('j-min-w')) $('j-min-w').hidden = ['prod', 'ops'].includes(t.value); if ($('j-qty-w')) $('j-qty-w').hidden = t.value !== 'prod'; return; }
   if (t.id === 'w-nw') { ui.wNotWorking = t.checked; ui.wComment = $('w-comment') ? $('w-comment').value : ui.wComment; return renderDrawer(); }
   if (t.id === 'dtJob') { ui.dtJob = t.value || null; ui.dtJobFit = true; dtFitted = false; return renderDt(); }
-  if (t.id === 'dtAsgWho') { ui.dtAsg = t.value || 'any'; return renderDt(); }
-  if (t.id === 'dtPT') { ui.dtPT = t.value; return renderDt(); }
+  if (t.id === 'dtOne') { ui.dtOne = { ...(ui.dtOne || {}), [dtMode()]: t.value }; return renderDt(); }
   if (t.id === 'etjDone') { ui.etjDone = t.checked; return render(); }
   if (t.id === 'dtOnlySel') { ui.dtOnlySel = t.checked; return renderDt(); }
   if (t.name === 'dtj') { ui.dtJobs = [...document.querySelectorAll('[name=dtj]:checked')].map(x => x.value); return; }
