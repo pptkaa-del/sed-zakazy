@@ -226,12 +226,16 @@ function postIncome(lines, label, ref, user){
       sid = newId(); created++;
       it = db.stock[sid] = { name: ln.name, sku: ln.sku, unit: ln.unit, location: '', minQty: 0, note: 'Добавлено по ' + label, qty: 0, moves: [], acctQty: 0, createdAt: at, createdBy: user.id };
     }
+    // the price of a unit: the one of the line (the sum ÷ the quantity when only the sum is known); the price of the position becomes the
+    // average of what is on the books and what came; the previous price is kept with the line — cancelling the receipt returns it
+    const q0 = Number(it.acctQty) || 0, p0 = it.price, s0 = it.acctSum, lp = Number(ln.price) > 0 ? Number(ln.price) : Number(ln.sum) > 0 && ln.qty > 0 ? r2(Number(ln.sum) / ln.qty) : 0;
+    if (lp > 0) { const pv = Number(p0); it.price = p0 == null || p0 === '' || !Number.isFinite(pv) || q0 <= 0 ? lp : r2((pv * q0 + lp * ln.qty) / (q0 + ln.qty)); if (s0 != null && Number.isFinite(Number(s0))) it.acctSum = r2(Number(s0) + lp * ln.qty); }
     // a receipt goes both to the actual and to the accounting balance
     it.qty = r3((Number(it.qty) || 0) + ln.qty); it.acctQty = r3((Number(it.acctQty) || 0) + ln.qty);
     it.moves = Array.isArray(it.moves) ? it.moves : [];
     const mv = { id: newId(), type: 'in', acct: true, acctBalance: it.acctQty, qty: ln.qty, orderId: ref.orderId || null, ...(ref.invoiceId ? { invoiceId: ref.invoiceId } : {}), ...(ref.receiptId ? { receiptId: ref.receiptId } : {}), note: 'Приход по ' + label, by: user.id, at, balance: it.qty };
     it.moves.push(mv); it.updatedAt = at; it.updatedBy = user.id;
-    out.push({ ...ln, stockId: sid, moveId: mv.id });
+    out.push({ ...ln, stockId: sid, moveId: mv.id, ...(lp > 0 ? { price: lp, prevPrice: p0 ?? null, prevSum: s0 ?? null } : {}) });
   }
   return { at, out, created };
 }
@@ -248,6 +252,9 @@ function rollbackIncome(lines, user){
     const was = it.moves[i]; it.moves.splice(i, 1); it.qty = r3((Number(it.qty) || 0) - ln.qty); if (was.acct) it.acctQty = r3((Number(it.acctQty) || 0) - ln.qty);
     it.updatedAt = new Date().toISOString(); it.updatedBy = user.id;
   }
+  // the prices before the receipt (backwards: the first line of a position keeps the oldest one)
+  for (const ln of lines.slice().reverse()) { const it = db.stock[ln.stockId]; if (!it || !('prevPrice' in ln)) continue;
+    if (ln.prevPrice == null) delete it.price; else it.price = ln.prevPrice; if (ln.prevSum == null) delete it.acctSum; else it.acctSum = ln.prevSum; }
   return '';
 }
 /* The order's purchase lines bought by this invoice get its supplier and number:
@@ -1785,12 +1792,8 @@ async function apiInner(req, res, url) {
         // the price of the position becomes the average of what was on the books and what was bought
         if (b.toStock !== false) {
           const r = postIncome(items.map(it => ({ name: it.name, sku: '', unit: it.unit || 'шт', qty: it.qty, price: it.price })), `чеку от ${date.split('-').reverse().join('.')}, ${seller}`, { orderId: (job && job.orderId) || null }, user);
-          const prev = {}; r.out.forEach(ln => { const it = db.stock[ln.stockId]; if (it && !(ln.stockId in prev)) prev[ln.stockId] = { price: it.price ?? null, acctSum: it.acctSum ?? null }; });
-          r.out.forEach(ln => { const it = db.stock[ln.stockId]; if (!it) return; const q0 = r3((Number(it.acctQty) || 0) - ln.qty), p0 = Number(it.price);
-            it.price = !Number.isFinite(p0) || it.price == null || it.price === '' || q0 <= 0 ? ln.price : r2((p0 * q0 + ln.price * ln.qty) / (q0 + ln.qty));
-            if (it.acctSum != null && Number.isFinite(Number(it.acctSum))) it.acctSum = r2(Number(it.acctSum) + ln.qty * ln.price);
-            const mv = (it.moves || []).find(v => v.id === ln.moveId); if (mv) mv.checkId = x.id; });
-          x.stock = r.out.map(l => ({ stockId: l.stockId, moveId: l.moveId, qty: l.qty })); x.stockAt = r.at; x.stockNew = r.created; x.stockPrev = prev;
+          r.out.forEach(ln => { const mv = (db.stock[ln.stockId]?.moves || []).find(v => v.id === ln.moveId); if (mv) mv.checkId = x.id; });
+          x.stock = r.out.map(l => ({ stockId: l.stockId, moveId: l.moveId, qty: l.qty, ...('prevPrice' in l ? { prevPrice: l.prevPrice, prevSum: l.prevSum } : {}) })); x.stockAt = r.at; x.stockNew = r.created;
         }
       }
       C.push(x); saveDb();
@@ -1800,7 +1803,6 @@ async function apiInner(req, res, url) {
     if (!x || !(x.by === user.id || HEAD(user))) return fail(res, 404, 'Чек не найден — обновите страницу');
     // deleting a receipt takes its goods back from the warehouse (when they are still there)
     if (m === 'DELETE') { if (Array.isArray(x.stock) && x.stock.length) { const e = rollbackIncome(x.stock, user); if (e) return fail(res, 409, e.replace('Отменить приход нельзя', 'Удалить чек нельзя'));
-        for (const [sid, v] of Object.entries(x.stockPrev || {})) { const it = db.stock[sid]; if (!it) continue; if (v.price == null) delete it.price; else it.price = v.price; if (v.acctSum == null) delete it.acctSum; else it.acctSum = v.acctSum; }
         // a position this receipt made and nothing else moved is removed with it
         for (const l of x.stock) { const it = db.stock[l.stockId]; if (it && !(it.moves || []).length && !Number(it.qty) && !Number(it.acctQty) && /^Добавлено по чеку/.test(it.note || '')) delete db.stock[l.stockId]; } }
       db.checks = C.filter(e => e !== x); saveDb(); return send(res, 200, { ok: true, rev: db.rev }); }
