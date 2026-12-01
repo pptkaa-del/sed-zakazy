@@ -2715,11 +2715,13 @@ async function apiInner(req, res, url) {
       const r = db.receipts[p[2]]; if (!r) return fail(res, 404, 'Приход не найден');
       const i = Number(p[4]), ln = Number.isInteger(i) && (r.lines || [])[i]; if (!ln) return fail(res, 404, 'Строка не найдена');
       const b = await readJsonBody(req) || {}, name = String(b.name || '').trim().slice(0, 300); if (!name) return fail(res, 400, 'Укажите наименование');
-      const was = ln.name; ln.name = name; let stockRenamed = false;
-      const it = ln.stockId && db.stock[ln.stockId];
-      if (it && (it.moves || []).length === 1 && it.moves[0].id === ln.moveId && it.name === was) { it.name = name; it.updatedAt = new Date().toISOString(); it.updatedBy = user.id; stockRenamed = true; }
+      const was = ln.name, it = ln.stockId && db.stock[ln.stockId];
+      if (it && normName(it.name) !== normName(name) && listOf('stock').some(x => x.id !== ln.stockId && normName(x.name) === normName(name))) return fail(res, 409, `На складе уже есть позиция «${name}» — переименовать нельзя (будет две одинаковые)`);
+      ln.name = name; let stockRenamed = false, places = 0;
+      // the new name goes everywhere the position is used: the warehouse, the products, the works, the write-off lists, the documents
+      if (it) { places = renameStockEverywhere(ln.stockId, it.name, name, user); stockRenamed = true; }
       r.edits = (Array.isArray(r.edits) ? r.edits : []).concat({ at: new Date().toISOString(), by: user.id, line: i, from: was, to: name }).slice(-100);
-      saveDb(); return send(res, 200, { ok: true, stockRenamed, rev: db.rev });
+      saveDb(); return send(res, 200, { ok: true, stockRenamed, places, rev: db.rev });
     }
     if (m === 'POST' && !p[2]) {
       if (!canMoveStock(user)) return fail(res, 403, 'Недостаточно прав');
@@ -3296,7 +3298,11 @@ async function apiInner(req, res, url) {
     const patch = clean(await readJsonBody(req));
     delete patch.createdBy; delete patch.createdAt;
     if (col === 'orders' || col === 'counterparties') delete patch.comments;   // comments go through their own endpoint
-    if (col === 'stock') { delete patch.qty; delete patch.moves; delete patch.acctQty; }
+    if (col === 'stock') { delete patch.qty; delete patch.moves; delete patch.acctQty;
+      // a new name of a position goes everywhere it is used (see renameStockEverywhere)
+      if (typeof patch.name === 'string' && patch.name.trim() && db.stock[id] && normName(patch.name) !== normName(db.stock[id].name)) {
+        const nn = patch.name.trim().slice(0, 300); if (listOf('stock').some(x => x.id !== id && normName(x.name) === normName(nn))) return fail(res, 409, `На складе уже есть позиция «${nn}»`);
+        if (!canEdit(user)) return fail(res, 403, 'Недостаточно прав'); renameStockEverywhere(id, db.stock[id].name, nn, user); patch.name = nn; } }
     if (col === 'tasks' && patch.vehicles !== undefined) patch.vehicles = taskVehicles(patch.vehicles);   // balances change only through moves and the 1C import
     SEEN_FIELDS.forEach(f => delete patch[f]);   // set only by the server when the accountant downloads
     if (col === 'invoices') { delete patch.income; delete patch.supplierId; if ('items' in patch) { if (db.invoices[id].income) delete patch.items; else patch.items = cleanItems(patch.items); } }
@@ -3765,6 +3771,24 @@ function woApply(col, id, map, user) {
     target.writeoff = { at, by: user.id, applied: true, ...(full ? { real: true } : {}), lines: lines.map(L => ({ stockId: L.stockId, name: L.name, sku: L.sku, unit: L.unit, qty: L.take, need: L.need })) };
     saveDb();
   return { writeoff: target.writeoff };
+}
+/* a warehouse position gets a new name everywhere it is used: the position itself, the components of the products (catalogue and orders),
+   the materials of the works, «Передаём подрядчику», the lists «на весь объём» and the drafts of the write-off lists, the saved write-off
+   lists, the lines of invoices and waybills, the purchases from an IP; a line is the position when it carries its id or the old name.
+   Returns how many lines were renamed (the position itself not counted) */
+function renameStockEverywhere(sid, oldName, newName, user){
+  const it = db.stock[sid]; if (!it) return 0; const old = normName(oldName); let n = 0;
+  const fix = x => { if (!x || typeof x !== 'object') return; if (x.stockId === sid || (!x.stockId && old && normName(x.name) === old)) { if (x.name !== newName) { x.name = newName; n++; } if (!x.stockId && 'stockId' in x) x.stockId = sid; } };
+  const each = (L, f = fix) => (Array.isArray(L) ? L : []).forEach(f);
+  it.name = newName; it.updatedAt = new Date().toISOString(); it.updatedBy = user.id;
+  const wo = o => { if (!o) return; each(o.woFull && o.woFull.lines); each(o.woDraft && o.woDraft.full); each(o.writeoff && o.writeoff.lines); };
+  for (const p of Object.values(db.products || {})) each(p.components);
+  for (const o of Object.values(db.orders || {})) { for (const p of o.products || []) each(p.components); each(o.components); wo(o); }
+  for (const j of Object.values(db.jobs || {})) { each(j.materials); each(j.toCp); wo(j); }
+  for (const inv of Object.values(db.invoices || {})) { each(inv.items); each(inv.income && inv.income.lines); }
+  for (const r of Object.values(db.receipts || {})) each(r.lines);
+  for (const x of Array.isArray(db.ipBuys) ? db.ipBuys : []) { if ((x.income || []).some(l => l.stockId === sid) || normName(x.name) === old) { if (x.name !== newName) { x.name = newName; n++; } each(x.income); } }
+  return n;
 }
 function writeoffLines(o, mapOverride) {
   const taken = woTaken(o);
