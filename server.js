@@ -2716,12 +2716,14 @@ async function apiInner(req, res, url) {
       const i = Number(p[4]), ln = Number.isInteger(i) && (r.lines || [])[i]; if (!ln) return fail(res, 404, 'Строка не найдена');
       const b = await readJsonBody(req) || {}, name = String(b.name || '').trim().slice(0, 300); if (!name) return fail(res, 400, 'Укажите наименование');
       const was = ln.name, it = ln.stockId && db.stock[ln.stockId];
-      if (it && normName(it.name) !== normName(name) && listOf('stock').some(x => x.id !== ln.stockId && normName(x.name) === normName(name))) return fail(res, 409, `На складе уже есть позиция «${name}» — переименовать нельзя (будет две одинаковые)`);
-      ln.name = name; let stockRenamed = false, places = 0;
-      // the new name goes everywhere the position is used: the warehouse, the products, the works, the write-off lists, the documents
-      if (it) { places = renameStockEverywhere(ln.stockId, it.name, name, user); stockRenamed = true; }
+      ln.name = name; let stockRenamed = false, places = 0, merged = null;
+      // the new name goes everywhere the position is used: the warehouse, the products, the works, the write-off lists, the documents;
+      // a position with this name exists already — the two are merged into it
+      if (it) { const oldName = it.name, twin = listOf('stock').find(x => x.id !== ln.stockId && normName(x.name) === normName(name));
+        const sid = twin ? mergeStock(ln.stockId, twin.id, user) : ln.stockId; if (twin) merged = db.stock[sid].name;
+        places = renameStockEverywhere(sid, oldName, twin ? db.stock[sid].name : name, user); stockRenamed = true; }
       r.edits = (Array.isArray(r.edits) ? r.edits : []).concat({ at: new Date().toISOString(), by: user.id, line: i, from: was, to: name }).slice(-100);
-      saveDb(); return send(res, 200, { ok: true, stockRenamed, places, rev: db.rev });
+      saveDb(); return send(res, 200, { ok: true, stockRenamed, places, merged, rev: db.rev });
     }
     if (m === 'POST' && !p[2]) {
       if (!canMoveStock(user)) return fail(res, 403, 'Недостаточно прав');
@@ -3301,8 +3303,10 @@ async function apiInner(req, res, url) {
     if (col === 'stock') { delete patch.qty; delete patch.moves; delete patch.acctQty;
       // a new name of a position goes everywhere it is used (see renameStockEverywhere)
       if (typeof patch.name === 'string' && patch.name.trim() && db.stock[id] && normName(patch.name) !== normName(db.stock[id].name)) {
-        const nn = patch.name.trim().slice(0, 300); if (listOf('stock').some(x => x.id !== id && normName(x.name) === normName(nn))) return fail(res, 409, `На складе уже есть позиция «${nn}»`);
-        if (!canEdit(user)) return fail(res, 403, 'Недостаточно прав'); renameStockEverywhere(id, db.stock[id].name, nn, user); patch.name = nn; } }
+        const nn = patch.name.trim().slice(0, 300); if (!canEdit(user)) return fail(res, 403, 'Недостаточно прав');
+        const twin = listOf('stock').find(x => x.id !== id && normName(x.name) === normName(nn));
+        if (twin) { const oldName = db.stock[id].name; mergeStock(id, twin.id, user); renameStockEverywhere(twin.id, oldName, db.stock[twin.id].name, user); saveDb(); return send(res, 200, { ok: true, merged: twin.id, rev: db.rev }); }
+        renameStockEverywhere(id, db.stock[id].name, nn, user); patch.name = nn; } }
     if (col === 'tasks' && patch.vehicles !== undefined) patch.vehicles = taskVehicles(patch.vehicles);   // balances change only through moves and the 1C import
     SEEN_FIELDS.forEach(f => delete patch[f]);   // set only by the server when the accountant downloads
     if (col === 'invoices') { delete patch.income; delete patch.supplierId; if ('items' in patch) { if (db.invoices[id].income) delete patch.items; else patch.items = cleanItems(patch.items); } }
@@ -3776,6 +3780,29 @@ function woApply(col, id, map, user) {
    the materials of the works, «Передаём подрядчику», the lists «на весь объём» and the drafts of the write-off lists, the saved write-off
    lists, the lines of invoices and waybills, the purchases from an IP; a line is the position when it carries its id or the old name.
    Returns how many lines were renamed (the position itself not counted) */
+/* two warehouse positions become one (a new name of a position is the name of another one): the balances add up, the moves are joined,
+   the price is the average weighted by the accounting balances; every reference to the merged position (stockId, the replacements of
+   the write-off lists «id:…») goes to the one that stays; the merged position is deleted. Returns the id that stays */
+function mergeStock(src, dst, user){
+  const S = db.stock[src], T = db.stock[dst]; if (!S || !T || src === dst) return dst;
+  const qa = Number(T.acctQty) || 0, qb = Number(S.acctQty) || 0, pa = Number(T.price), pb = Number(S.price), ha = T.price != null && T.price !== '' && Number.isFinite(pa), hb = S.price != null && S.price !== '' && Number.isFinite(pb);
+  if (ha && hb) T.price = qa + qb > 0 ? r2((pa * qa + pb * qb) / (qa + qb)) : pa; else if (hb) T.price = pb;
+  if (T.acctSum != null || S.acctSum != null) T.acctSum = r2((Number(T.acctSum) || (ha ? pa * qa : 0)) + (Number(S.acctSum) || (hb ? pb * qb : 0)));
+  T.qty = r3((Number(T.qty) || 0) + (Number(S.qty) || 0)); T.acctQty = r3(qa + qb);
+  const at = new Date().toISOString();
+  T.moves = [...(T.moves || []), ...(S.moves || [])].sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
+  T.moves.push({ id: newId(), type: 'adj', qty: Number(S.qty) || 0, acctQty: qb, acct: true, acctBalance: T.acctQty, balance: T.qty, note: `Объединена с позицией «${S.name}»`, by: user.id, at });
+  if (!T.sku && S.sku) T.sku = S.sku; if (!T.location && S.location) T.location = S.location; if (S.note && S.note !== T.note && !/^Добавлено по /.test(S.note)) T.note = [T.note, S.note].filter(Boolean).join('; ');
+  T.updatedAt = at; T.updatedBy = user.id;
+  // every reference: the field stockId, the maps of the replaced nomenclature («id:<old>» → id)
+  const walk = (o, depth = 0) => { if (!o || typeof o !== 'object' || depth > 12) return; if (Array.isArray(o)) { o.forEach(x => walk(x, depth + 1)); return; }
+    if (o.stockId === src) o.stockId = dst;
+    for (const k of Object.keys(o)) { const v = o[k]; if (k === 'id:' + src) { if (!o['id:' + dst]) o['id:' + dst] = v === src ? dst : v; delete o[k]; continue; } if (v === src && (k === 'woMap' || /^(id|n):/.test(k))) o[k] = dst; else if (v && typeof v === 'object') walk(v, depth + 1); } };
+  for (const k of ['orders', 'jobs', 'products', 'invoices', 'receipts']) walk(db[k]);
+  for (const k of ['checks', 'ipBuys', 'm15']) walk(db[k]);
+  delete db.stock[src];
+  return dst;
+}
 function renameStockEverywhere(sid, oldName, newName, user){
   const it = db.stock[sid]; if (!it) return 0; const old = normName(oldName); let n = 0;
   const fix = x => { if (!x || typeof x !== 'object') return; if (x.stockId === sid || (!x.stockId && old && normName(x.name) === old)) { if (x.name !== newName) { x.name = newName; n++; } if (!x.stockId && 'stockId' in x) x.stockId = sid; } };
