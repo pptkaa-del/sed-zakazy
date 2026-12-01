@@ -2629,6 +2629,7 @@ function vStock(){
   const head = `<div class="toolbar">
     <span data-keep style="display:contents"><input class="in" id="sq" type="search" value="${esc(ui.sq)}" style="flex:1 1 220px;min-width:0;max-width:360px" aria-label="Поиск по складу"></span>
     <button class="btn ${ui.sDiff ? 'primary' : ''}" data-act="sDiff" aria-pressed="${!!ui.sDiff}" title="Позиции, у которых фактический и бухгалтерский остатки различаются">${ui.sDiff ? '✓ ' : ''}Показать разницу <span class="${ui.sDiff ? '' : 'dim'}">${nDiff}</span></button>
+    ${isAdmin() && S.stock.some(it => /Страница\s+\d+\s+из\s+\d+|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-|(^|\s)\d{4}\/\d{6,8}(\s|$)|^(\d+\s+){2,}\D/i.test(it.name)) ? '<button class="btn" data-act="stockCleanNames" title="Убрать из наименований код товара, № п/п, номер декларации и колонтитул страницы, попавшие из накладных; одинаковые позиции объединятся">🧹 Очистить наименования</button>' : ''}
     ${canEdit() ? `<button class="btn" data-act="stockPrices" title="Поставить цену за единицу позициям без цены — по накладным, счетам и чекам, оприходованным раньше (средняя по количеству)">₽ Цены из накладных${S.stock.filter(it => it.price == null || it.price === '').length ? ` <span class="dim">без цены: ${S.stock.filter(it => it.price == null || it.price === '').length}</span>` : ''}</button>` : ''}
     ${canEdit() ? '<button class="btn primary" data-act="newStock">+ Позиция</button>' : ''}
   </div>`;
@@ -10666,6 +10667,7 @@ async function act(el){
     case 'logout': await api('POST','/api/logout').catch(() => {}); return showLogin();
     case 'password': return openDrawer('password');
     case 'userNew': ui.ufPrefill = null; return openDrawer('userForm');
+    case 'stockCleanNames': try { const r = await api('POST', '/api/stock-clean-names', {}); await refresh(); render(); return toast(r.lines || r.positions || r.merged ? `Очищено: строк накладных и счетов ${r.lines}, позиций склада ${r.positions}${r.merged ? `, объединено ${r.merged}` : ''}` : 'Нечего очищать'); } catch(e) { return toast(errText(e)); }
     case 'stockPrices': try { const r = await api('POST', '/api/stock-prices', {}); await refresh(); render(); return toast(r.filled ? `Цены проставлены позициям: ${r.filled}` : 'Новых цен нет: у позиций без цены нет накладных, счетов или чеков с ценой'); } catch(e) { return toast(errText(e)); }
     case 'initImport': ui.acct = null; return openDrawer('acctImport', null, 'initial');
     case 'afF': ui.afF = id; return render();
