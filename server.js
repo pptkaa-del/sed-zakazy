@@ -355,7 +355,21 @@ function loadDb(file) {
   d.files = d.files || {};
   d.meta = d.meta || {};
   d.dt = d.dt || null;
+  // the prices of the positions from the receipts posted before the prices were kept (once): see pricesFromIncomes
+  if (!d.meta.pricesFromIncomes && Object.keys(d.stock || {}).length) { const n = pricesFromIncomes(d); d.meta.pricesFromIncomes = { at: new Date().toISOString(), filled: n, auto: true }; try { writeJSON(file, d); } catch (e) {} }
   return d;
+}
+/* the price of a unit of a warehouse position from the receipts that came to it: waybills («Приходы»), invoices («Счета» → оприходовано)
+   and purchase receipts («Чеки»); the average weighted by the quantity; only positions without a price get it (all — when «all») */
+function pricesFromIncomes(d, all = false){
+  const acc = {}, add = (sid, qty, price, sum) => { const q = Number(qty) || 0, pr = Number(price) > 0 ? Number(price) : Number(sum) > 0 && q > 0 ? Number(sum) / q : 0; if (!sid || !(q > 0) || !(pr > 0)) return; const a = acc[sid] || (acc[sid] = { q: 0, s: 0 }); a.q += q; a.s += pr * q; };
+  for (const r of Object.values(d.receipts || {})) for (const l of r.lines || []) add(l.stockId, l.qty, l.price, l.sum);
+  for (const inv of Object.values(d.invoices || {})) for (const l of (inv.income && inv.income.lines) || []) add(l.stockId, l.qty, l.price, l.sum);
+  for (const c of Array.isArray(d.checks) ? d.checks : []) { if (!Array.isArray(c.stock)) continue; c.stock.forEach((l, i) => { const it = (c.items || [])[i]; add(l.stockId, l.qty, l.price ?? (it && it.price), null); }); }
+  let n = 0;
+  for (const [sid, a] of Object.entries(acc)) { const it = d.stock && d.stock[sid]; if (!it) continue; const has = it.price != null && it.price !== '' && Number(it.price) > 0; if (has && !all) continue;
+    it.price = Math.round(a.s / a.q * 100) / 100; n++; }
+  return n;
 }
 /* The hosting may run several copies of the app (e.g. Passenger) or a CLI command may edit
    users while the server runs: re-read files when another process has changed them. */
@@ -2363,6 +2377,12 @@ async function apiInner(req, res, url) {
       return fail(res, 502, 'сервер тоже не достучался до OpenStreetMap (' + errs.join('; ') + ')');
     }
     return fail(res, 405, 'Метод не поддерживается');
+  }
+  // «Цены из накладных»: the prices of the positions without a price from the waybills, invoices and receipts posted earlier
+  if (p[1] === 'stock-prices' && m === 'POST') {
+    if (!canEdit(user)) return fail(res, 403, 'Цены заполняет руководитель или администратор');
+    const b = await readJsonBody(req) || {}, n = pricesFromIncomes(db, !!b.all); db.meta = db.meta || {}; db.meta.pricesFromIncomes = { at: new Date().toISOString(), filled: n, by: user.id };
+    if (n) saveDb(); else msgSave(); return send(res, 200, { ok: true, filled: n, rev: db.rev });
   }
   if (p[1] === 'stock-acct' && m === 'POST') {
     if (user.role !== 'admin') return fail(res, 403, 'Загружать выгрузку из 1С может только администратор');
