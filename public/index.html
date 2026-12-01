@@ -6690,7 +6690,13 @@ const snmSave = () => { try { localStorage.setItem('snModem', JSON.stringify(SNM
 let SN_PORTS = [], snmBusy = false, snmLog = [], snmSt = { t: '', c: '' };
 const snSerialOk = () => !!(window.isSecureContext && navigator.serial);
 const snPortName = (p, i) => { const f = p.getInfo ? p.getInfo() : {}; return `Порт ${i + 1}` + (f.usbVendorId ? ` (USB ${f.usbVendorId.toString(16).padStart(4, '0')}:${(f.usbProductId || 0).toString(16).padStart(4, '0')})` : ''); };
-async function snPortsLoad(){ if (!snSerialOk()) return; try { SN_PORTS = await navigator.serial.getPorts(); } catch(e) { SN_PORTS = []; } if (SNM.port >= SN_PORTS.length) SNM.port = 0; snmRedraw(); }
+// only one COM port is used: the one chosen last; the other ports the browser remembers are forgotten
+async function snPortsLoad(){ if (!snSerialOk()) return; let L = []; try { L = await navigator.serial.getPorts(); } catch(e) {}
+  const keep = L[Math.min(SNM.port || 0, L.length - 1)] || L[L.length - 1]; for (const p of L) if (p !== keep && p.forget) { try { await p.forget(); } catch(e) {} }
+  SN_PORTS = keep ? [keep] : []; SNM.port = 0; snmRedraw(); }
+async function snPickPort(){ const pt = await navigator.serial.requestPort(); let L = []; try { L = await navigator.serial.getPorts(); } catch(e) {}
+  for (const p of L) if (p !== pt && p.forget) { try { await p.forget(); } catch(e) {} }
+  SN_PORTS = [pt]; SNM.port = 0; snmSave(); snmRedraw(); return pt; }
 if (navigator.serial) { navigator.serial.addEventListener('connect', snPortsLoad); navigator.serial.addEventListener('disconnect', snPortsLoad); }
 function snModemHtml(){
   const sup = snSerialOk();
@@ -6698,9 +6704,9 @@ function snModemHtml(){
     ${sup ? '' : `<div class="snqrwarn">Подключение к COM-порту работает только в <b>Chrome</b> или <b>Edge</b> и только когда программа открыта по <b>HTTPS</b> (или на localhost) — так требует браузер.</div>`}
     <div class="row-g" style="margin-top:8px;flex-wrap:wrap;gap:8px 14px">
       <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="sn-auto" ${SNM.auto ? 'checked' : ''} ${sup ? '' : 'disabled'}> Получить IP автоматически</label>
-      <label style="display:flex;gap:6px;align-items:center">COM-порт <select class="in" id="sn-port" ${sup && SN_PORTS.length ? '' : 'disabled'}>${SN_PORTS.length ? SN_PORTS.map((p, i) => `<option value="${i}" ${i === SNM.port ? 'selected' : ''}>${esc(snPortName(p, i))}</option>`).join('') : '<option>— не выбран —</option>'}</select></label>
-      <button class="btn sm" data-act="snmPick" ${sup ? '' : 'disabled'} title="Браузер покажет список COM-портов компьютера">🔌 Выбрать COM-порт…</button>
-      <span title="Программа сама пробует 115200 и 9600; первой — скорость, на которой модем ответил в прошлый раз">Скорость: <b>авто</b> (115200 / 9600, последняя — <span id="sn-baudv">${+SNM.baud || 115200}</span>)</span>
+      <span>COM-порт: <b>${SN_PORTS[0] ? esc(snPortName(SN_PORTS[0], 0)) : 'не выбран'}</b></span>
+      <button class="btn sm" data-act="snmPick" ${sup ? '' : 'disabled'} title="Браузер покажет список COM-портов компьютера; используется только один выбранный порт">🔌 ${SN_PORTS.length ? 'Сменить COM-порт…' : 'Выбрать COM-порт…'}</button>
+      <span title="Программа проверяет связь сначала на 115200, затем на 9600">Скорость: <b>авто</b> — сначала 115200, затем 9600 (ответил на <span id="sn-baudv">${+SNM.baud || 115200}</span>)</span>
       <span class="dim">Чётность/данные/стоп: None/8/1</span>
       <button class="btn sm" data-act="snfOpen" ${sup ? '' : 'disabled'} title="Записать в модем конфигурацию (WT, RTMS…) через COM-порт">⚙ Прошить модем</button>
       <button class="btn sm primary" data-act="snmGet" ${sup && SN_PORTS.length && ui.snPend?.iccid && !snmBusy ? '' : 'disabled'} title="После сканирования сим-карты">📡 Получить IP с модема</button>
@@ -6722,12 +6728,12 @@ const snmLogAdd = l => { snmLog.push(new Date().toTimeString().slice(0, 8) + ' '
 const snmLines = t => String(t || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
 // an IPv4 address in the answer of the modem (not 0.0.0.0 and not a mask)
 const snmIpOf = t => (String(t).match(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g) || []).find(v => v.split('.').every(o => +o <= 255) && v !== '0.0.0.0' && !v.startsWith('255.'));
-// one session with the modem: the speed of the port is found by itself — first the speed that worked last time, then the other one (115200 / 9600), 8N1;
+// one session with the modem: the speed of the port is found by itself — first 115200, then 9600, 8N1;
 // the modem is put into the AT command mode, «job» gets «at(command)», the port is closed in any case
 const SN_BAUDS = [115200, 9600];
 class SnHandshake extends Error {}
 async function snModemSession(port, _baud, job){
-  const order = [+SNM.baud || 115200, ...SN_BAUDS.filter(b => b !== +SNM.baud)]; let last;
+  const order = SN_BAUDS; let last;   // always 115200 first, then 9600
   for (const baud of order) {
     snmLogAdd(`— Скорость ${baud}, 8N1`);
     try { return await snModemTry(port, baud, job); }
@@ -6883,7 +6889,7 @@ document.addEventListener('click', async e => { const b = e.target.closest('[dat
   if (k === 'restart') return snaSet({ step: 'sim', sim: '', qr: null, msg: '', err: '', retry: null, again: false, tok: SNA.tok + 1 });
   if (k === 'qr') return snaSet({ step: 'qr', qr: null, msg: '', err: '', retry: null, again: false });
   if (k === 'retry') { snaSet({ err: '', retry: null, again: false }); if (SNA.qr) return snaRun(); return snaSet({ step: 'sim' }); }
-  if (k === 'pick') { try { await navigator.serial.requestPort(); await snPortsLoad(); SNM.port = Math.max(0, SN_PORTS.length - 1); snmSave(); snaDraw(); } catch(err) {} return; }
+  if (k === 'pick') { try { await snPickPort(); snaDraw(); } catch(err) {} return; }
   if (k === 'reprint') { if (SNA.last) snLblPrint(SNA.last.row, () => $('sna-in')?.focus()); return; }
   if (k === 'print' || k === 'skip') { if (k === 'print') snLblPrint(SNA.row); return snaSet({ step: 'sim', sim: '', qr: null, row: null, msg: '', tok: SNA.tok + 1 }); }
 });
@@ -6916,7 +6922,7 @@ function snfHtml(){
     <div class="snfl">${C.map(c => `<label class="snfc${c.id === snf.sel ? ' on' : ''}"><input type="radio" name="snf" value="${esc(c.id)}" ${c.id === snf.sel ? 'checked' : ''} ${snf.busy ? 'disabled' : ''}> <b>${esc(c.name)}</b>${isHead() && !snf.busy ? ` <button class="linkish" data-f="del" data-id="${esc(c.id)}" title="Удалить конфигурацию">✕</button>` : ''}</label>`).join('')}</div>
     ${P ? `<dl class="vkv snfi">${P.info.map(([k, v]) => `<dt>${esc(k)}</dt><dd class="mono">${esc(v || '—')}</dd>`).join('')}<dt>Команд</dt><dd>${P.cmds.length}, затем сохранение и перезагрузка (<span class="mono">${esc(SNM.save || 'AT+S')}</span>)</dd></dl>
       <details><summary class="dim" style="cursor:pointer">Команды, которые будут отправлены</summary><pre class="snlog">${esc(P.cmds.join('\n'))}</pre></details>` : ''}`}
-    <p class="dim" style="margin:8px 0 0">COM-порт: ${port ? esc(snPortName(port, SNM.port)) + ', скорость авто (115200 / 9600), 8N1' : '<b>не выбран</b> — выберите в блоке «Модем USR-G771»'}</p>
+    <p class="dim" style="margin:8px 0 0">COM-порт: ${port ? esc(snPortName(port, SNM.port)) + ', скорость авто (сначала 115200, затем 9600), 8N1' : '<b>не выбран</b> — выберите в блоке «Модем USR-G771»'}</p>
     <div class="snfbar" ${snf.of ? '' : 'hidden'}><div style="width:${snf.of ? Math.round(snf.n / snf.of * 100) : 0}%"></div></div>
     <p class="snmst ${snf.c}" id="snf-st">${esc(snf.st)}</p>
     ${snf.errs.length ? `<details open><summary style="cursor:pointer">Модем не принял команд: ${snf.errs.length}</summary><pre class="snlog">${esc(snf.errs.join('\n'))}</pre></details>` : ''}
@@ -6989,7 +6995,6 @@ async function snAutoIp(){
 }
 document.addEventListener('change', e => { const t = e.target; if (!t || !t.id) return;
   if (t.id === 'sn-auto') { SNM.auto = t.checked; snmSave(); snmStatus(''); snmRedraw(); if (SNM.auto && !SN_PORTS.length) snmStatus('Выберите COM-порт модема', 'err'); else if (SNM.auto && ui.snPend?.iccid && !ui.snIp4On) snAutoIp(); }
-  else if (t.id === 'sn-port') { SNM.port = +t.value || 0; snmSave(); }
   else if (t.id === 'sn-save') { SNM.save = t.value.trim() || 'AT+S'; snmSave(); }
   else if (t.id === 'sn-idcmds') { SNM.idCmds = t.value.trim() || 'AT+IMEI\nAT+SN'; snmSave(); }
   else if (t.id === 'sn-enter') { SNM.enter = t.value.trim() || '+++'; snmSave(); }
@@ -10339,7 +10344,7 @@ async function act(el){
     case 'mtListClear': if (!(await askDel('Очистить список номеров?', 'Очистить'))) return; MT.text = ''; mtSet('matchList', ''); render(); return;
     case 'snLblPrint': { const x = SNMAP.find(e => e.id === id); if (x) snLblPrint(x); return; }
     case 'snmToggle': ui.snmOpen = !el.parentElement.open; return;
-    case 'snmPick': try { const pt = await navigator.serial.requestPort(); await snPortsLoad(); SNM.port = Math.max(0, SN_PORTS.indexOf(pt)); snmSave(); snmRedraw(); snmStatus('COM-порт выбран: ' + snPortName(pt, SNM.port), 'ok'); } catch(e) { if (e && e.name !== 'NotFoundError') toast(e.message || 'Не удалось выбрать порт'); } return;
+    case 'snmPick': try { const pt = await snPickPort(); snmStatus('COM-порт выбран: ' + snPortName(pt, 0), 'ok'); } catch(e) { if (e && e.name !== 'NotFoundError') toast(e.message || 'Не удалось выбрать порт'); } return;
     case 'snmGet': return snAutoIp();
     case 'snfOpen': return snfOpen();
     case 'snmDefaults': SNM.save = SNM_DEF.save; SNM.enter = SNM_DEF.enter; SNM.cmds = SNM_DEF.cmds; SNM.after = SNM_DEF.after; SNM.wait = SNM_DEF.wait; snmSave(); snmRedraw(); return;
