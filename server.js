@@ -210,7 +210,7 @@ function cleanWaybill(w){
 }
 const waybillLabel = (wb, sup) => `накладной № ${wb.number || '—'}${wb.date ? ' от ' + wb.date.split('-').reverse().join('.') : ''}${(wb.supplier || sup) ? ', ' + (wb.supplier || sup) : ''}`;
 /* receipt lines go to the warehouse: a line finds its position by id, article or name, otherwise a new position is made */
-function postIncome(lines, label, ref, user){
+function postIncome(lines, label, ref, user, opt = {}){
   const at = new Date().toISOString(), out = [];
   let created = 0;
   for (const ln of lines) {
@@ -230,12 +230,12 @@ function postIncome(lines, label, ref, user){
     // average of what is on the books and what came; the previous price is kept with the line — cancelling the receipt returns it
     const q0 = Number(it.acctQty) || 0, p0 = it.price, s0 = it.acctSum, lp = Number(ln.price) > 0 ? Number(ln.price) : Number(ln.sum) > 0 && ln.qty > 0 ? r2(Number(ln.sum) / ln.qty) : 0;
     if (lp > 0) { const pv = Number(p0); it.price = p0 == null || p0 === '' || !Number.isFinite(pv) || q0 <= 0 ? lp : r2((pv * q0 + lp * ln.qty) / (q0 + ln.qty)); if (s0 != null && Number.isFinite(Number(s0))) it.acctSum = r2(Number(s0) + lp * ln.qty); }
-    // a receipt goes both to the actual and to the accounting balance
-    it.qty = r3((Number(it.qty) || 0) + ln.qty); it.acctQty = r3((Number(it.acctQty) || 0) + ln.qty);
+    // a receipt goes both to the actual and to the accounting balance (a purchase from an IP — «acctOnly» — only to the accounting one)
+    if (!opt.acctOnly) it.qty = r3((Number(it.qty) || 0) + ln.qty); it.acctQty = r3((Number(it.acctQty) || 0) + ln.qty);
     it.moves = Array.isArray(it.moves) ? it.moves : [];
-    const mv = { id: newId(), type: 'in', acct: true, acctBalance: it.acctQty, qty: ln.qty, orderId: ref.orderId || null, ...(ref.invoiceId ? { invoiceId: ref.invoiceId } : {}), ...(ref.receiptId ? { receiptId: ref.receiptId } : {}), note: 'Приход по ' + label, by: user.id, at, balance: it.qty };
+    const mv = { id: newId(), type: 'in', acct: true, ...(opt.acctOnly ? { acctOnly: true } : {}), acctBalance: it.acctQty, qty: ln.qty, orderId: ref.orderId || null, ...(ref.invoiceId ? { invoiceId: ref.invoiceId } : {}), ...(ref.receiptId ? { receiptId: ref.receiptId } : {}), note: 'Приход по ' + label, by: user.id, at, balance: it.qty };
     it.moves.push(mv); it.updatedAt = at; it.updatedBy = user.id;
-    out.push({ ...ln, stockId: sid, moveId: mv.id, ...(lp > 0 ? { price: lp, prevPrice: p0 ?? null, prevSum: s0 ?? null } : {}) });
+    out.push({ ...ln, stockId: sid, moveId: mv.id, ...(opt.acctOnly ? { acctOnly: true } : {}), ...(lp > 0 ? { price: lp, prevPrice: p0 ?? null, prevSum: s0 ?? null } : {}) });
   }
   return { at, out, created };
 }
@@ -243,13 +243,13 @@ function postIncome(lines, label, ref, user){
 function rollbackIncome(lines, user){
   for (const ln of lines) {
     const it = db.stock[ln.stockId];
-    if (it && (it.moves || []).some(x => x.id === ln.moveId) && (Number(it.qty) || 0) + 1e-9 < ln.qty)
+    if (it && (it.moves || []).some(x => x.id === ln.moveId) && (Number(ln.acctOnly ? it.acctQty : it.qty) || 0) + 1e-9 < ln.qty)
       return `«${it.name}»: на складе ${it.qty} ${it.unit || ''}, часть прихода уже израсходована. Отменить приход нельзя`.replace(' ,', ',');
   }
   for (const ln of lines) {
     const it = db.stock[ln.stockId]; if (!it) continue;
     const i = (it.moves || []).findIndex(x => x.id === ln.moveId); if (i < 0) continue;
-    const was = it.moves[i]; it.moves.splice(i, 1); it.qty = r3((Number(it.qty) || 0) - ln.qty); if (was.acct) it.acctQty = r3((Number(it.acctQty) || 0) - ln.qty);
+    const was = it.moves[i]; it.moves.splice(i, 1); if (!was.acctOnly) it.qty = r3((Number(it.qty) || 0) - ln.qty); if (was.acct) it.acctQty = r3((Number(it.acctQty) || 0) - ln.qty);
     it.updatedAt = new Date().toISOString(); it.updatedBy = user.id;
   }
   // the prices before the receipt (backwards: the first line of a position keeps the oldest one)
@@ -790,7 +790,7 @@ const INLINE = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/gif
 const AUDIT_SKIP = new Set(['seen', 'login', 'logout', 'rev', 'setup', 'trial', 'msgs', 'chat', 'prefs', 'sn-guest', 'audit', 'act-as', 'acting']);
 const AUDIT_SEC = { jobs: 'Работы', orders: 'Заказы', invoices: 'Счета', tasks: 'План-график', counterparties: 'Контрагенты', points: 'Точки', stock: 'Склад', products: 'Продукция', projects: 'Проекты',
   receipts: 'Приходы', d2: 'Отчёты из Д2', m15: 'Накладные М-15', orgreq: 'Реквизиты организации', users: 'Пользователи', files: 'Файлы', notes: 'Мои задачи', etasks: 'Задачи сотрудникам', est: 'Быстрая смета', snmap: 'Этикетки для модемов', dt: 'Карта объектов', vehicles: 'Транспорт',
-  parts: 'Запчасти', checks: 'Чеки', trips: 'Путевые листы', refs: 'Справочники', labels: 'Печать этикеток', netshare: 'Сетевая папка', ssh: 'SSH-консоль', devs: 'Разработки', jobgroups: 'Группы работ',
+  parts: 'Запчасти', checks: 'Чеки', ipbuys: 'Закупка у ИП', trips: 'Путевые листы', refs: 'Справочники', labels: 'Печать этикеток', netshare: 'Сетевая папка', ssh: 'SSH-консоль', devs: 'Разработки', jobgroups: 'Группы работ',
   cal: 'Мой календарь', overtime: 'Ненорм. день', vault: 'Личное хранилище', orgs: 'Организации', password: 'Пароль', requests: 'Заявки', reqEquip: 'Оборудование', staffMarks: 'Отметки сотрудников', workCal: 'График работы', tor: 'Заказы транспорта' };
 const AUDIT_SUB = { done: 'отметил выполнение', move: 'скорректировал местоположение', income: 'оприходовал', moves: 'движение по складу', reqs: 'требования', writeoff: 'список списания', comment: 'комментарий', guest: 'гостевая страница', 'api-key': 'ключ доступа', cfg: 'конфигурация модема', read: 'прочитано' };
 const AUDIT_SECRET = /pass|secret|token|key|hash|salt|pin|cred/i;
@@ -1768,6 +1768,36 @@ async function apiInner(req, res, url) {
     return fail(res, 405, 'Метод не поддерживается');
   }
   /* «Загрузить чек»: a refuelling (photo of the receipt, the vehicle) and a purchase (the work, photo, date, seller, goods with quantity and price, sum) */
+  /* «Закупка у ИП» («Учётка»): the positions bought from an individual entrepreneur — the name, for which work or production,
+     the quantity and the price; the accountant marks a position bought — it goes to the accounting balance of the warehouse */
+  if (p[1] === 'ipbuys') {
+    if (user.sys || orgType(user) === 'requests') return fail(res, 403, 'Недоступно');
+    const may = HEAD(user) || user.role === 'accountant', acc = user.role === 'admin' || user.role === 'accountant';
+    if (!may) return fail(res, 403, 'Закупки у ИП ведут руководитель, офис, бухгалтер или администратор');
+    const L = db.ipBuys = Array.isArray(db.ipBuys) ? db.ipBuys : [], now = new Date().toISOString(), txt = (v, n) => String(v ?? '').trim().slice(0, n);
+    const num = v => { const n = Number(String(v ?? '').replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : NaN; };
+    const forOk = f => { const [k, id] = String(f || '').split(':'); return (k === 'job' && db.jobs[id]) || (k === 'order' && db.orders[id]) ? k + ':' + id : ''; };
+    const clean = (b, o = {}) => { const name = txt(b.name ?? o.name, 300), qty = num(b.qty ?? o.qty), price = num(b.price ?? o.price), forId = forOk(b.for ?? o.for);
+      if (!name) return 'Укажите наименование позиции'; if (!forId) return 'Укажите, для какой работы или производства'; if (!(qty > 0)) return 'Количество — больше нуля'; if (!(price >= 0)) return 'Стоимость — число';
+      return { name, unit: txt(b.unit ?? o.unit, 20) || 'шт', qty: r3(qty), price: r2(price), for: forId, note: txt(b.note ?? o.note, 500) }; };
+    const label = x => `закупке у ИП № ${x.no}`, ref = x => { const [k, id] = x.for.split(':'); return { orderId: k === 'order' ? id : (db.jobs[id] && db.jobs[id].orderId) || null }; };
+    if (m === 'GET' && !p[2]) return send(res, 200, { list: L.slice(-3000) });
+    if (m === 'POST' && !p[2]) { const b = await readJsonBody(req) || {}, c = clean(b); if (typeof c === 'string') return fail(res, 400, c);
+      const x = { id: newId(), no: Math.max(0, ...L.map(e => e.no || 0)) + 1, ...c, status: 'new', at: now, by: user.id }; L.push(x); saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
+    const x = p[2] && L.find(e => e.id === p[2]); if (!x) return fail(res, 404, 'Позиция не найдена');
+    if (m === 'PATCH' && !p[3]) { if (x.status === 'bought') return fail(res, 409, 'Позиция уже куплена — сначала снимите отметку'); const b = await readJsonBody(req) || {}, c = clean(b, x); if (typeof c === 'string') return fail(res, 400, c);
+      Object.assign(x, c, { upd: now, updBy: user.id }); saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
+    if (m === 'DELETE' && !p[3]) { if (x.status === 'bought' && user.role !== 'admin') return fail(res, 409, 'Купленную позицию удаляет администратор (приход на склад отменится)');
+      if (x.status === 'bought' && x.income) { const e = rollbackIncome(x.income, user); if (e) return fail(res, 409, e); }
+      L.splice(L.indexOf(x), 1); saveDb(); return send(res, 200, { ok: true, rev: db.rev }); }
+    if (m === 'POST' && p[3] === 'bought') { if (!acc) return fail(res, 403, 'Отмечает покупку бухгалтер или администратор'); if (x.status === 'bought') return fail(res, 409, 'Уже отмечено');
+      const r = postIncome([{ name: x.name, sku: '', unit: x.unit, qty: x.qty, price: x.price }], label(x), ref(x), user, { acctOnly: true });
+      Object.assign(x, { status: 'bought', boughtAt: now, boughtBy: user.id, income: r.out, stockNew: r.created }); saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
+    if (m === 'POST' && p[3] === 'unbought') { if (!acc) return fail(res, 403, 'Снимает отметку бухгалтер или администратор'); if (x.status !== 'bought') return fail(res, 409, 'Позиция не отмечена купленной');
+      if (x.income) { const e = rollbackIncome(x.income, user); if (e) return fail(res, 409, e); for (const l of x.income) { const it = db.stock[l.stockId]; if (it && !(it.moves || []).length && !Number(it.qty) && !Number(it.acctQty) && /^Добавлено по закупке у ИП/.test(it.note || '')) delete db.stock[l.stockId]; } }
+      Object.assign(x, { status: 'new', boughtAt: null, boughtBy: null }); delete x.income; delete x.stockNew; saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
+    return fail(res, 405, 'Метод не поддерживается');
+  }
   if (p[1] === 'checks') {
     if (user.sys || orgType(user) === 'requests') return fail(res, 403, 'Недоступно');
     if (!Array.isArray(db.checks)) db.checks = [];
@@ -2494,9 +2524,10 @@ async function apiInner(req, res, url) {
     const target = db[p[1]] && db[p[1]][p[2]]; if (!target) return fail(res, 404, p[1] === 'jobs' ? 'Работа не найдена' : 'Заказ не найден');
     if (!target.writeoff) return fail(res, 400, 'Списание не сохранено');
     const prev = woTaken(target), at = new Date().toISOString(), what = p[1] === 'jobs' ? `работе «${target.title || ''}»` : `заказу ${target.number || ''} · ${target.title || ''}`; let n = 0;
+    const real = !!target.writeoff.real;
     for (const [sid, q] of Object.entries(prev)) { const it = db.stock[sid]; if (!it || !q) continue;
-      it.acctQty = r3((Number(it.acctQty) || 0) + q); it.moves = Array.isArray(it.moves) ? it.moves : [];
-      it.moves.push({ id: newId(), type: 'wo', qty: -q, acct: true, acctBalance: it.acctQty, balance: Number(it.qty) || 0, orderId: p[1] === 'orders' ? p[2] : (target.orderId || null), note: 'Отмена списания по ' + what, by: user.id, at });
+      it.acctQty = r3((Number(it.acctQty) || 0) + q); if (real) it.qty = r3((Number(it.qty) || 0) + q); it.moves = Array.isArray(it.moves) ? it.moves : [];
+      it.moves.push({ id: newId(), type: 'wo', qty: -q, ...(real ? { real: -q } : {}), acct: true, acctBalance: it.acctQty, balance: Number(it.qty) || 0, orderId: p[1] === 'orders' ? p[2] : (target.orderId || null), note: 'Отмена списания по ' + what, by: user.id, at });
       it.updatedAt = at; it.updatedBy = user.id; n++; }
     target.woCancelled = { at, by: user.id, was: target.writeoff.at }; delete target.writeoff; saveDb();
     return send(res, 200, { ok: true, returned: n, rev: db.rev });
@@ -2585,6 +2616,23 @@ async function apiInner(req, res, url) {
   }
 
   /* warehouse receipts and issues: the server keeps the balance */
+  /* «Корректировка» (administrator): the actual and the accounting balance and the price of a unit are set by hand;
+     the change is kept as a move «adj» with the differences */
+  if (p[1] === 'stock' && p[3] === 'adjust' && m === 'POST' && p.length === 4) {
+    const it = db.stock[p[2]]; if (!it) return fail(res, 404, 'Позиция склада не найдена');
+    if (user.role !== 'admin') return fail(res, 403, 'Остатки и цену исправляет администратор');
+    const b = await readJsonBody(req) || {}, num = v => { if (v === '' || v == null) return null; const n = Number(String(v).replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : NaN; };
+    const q = num(b.qty), a = num(b.acctQty), pr = num(b.price);
+    if ([q, a, pr].some(Number.isNaN) || (q != null && q < 0) || (a != null && a < 0) || (pr != null && pr < 0)) return fail(res, 400, 'Остатки и цена — неотрицательные числа');
+    const dq = q == null ? 0 : r3(q - (Number(it.qty) || 0)), da = a == null ? 0 : r3(a - (Number(it.acctQty) || 0)), p0 = it.price ?? null, pNew = pr == null ? p0 : r2(pr);
+    if (!dq && !da && pNew === p0) return send(res, 200, { ok: true, same: true, rev: db.rev });
+    if (q != null) it.qty = r3(q); if (a != null) it.acctQty = r3(a);
+    if (pr != null) { it.price = r2(pr); it.priceAt = new Date().toISOString(); if (it.acctSum != null) it.acctSum = r2(it.price * (Number(it.acctQty) || 0)); }
+    const at = new Date().toISOString(); it.moves = Array.isArray(it.moves) ? it.moves : [];
+    it.moves.push({ id: newId(), type: 'adj', qty: dq, acctQty: da, acct: true, acctBalance: Number(it.acctQty) || 0, balance: Number(it.qty) || 0, ...(pNew !== p0 ? { priceFrom: p0, priceTo: pNew } : {}), note: String(b.note || '').trim().slice(0, 500), by: user.id, at });
+    it.updatedAt = at; it.updatedBy = user.id; saveDb();
+    return send(res, 200, { ok: true, rev: db.rev });
+  }
   if (p[1] === 'stock' && p[3] === 'moves' && m === 'POST' && p.length === 4) {
     const it = db.stock[p[2]];
     if (!it) return fail(res, 404, 'Позиция склада не найдена');
@@ -3688,17 +3736,20 @@ function woApply(col, id, map, user) {
     // lines that are short are written off as much as there is on the books (the rest is «не хватает»)
     const target = col === 'jobs' ? db.jobs[id] : o, at = new Date().toISOString(), prev = woTaken(target), next = {};
     lines.forEach(L => { if (L.stockId && L.take > 0) next[L.stockId] = r3((next[L.stockId] || 0) + L.take); });
+    // the list «на весь объём» is written off from the actual balance too (the goods leave the shelf); what an earlier saving took
+    // from the actual balance is counted (the field «real» of the saved list)
+    const full = woFullOn(target), prevReal = target.writeoff && target.writeoff.real ? prev : {}, nextReal = full ? next : {};
     const what = col === 'jobs' ? `работе «${target.title || ''}»` : `заказу ${o.number || ''} · ${o.title || ''}`;
     for (const sid of new Set([...Object.keys(prev), ...Object.keys(next)])) {
-      const it = db.stock[sid], d = r3((next[sid] || 0) - (prev[sid] || 0)); if (!it || !d) continue;
-      it.acctQty = r3((Number(it.acctQty) || 0) - d);
+      const it = db.stock[sid], d = r3((next[sid] || 0) - (prev[sid] || 0)), dr = r3((nextReal[sid] || 0) - (prevReal[sid] || 0)); if (!it || (!d && !dr)) continue;
+      it.acctQty = r3((Number(it.acctQty) || 0) - d); if (dr) it.qty = r3((Number(it.qty) || 0) - dr);
       it.moves = Array.isArray(it.moves) ? it.moves : [];
-      it.moves.push({ id: newId(), type: 'wo', qty: d, acct: true, acctBalance: it.acctQty, balance: Number(it.qty) || 0, orderId: col === 'orders' ? id : (target.orderId || null), note: (prev[sid] ? 'Изменён список для списания по ' : 'Списание по ') + what, by: user.id, at });
+      it.moves.push({ id: newId(), type: 'wo', qty: d || dr, ...(dr ? { real: dr } : {}), acct: true, acctBalance: it.acctQty, balance: Number(it.qty) || 0, orderId: col === 'orders' ? id : (target.orderId || null), note: (prev[sid] ? 'Изменён список для списания по ' : 'Списание по ') + what, by: user.id, at });
       it.updatedAt = at; it.updatedBy = user.id;
     }
     target.woMap = map;
     if (target.woDraft) { delete target.woDraft.map; if (!target.woDraft.full) delete target.woDraft; }
-    target.writeoff = { at, by: user.id, applied: true, lines: lines.map(L => ({ stockId: L.stockId, name: L.name, sku: L.sku, unit: L.unit, qty: L.take, need: L.need })) };
+    target.writeoff = { at, by: user.id, applied: true, ...(full ? { real: true } : {}), lines: lines.map(L => ({ stockId: L.stockId, name: L.name, sku: L.sku, unit: L.unit, qty: L.take, need: L.need })) };
     saveDb();
   return { writeoff: target.writeoff };
 }
