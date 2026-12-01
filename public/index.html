@@ -9179,6 +9179,7 @@ function renderDrawer(){
       <dl class="kv"><dt>Фактический остаток</dt><dd><b class="mono " style="font-size:18px">${fmtQty(it.qty)} ${esc(it.unit || 'шт')}</b></dd>
         <dt>Бухгалтерский остаток</dt><dd><b class="mono" style="font-size:18px">${fmtQty(it.acctQty)} ${esc(it.unit || 'шт')}</b></dd>
         ${it.price != null ? `<dt>Стоимость за единицу</dt><dd><b class="mono">${money(it.price)}</b> <small class="dim">${it.acctSum != null ? `сумма остатка ${money(it.acctSum)} ÷ ${fmtQty(it.acctQty)} · ` : ''}из 1С ${it.priceAt ? fmtDT(it.priceAt) : ''}</small></dd>` : ''}
+        ${it.name1c && it.name1c !== it.name ? `<dt>Наименование в 1С</dt><dd>${esc(it.name1c)} <small class="dim">— так позиция уходит в файлы для 1С</small></dd>` : ''}${it.sku ? `<dt>Артикул</dt><dd class="mono">${esc(it.sku)}</dd>` : ''}
         <dt>Где</dt><dd>${esc(it.location || '—')}</dd>
         ${it.note ? `<dt>Примечание</dt><dd>${esc(it.note)}</dd>` : ''}</dl>
       <div class="row-g">${canMoveStock() ? `<button class="btn ok" data-act="stockIn" data-id="${it.id}">+ Приход</button><button class="btn" data-act="stockOut" data-id="${it.id}">− Расход</button>` : ''}${canEdit() ? `<button class="btn" data-act="editStock" data-id="${it.id}">Изменить</button>` : ''}${isAdmin() ? `<button class="btn" data-act="stockAdj" data-id="${it.id}" title="Исправить фактический и бухгалтерский остатки и цену за единицу">✎ Остатки и цена</button>` : ''}</div>

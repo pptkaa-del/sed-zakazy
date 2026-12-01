@@ -2434,12 +2434,12 @@ async function apiInner(req, res, url) {
     const now = new Date().toISOString();
     for (const r of agg.values()) {
       const id = (r.sku && bySku.get(normName(r.sku))) || byName.get(normName(r.name));
-      if (id) { if (!seen.has(id)) { db.stock[id].acctQty = r.qty; seen.add(id); matched++; } else db.stock[id].acctQty = Math.round((db.stock[id].acctQty + r.qty) * 1000) / 1000; if (acctSetPrice(db.stock[id], r, now)) priced++; }
+      if (id) { if (!seen.has(id)) { db.stock[id].acctQty = r.qty; seen.add(id); matched++; } else db.stock[id].acctQty = Math.round((db.stock[id].acctQty + r.qty) * 1000) / 1000; if (acctSetPrice(db.stock[id], r, now)) priced++; set1c(db.stock[id], r); }
       else if (b.createMissing) {
         const nid = newId();
         // a new position: the quantity of the file goes to the accounting and to the actual balance
         const q0 = r3(Math.max(0, r.qty));
-        db.stock[nid] = { name: r.name, sku: r.sku, unit: r.unit || 'шт', location: '', minQty: 0, note: 'Добавлено из выгрузки 1С', qty: q0, acctQty: r.qty, createdAt: now, createdBy: user.id,
+        db.stock[nid] = { name: r.name, name1c: r.name, sku: r.sku, unit: r.unit || 'шт', location: '', minQty: 0, note: 'Добавлено из выгрузки 1С', qty: q0, acctQty: r.qty, createdAt: now, createdBy: user.id,
           moves: q0 > 0 ? [{ id: newId(), type: 'init', qty: q0, acct: true, acctBalance: r.qty, balance: q0, note: 'Новая позиция из выгрузки 1С' + (b.file ? ' (' + String(b.file).slice(0, 200) + ')' : ''), by: user.id, at: now }] : [] };
         if (acctSetPrice(db.stock[nid], r, now)) priced++;
         seen.add(nid); created++;
@@ -2476,7 +2476,7 @@ async function apiInner(req, res, url) {
     let matched = 0, created = 0, zeroed = 0, priced = 0;
     for (const r of agg.values()) {
       let id = (r.sku && bySku.get(normName(r.sku))) || byName.get(normName(r.name));
-      if (id && again) { const it = db.stock[id]; if (!seen.has(id)) { matched++; it.acctQty = r.qty; } else it.acctQty = r3((Number(it.acctQty) || 0) + r.qty); if (acctSetPrice(it, r, now)) priced++; seen.add(id); it.updatedAt = now; it.updatedBy = user.id; continue; }
+      if (id && again) { const it = db.stock[id]; set1c(it, r); if (!seen.has(id)) { matched++; it.acctQty = r.qty; } else it.acctQty = r3((Number(it.acctQty) || 0) + r.qty); if (acctSetPrice(it, r, now)) priced++; seen.add(id); it.updatedAt = now; it.updatedBy = user.id; continue; }
       if (!id) { id = newId(); created++; db.stock[id] = { name: r.name, sku: r.sku, unit: r.unit || 'шт', location: '', minQty: 0, note: 'Добавлено из начальных остатков 1С', qty: 0, moves: [], acctQty: 0, createdAt: now, createdBy: user.id }; }
       else if (!seen.has(id)) matched++;
       const it = db.stock[id], q = seen.has(id) ? r3((Number(it.qty) || 0) + r.qty) : r.qty;
@@ -3792,7 +3792,7 @@ function mergeStock(src, dst, user){
   const at = new Date().toISOString();
   T.moves = [...(T.moves || []), ...(S.moves || [])].sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
   T.moves.push({ id: newId(), type: 'adj', qty: Number(S.qty) || 0, acctQty: qb, acct: true, acctBalance: T.acctQty, balance: T.qty, note: `Объединена с позицией «${S.name}»`, by: user.id, at });
-  if (!T.sku && S.sku) T.sku = S.sku; if (!T.location && S.location) T.location = S.location; if (S.note && S.note !== T.note && !/^Добавлено по /.test(S.note)) T.note = [T.note, S.note].filter(Boolean).join('; ');
+  if (!T.sku && S.sku) T.sku = S.sku; if (!T.name1c && S.name1c) T.name1c = S.name1c; if (!T.location && S.location) T.location = S.location; if (S.note && S.note !== T.note && !/^Добавлено по /.test(S.note)) T.note = [T.note, S.note].filter(Boolean).join('; ');
   T.updatedAt = at; T.updatedBy = user.id;
   // every reference: the field stockId, the maps of the replaced nomenclature («id:<old>» → id)
   const walk = (o, depth = 0) => { if (!o || typeof o !== 'object' || depth > 12) return; if (Array.isArray(o)) { o.forEach(x => walk(x, depth + 1)); return; }
@@ -3803,6 +3803,10 @@ function mergeStock(src, dst, user){
   delete db.stock[src];
   return dst;
 }
+/* the exact name of a position in 1C (as in the balances report): the files for 1C carry it, so 1C finds its nomenclature and does not
+   make a second one; the article too, when the report has it */
+const set1c = (it, r) => { if (!it || !r) return; const n = String(r.name || '').trim(); if (n) it.name1c = n; if (r.sku && !it.sku) it.sku = String(r.sku).trim(); };
+const name1c = (it, fallback) => (it && (it.name1c || it.name)) || fallback || '';
 function renameStockEverywhere(sid, oldName, newName, user){
   const it = db.stock[sid]; if (!it) return 0; const old = normName(oldName); let n = 0;
   const fix = x => { if (!x || typeof x !== 'object') return; if (x.stockId === sid || (!x.stockId && old && normName(x.name) === old)) { if (x.name !== newName) { x.name = newName; n++; } if (!x.stockId && 'stockId' in x) x.stockId = sid; } };
@@ -3919,10 +3923,10 @@ function xlsxBook(sheets) {
    names are taken from the warehouse position, which carries the 1C name after the balances import; sheet «Реквизиты»: the document */
 function receiptXlsx(d) {
   const lines = (d.lines || []).filter(x => x && x.name);
-  const nameOf = x => { const it = x.stockId && db.stock[x.stockId]; return it ? it.name : x.name; };
+  const nameOf = x => { const it = x.stockId && db.stock[x.stockId]; return it ? name1c(it) : x.name; }, skuOf = x => { const it = x.stockId && db.stock[x.stockId]; return (it && it.sku) || x.sku || ''; };
   const sumOf = x => Number(x.sum) > 0 ? r2(x.sum) : r2((Number(x.qty) || 0) * (Number(x.price) || 0));
-  const head = ['№', 'Номенклатура', 'Единица', 'Количество', 'Цена', 'Сумма', 'Наименование в накладной'].map(v => ({ v, s: 1 }));
-  const goods = [head, ...lines.map((x, i) => [{ v: i + 1, s: 3 }, { v: nameOf(x), s: 2 }, { v: x.unit || 'шт', s: 2 }, { v: Number(x.qty) || 0, s: 3 },
+  const head = ['№', 'Номенклатура', 'Артикул', 'Единица', 'Количество', 'Цена', 'Сумма', 'Наименование в накладной'].map(v => ({ v, s: 1 }));
+  const goods = [head, ...lines.map((x, i) => [{ v: i + 1, s: 3 }, { v: nameOf(x), s: 2 }, { v: skuOf(x), s: 2 }, { v: x.unit || 'шт', s: 2 }, { v: Number(x.qty) || 0, s: 3 },
     { v: Number(x.price) || 0, s: 3 }, { v: sumOf(x), s: 3 }, { v: x.name !== nameOf(x) ? x.name : '', s: 2 }])];
   const cp = d.inn ? null : Object.values(db.counterparties || {}).find(c => normName(c.name) === normName(d.supplier));
   const o = d.orderId && db.orders[d.orderId], u = d.income && d.income.by && users.find(x => x.id === d.income.by);
@@ -3947,7 +3951,7 @@ function receiptXlsx(d) {
     ['3. На вкладке «Товары» нажмите «Загрузить» (или «Ещё» → «Загрузить из файла») и выберите этот файл — данные на листе «Товары».'],
     ['4. Проверьте сопоставление номенклатуры и ставку НДС, проведите документ.'],
   ];
-  return xlsxBook([{ name: 'Товары', rows: goods, widths: [5, 50, 9, 12, 13, 14, 40] }, { name: 'Реквизиты', rows: info, widths: [30, 60] }]);
+  return xlsxBook([{ name: 'Товары', rows: goods, widths: [5, 50, 16, 9, 12, 13, 14, 40] }, { name: 'Реквизиты', rows: info, widths: [30, 60] }]);
 }
 /* the write-off list as an Excel file for 1C: sheet «Товары» — one header row and the materials (1С:Бухгалтерия 8:
    «Требование-накладная» → «Материалы» → «Загрузить» → «Из файла»; columns are recognized by their headers);
@@ -3959,10 +3963,13 @@ function writeoffXlsx(o) {
   const ord = job && o.orderId && db.orders[o.orderId];
   const wb = o.writeoff, u = wb && users.find(x => x.id === wb.by);
   // the lines of the saved list when it is saved (that is what was taken off the books), otherwise the current ones
-  const out = (wb && Array.isArray(wb.lines) && wb.lines.length ? woSavedOrdered(o, lines).map(L => { const it = L.stockId && db.stock[L.stockId]; return { name: it ? it.name : L.name, sku: (it && it.sku) || L.sku || '', unit: (it && it.unit) || L.unit || 'шт', qty: Number(L.qty) || 0 }; })
-    : lines.map(L => ({ name: L.name, sku: L.sku || '', unit: L.unit || 'шт', qty: L.take }))).filter(L => L.qty > 0);
-  const goods = [['№', 'Номенклатура', 'Единица', 'Количество'].map(v => ({ v, s: 1 })),
-    ...out.map((L, i) => [{ v: i + 1, s: 3 }, { v: L.name, s: 2 }, { v: L.unit, s: 2 }, { v: L.qty, s: 3 }])];
+  const out = (wb && Array.isArray(wb.lines) && wb.lines.length ? woSavedOrdered(o, lines).map(L => { const it = L.stockId && db.stock[L.stockId]; return { name: it ? name1c(it) : L.name, sku: (it && it.sku) || L.sku || '', unit: (it && it.unit) || L.unit || 'шт', qty: Number(L.qty) || 0 }; })
+    : lines.map(L => { const it = L.stockId && db.stock[L.stockId]; return { name: it ? name1c(it) : L.name, sku: (it && it.sku) || L.sku || '', unit: L.unit || 'шт', qty: L.take }; })).filter(L => L.qty > 0);
+  // one line per nomenclature of 1C (the same name and unit twice in the file — 1C would make two lines or a second nomenclature)
+  const m1 = new Map(); for (const L of out) { const k = normName(L.name) + '|' + normName(L.unit); const x = m1.get(k); if (x) { x.qty = r3(x.qty + L.qty); if (!x.sku && L.sku) x.sku = L.sku; } else m1.set(k, { ...L }); }
+  out.splice(0, out.length, ...m1.values());
+  const goods = [['№', 'Номенклатура', 'Артикул', 'Единица', 'Количество'].map(v => ({ v, s: 1 })),
+    ...out.map((L, i) => [{ v: i + 1, s: 3 }, { v: L.name, s: 2 }, { v: L.sku || '', s: 2 }, { v: L.unit, s: 2 }, { v: L.qty, s: 3 }])];
   const bad = lines.filter(L => L.source !== 'acct');
   const info = [
     [{ v: 'Списание материалов', s: 10 }],
@@ -3994,7 +4001,7 @@ function writeoffXlsx(o) {
     [{ v: 'Хватает бухгалтерского остатка', s: 4 }],
     [{ v: 'Позиции нет в бухгалтерских остатках или её не хватает', s: 8 }],
   ];
-  return xlsxBook([{ name: 'Товары', rows: goods, widths: [5, 50, 9, 12] }, { name: 'Реквизиты', rows: info, widths: [30, 70] }, { name: 'Проверка остатков', rows: check, widths: [5, 42, 7, 13, 11, 13, 13, 30, 12, 30] }]);
+  return xlsxBook([{ name: 'Товары', rows: goods, widths: [5, 50, 16, 9, 12] }, { name: 'Реквизиты', rows: info, widths: [30, 70] }, { name: 'Проверка остатков', rows: check, widths: [5, 42, 7, 13, 11, 13, 13, 30, 12, 30] }]);
 }
 
 /* the plain table of a write-off: what had to be written off, what is written off (not more than the books), what is short */
