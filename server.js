@@ -2871,7 +2871,8 @@ async function apiInner(req, res, url) {
      by that user at the time of the report */
   if (p[1] === 'd2') {
     if (!HEAD(user)) return fail(res, 403, 'Отчёты из Д2 загружает руководитель или администратор');
-    const M = db.d2map = db.d2map && typeof db.d2map === 'object' ? db.d2map : {}, staffOk = id => orgUsers().some(u => u.id === id && !u.sys);
+    // a brigade is a user of the system or a contractor of «Контрагенты» («cp:<id>»)
+    const M = db.d2map = db.d2map && typeof db.d2map === 'object' ? db.d2map : {}, staffOk = id => orgUsers().some(u => u.id === id && !u.sys) || (String(id).startsWith('cp:') && !!(db.counterparties || {})[String(id).slice(3)]);
     if (p[2] === 'map') {
       if (m === 'GET') return send(res, 200, { map: M, log: (db.d2log || []).slice(-30).reverse() });
       if (m === 'PUT') { const b = await readJsonBody(req) || {}, src = b.map && typeof b.map === 'object' ? b.map : {}, out = {};
@@ -2893,10 +2894,12 @@ async function apiInner(req, res, url) {
         if (!uid) { res2.push({ ...out, st: 'nobrigade' }); continue; }
         const L = byNo.get(no) || []; if (!L.length) { res2.push({ ...out, st: 'nopoint' }); continue; }
         const open = L.filter(x => !x.pl.doneAt); if (!open.length) { res2.push({ ...out, st: 'already', job: L[0].j.no }); continue; }
+        const cp = String(uid).startsWith('cp:') && db.counterparties[String(uid).slice(3)] ? String(uid).slice(3) : null;
         for (const { jid, j, pl } of open) {
-          Object.assign(pl, { doneAt: at || now, doneBy: uid, reportAt: now, reportBy: user.id, d2: { link: String(r.link || '').slice(0, 500), brigade, file, at: now, by: user.id } });
-          if (!pl.assignee) pl.assignee = uid;
-          j.workers = Array.isArray(j.workers) ? j.workers : []; if (!j.workers.includes(uid)) j.workers.push(uid);
+          Object.assign(pl, { doneAt: at || now, doneBy: cp ? null : uid, reportAt: now, reportBy: user.id, d2: { link: String(r.link || '').slice(0, 500), brigade, file, at: now, by: user.id } });
+          // a contractor: the point is closed for the contractor (as «Сделанные точки» of the counterparty), not for a user
+          if (cp) { pl.doneByCp = cp; if (!pl.cpAssignee) pl.cpAssignee = cp; } else { delete pl.doneByCp; if (!pl.assignee) pl.assignee = uid;
+          j.workers = Array.isArray(j.workers) ? j.workers : []; if (!j.workers.includes(uid)) j.workers.push(uid); }
           j.updatedAt = now; j.updatedBy = user.id; touched.add(jid); done++;
         }
         res2.push({ ...out, st: 'done', job: open[0].j.no, n: open.length });
