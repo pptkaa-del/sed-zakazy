@@ -1580,7 +1580,7 @@ async function apiInner(req, res, url) {
      every record is kept, the history of a battery is all the records of its serial number */
   if (p[1] === 'akb') {
     if (orgType(user) === 'requests' || !sees(user, 'refs:mods')) return fail(res, 403, 'Этот раздел для вас закрыт');
-    const L = db.akb = Array.isArray(db.akb) ? db.akb : [], now = new Date().toISOString(), sn = v => String(v ?? '').trim().replace(/\s+/g, '').toUpperCase().slice(0, 80);
+    const L = db.akb = Array.isArray(db.akb) ? db.akb : [], now = new Date().toISOString(), sn = v => String(v ?? '').trim().replace(/\s+/g, '').slice(0, 80);   // as scanned (the case is kept), compared without the case
     const day = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : localDate();
     if (m === 'GET' && !p[2]) return send(res, 200, { list: L.slice(-20000) });
     if (m === 'POST' && !p[2]) { const b = await readJsonBody(req) || {}, s = sn(b.sn), c = String(b.comment || '').trim().slice(0, 2000);
