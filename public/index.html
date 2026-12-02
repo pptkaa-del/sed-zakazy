@@ -6634,7 +6634,7 @@ function vSnmap(){
     <section class="card snfind"><label class="snfindl"><b>🔍 Найти модем</b><span data-keep style="display:contents"><input class="in mono" id="sn-find-in" autocomplete="off" placeholder="Отсканируйте QR модема (или введите IMEI / SN) и нажмите Enter"></span></label>
       <div id="sn-find">${snFindHtml()}</div></section>
     <div class="toolbar" style="margin-top:14px"><b>Записано: <span id="sn-cnt">${SNMAP.length}</span></b><span id="sn-fwc" class="snfwc">${snFwCount()}</span><span data-keep style="display:contents"><input class="in" id="snq" type="search" placeholder="Поиск по IMEI, SN, ICCID, IP или QR модема" aria-label="Поиск" value="${esc(ui.snq || '')}" style="flex:1 1 200px;max-width:320px"></span>
-      <button class="btn" data-act="snXlsx">⬇ Скачать Excel</button><button class="btn" data-act="snJson" title="Все записи в формате JSON">⬇ Скачать JSON</button></div>
+      <button class="btn" data-act="snXlsx">⬇ Скачать Excel</button><button class="btn" data-act="snWhoXlsx" title="Какого числа какой пользователь занёс в таблицу данные по модемам">⬇ Кто и когда вносил</button><button class="btn" data-act="snJson" title="Все записи в формате JSON">⬇ Скачать JSON</button></div>
     ${isHead() ? `<details class="card snapi" ${ui.snApiOpen ? 'open' : ''}><summary data-act="snApiToggle">🔌 Доступ для другого сервера (JSON по ссылке с ключом)</summary><div id="sn-api">${snApiHtml()}</div></details>` : ''}
     ${isHead() ? `<details class="card snapi" ${ui.snGuestOpen ? 'open' : ''}><summary data-act="snGuestToggle">👁 Гостевая страница — просмотр таблицы по логину и паролю</summary><div id="sn-guest">${snGuestHtml()}</div></details>` : ''}
     <div id="sn-qr">${snQrHtml()}</div><div id="sn-tbl">${snTable()}</div>`;
@@ -7142,6 +7142,21 @@ async function snKey(e){
     catch(err) { toast(errText(err)); t.select(); } finally { snBusy = false; } }
 }
 document.addEventListener('keydown', e => { if (e.target && (e.target.id === 'sn-scan' || e.target.id === 'sn-sim' || e.target.id === 'sn-ip3' || e.target.id === 'sn-ip4')) snKey(e); });
+/* «Кто и когда вносил»: every record of the table with the date and the time it was entered and the user; the second sheet — how many
+   records each user entered on each day */
+async function snWhoXlsx(){
+  if (!SNMAP.length) return toast('Таблица пустая');
+  const X = await loadSheetJS(), wb = X.utils.book_new(), okD = d => d && !isNaN(new Date(d)), dd = d => okD(d) ? fmtD(localDay(d)) : '', tt = d => okD(d) ? new Date(d).toTimeString().slice(0, 5) : '';
+  const L = SNMAP.slice().sort((a, b) => String(a.at || '').localeCompare(String(b.at || ''))), nm = id => id ? who(id) : '';
+  const a = [['Дата', 'Время', 'Кто внёс', 'IMEI', 'SN', 'ICCID', 'IP-адрес', 'Прошивка', 'Изменено', 'Кем изменено'], ...L.map(x => [dd(x.at), tt(x.at), nm(x.by), x.imei, x.sn, x.iccid, x.ip || '', x.fw || '', x.updatedAt ? dd(x.updatedAt) + ' ' + tt(x.updatedAt) : '', nm(x.updatedBy)])];
+  const ws = X.utils.aoa_to_sheet(a); ws['!cols'] = [12, 7, 24, 20, 26, 24, 16, 10, 17, 24].map(w => ({ wch: w }));
+  for (let r = 1; r < a.length; r++) for (const c of [3, 4, 5, 6]) { const ref = X.utils.encode_cell({ r, c }); if (ws[ref]) { ws[ref].t = 's'; ws[ref].z = '@'; } }
+  X.utils.book_append_sheet(wb, ws, 'Кто и когда вносил');
+  const G = new Map(); L.forEach(x => { const k = (okD(x.at) ? localDay(x.at) : '') + '|' + (x.by || ''); G.set(k, (G.get(k) || 0) + 1); });
+  const b = [['Дата', 'Пользователь', 'Внесено записей'], ...[...G.entries()].sort((p, q) => q[0].localeCompare(p[0])).map(([k, n]) => { const [d, u] = k.split('|'); return [d ? fmtD(d) : '', nm(u), n]; }), [], ['Всего', '', L.length]];
+  const ws2 = X.utils.aoa_to_sheet(b); ws2['!cols'] = [12, 28, 16].map(w => ({ wch: w })); X.utils.book_append_sheet(wb, ws2, 'По дням и пользователям');
+  X.writeFile(wb, `Модемы — кто и когда вносил — ${today()}.xlsx`);
+}
 async function snXlsx(){
   if (!SNMAP.length) return toast('Таблица пустая');
   const X = await loadSheetJS(), wb = X.utils.book_new(), a = [['IMEI', 'SN', 'ICCID', 'IP-адрес', 'Прошивка'], ...SNMAP.map(x => [x.imei, x.sn, x.iccid, x.ip || '', x.fw || ''])];
@@ -10544,6 +10559,7 @@ async function act(el){
     case 'snApiCopy': { const A = ui.snApi || {}, t = id === 'url' ? snApiUrl() : id === 'key' ? A.key : `curl -H "Authorization: Bearer ${A.key}" ${snApiUrl()}`; toast(await snCopyTxt(t) ? ({ url: 'Адрес', key: 'Ключ', curl: 'Команда' })[id] + ' скопирован' + (id === 'curl' ? 'а' : '') : 'Не удалось скопировать'); return; }
     case 'snApiOn': try { ui.snApi = await api('POST', '/api/snmap/api-key'); ui.snApiShow = true; const b = $('sn-api'); if (b) b.innerHTML = snApiHtml(); toast(id === 'new' ? 'Выдан новый ключ — старый больше не работает' : 'Доступ включён — передайте адрес и ключ'); } catch(e) { toast(errText(e)); } return;
     case 'snApiOff': try { ui.snApi = await api('DELETE', '/api/snmap/api-key'); const b = $('sn-api'); if (b) b.innerHTML = snApiHtml(); toast('Доступ для другого сервера выключен'); } catch(e) { toast(errText(e)); } return;
+    case 'snWhoXlsx': try { await snWhoXlsx(); } catch(e) { toast(errText(e)); } return;
     case 'snXlsx': try { await snXlsx(); } catch(e) { toast(errText(e)); } return;
     case 'snDel': try { await api('DELETE', '/api/snmap/' + id); SNMAP = SNMAP.filter(e => e.id !== id); if (ui.snQr === id) ui.snQr = null; render(); toast('Строка удалена'); } catch(e) { toast(errText(e)); } return;
     case 'sshSrvNew': return openDrawer('sshSrv', null);

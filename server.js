@@ -1599,7 +1599,7 @@ async function apiInner(req, res, url) {
     if (!Array.isArray(db.snmap)) db.snmap = [];
     const L = db.snmap, F = { imei: 'IMEI', sn: 'SN', iccid: 'ICCID', ip: 'IP-адрес' }, num = v => String(v ?? '').replace(/\s+/g, '').toUpperCase().slice(0, 40);
     const ipOk = v => /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(v) || (/^[0-9A-F:]+$/.test(v) && v.includes(':') && v.length >= 3);
-    const pub = x => ({ id: x.id, imei: x.imei, sn: x.sn, iccid: x.iccid, ip: x.ip || '', fw: x.fw || '', at: x.at, by: x.by, updatedAt: x.updatedAt || null });
+    const pub = x => ({ id: x.id, imei: x.imei, sn: x.sn, iccid: x.iccid, ip: x.ip || '', fw: x.fw || '', at: x.at, by: x.by, updatedAt: x.updatedAt || null, updatedBy: x.updatedBy || null });
     const fwOf = v => String(v ?? '').trim().toUpperCase().replace(/[^0-9A-ZА-Я_. -]/g, '').slice(0, 20);   // «Прошивка»: WT, RTMS…
     const dup = (k, v, self) => v && L.find(e => e !== self && e[k] === v);
     if (m === 'GET' && !p[2]) return send(res, 200, { list: L.map(pub) });
@@ -1654,7 +1654,7 @@ async function apiInner(req, res, url) {
     if (m === 'PUT') {
       const b = await readJsonBody(req) || {}, upd = {};
       for (const k of Object.keys(F)) if (b[k] !== undefined) { const v = num(b[k]); if (!v) return fail(res, 400, F[k] + ' не может быть пустым'); if (k === 'ip' && !ipOk(v)) return fail(res, 400, 'IP-адрес — например 10.0.0.1'); const d = dup(k, v, x); if (d) return fail(res, 409, `${F[k]} ${v} уже записан в другой строке`); upd[k] = v; }
-      if ('fw' in b) upd.fw = fwOf(b.fw); Object.assign(x, upd, { updatedAt: new Date().toISOString() }); saveDb(); return send(res, 200, { ok: true, item: pub(x), rev: db.rev });
+      if ('fw' in b) upd.fw = fwOf(b.fw); Object.assign(x, upd, { updatedAt: new Date().toISOString(), updatedBy: user.id }); saveDb(); return send(res, 200, { ok: true, item: pub(x), rev: db.rev });
     }
     if (m === 'DELETE') { if (!HEAD(user) && x.by !== user.id) return fail(res, 403, 'Удалить строку может тот, кто её записал, или руководитель'); db.snmap = L.filter(e => e !== x); saveDb(); return send(res, 200, { ok: true, rev: db.rev }); }
     return fail(res, 405, 'Метод не поддерживается');
