@@ -7200,12 +7200,17 @@ document.addEventListener('input', e => { if (e.target?.id === 'mt-list') { MT.t
 let AKB = null;
 async function akbLoad(){ try { AKB = (await api('GET', '/api/akb')).list || []; } catch(e) { AKB = AKB || []; toast(errText(e)); } if (ui.view === 'akb') render(); }
 const akbNorm = v => String(v || '').trim().replace(/\s+/g, '').toUpperCase();
+/* a scanner «types» the keys: with the Russian layout «SN-akb002» comes as «ЫТ-фли002» — the Russian letters are turned back into the Latin
+   ones of the same keys (ЙЦУКЕН → QWERTY, the case kept) */
+const RU_KEYS = 'йцукенгшщзхъфывапролджэячсмитьбю', EN_KEYS = "qwertyuiop[]asdfghjkl;'zxcvbnm,.";
+const kbFix = v => /[а-яё]/i.test(v) ? [...String(v)].map(ch => { const lo = ch.toLowerCase(), i = RU_KEYS.indexOf(lo === 'ё' ? '`' : lo); if (lo === 'ё') return ch === lo ? '`' : '~'; if (i < 0) return ch; const e = EN_KEYS[i]; return ch === lo ? e : e.toUpperCase(); }).join('') : v;
+const akbSame = (a, b) => akbNorm(a) === akbNorm(b);
 function vAkb(){
   if (AKB == null) { akbLoad(); return '<p class="dim">Загрузка…</p>'; }
   const F = akbNorm(ui.akbF), D = ui.akbD || (ui.akbD = { sn: '', comment: '', date: today() });
-  const L = AKB.filter(x => !F || x.sn.includes(F) || (ui.akbQ && x.comment.toLowerCase().includes(ui.akbQ))).slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || String(b.at).localeCompare(String(a.at)));
-  const one = F && AKB.some(x => x.sn === F), hist = one ? AKB.filter(x => x.sn === F).sort((a, b) => (a.date || '').localeCompare(b.date || '') || String(a.at).localeCompare(String(b.at))) : null;
-  const sns = new Set(AKB.map(x => x.sn)), known = D.sn && AKB.filter(x => x.sn === akbNorm(D.sn)).length, ed = x => x.by === me.id || isHead();
+  const L = AKB.filter(x => !F || akbNorm(x.sn).includes(F) || (ui.akbQ && x.comment.toLowerCase().includes(ui.akbQ))).slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || String(b.at).localeCompare(String(a.at)));
+  const one = F && AKB.some(x => akbNorm(x.sn) === F), hist = one ? AKB.filter(x => akbNorm(x.sn) === F).sort((a, b) => (a.date || '').localeCompare(b.date || '') || String(a.at).localeCompare(String(b.at))) : null;
+  const sns = new Set(AKB.map(x => akbNorm(x.sn))), known = D.sn && AKB.filter(x => akbSame(x.sn, D.sn)).length, ed = x => x.by === me.id || isHead();
   return `<section class="card"><h3 style="margin:0 0 8px">🔋 Новая запись</h3>
     <div class="form" data-keep><label>Серийный номер АКБ<input class="in mono" id="akb-sn" value="${esc(D.sn)}" autocomplete="off" autofocus placeholder="Отсканируйте штрихкод или QR"></label>
       <label>Дата<input class="in" type="date" id="akb-date" value="${esc(D.date || today())}" max="${today()}"></label>
@@ -7213,25 +7218,26 @@ function vAkb(){
     <div class="row-g" style="margin-top:8px"><button class="btn primary" data-act="akbAdd">＋ Добавить запись</button><small class="dim" id="akb-known">${known ? `У этого АКБ уже записей: <b>${known}</b> — <button class="linkish" data-act="akbSn" data-id="${esc(akbNorm(D.sn))}">показать историю</button>` : 'Сканер вводит номер и нажимает Enter — курсор перейдёт в комментарий; Ctrl+Enter в комментарии — сохранить.'}</small></div></section>
     <div class="toolbar" style="margin-top:12px"><span data-keep style="display:contents"><input class="in mono" id="akb-f" type="search" value="${esc(ui.akbF || '')}" placeholder="Фильтр по серийному номеру АКБ" style="flex:1 1 260px" autocomplete="off"></span>
       ${F ? '<button class="btn sm" data-act="akbSn" data-id="">✕ Сбросить фильтр</button>' : ''}<span class="dim">АКБ: ${sns.size} · записей: ${AKB.length}</span><button class="btn sm" data-act="akbXlsx" ${AKB.length ? '' : 'disabled'}>⬇ Excel</button></div>
-    ${hist ? `<section class="card akbhist"><h3 style="margin:0 0 6px">История АКБ <span class="mono">${esc(F)}</span> · записей: ${hist.length}</h3><small class="dim">первая запись ${fmtD(hist[0].date)}, последняя ${fmtD(hist[hist.length - 1].date)}</small>
+    ${hist ? `<section class="card akbhist"><h3 style="margin:0 0 6px">История АКБ <span class="mono">${esc(hist[0].sn)}</span> · записей: ${hist.length}</h3><small class="dim">первая запись ${fmtD(hist[0].date)}, последняя ${fmtD(hist[hist.length - 1].date)}</small>
       <ol class="akbol">${hist.map(x => `<li><b>${fmtD(x.date)}</b> — ${esc(x.comment)} <small class="dim">${esc(who(x.by))}</small></li>`).join('')}</ol></section>` : ''}
     ${L.length ? `<div class="tblwrap card" style="padding:0"><table class="comp"><thead><tr><th>Дата</th><th>Серийный номер АКБ</th><th>Комментарий</th><th>Кто записал</th><th></th></tr></thead><tbody>
-      ${L.slice(0, 2000).map(x => `<tr><td class="nowrap">${fmtD(x.date)}</td><td><button class="linkish mono" data-act="akbSn" data-id="${esc(x.sn)}" title="Все записи по этому АКБ">${esc(x.sn)}</button> <small class="dim">${AKB.filter(e => e.sn === x.sn).length}</small></td>
+      ${L.slice(0, 2000).map(x => `<tr><td class="nowrap">${fmtD(x.date)}</td><td><button class="linkish mono" data-act="akbSn" data-id="${esc(x.sn)}" title="Все записи по этому АКБ">${esc(x.sn)}</button> <small class="dim">${AKB.filter(e => akbSame(e.sn, x.sn)).length}</small></td>
         <td style="white-space:pre-wrap">${esc(x.comment)}</td><td><small>${esc(who(x.by))}<br><span class="dim">${esc(fmtDT(x.at))}</span></small></td><td>${ed(x) ? armBtn('akbd:' + x.id, '✕', 'akbDel', x.id, 'btn sm ghost') : ''}</td></tr>`).join('')}
       </tbody></table></div>${L.length > 2000 ? `<small class="dim">Показаны 2000 из ${L.length} — уточните фильтр.</small>` : ''}`
       : `<div class="empty"><h3>${AKB.length ? 'Ничего не найдено' : 'Записей пока нет'}</h3>${AKB.length ? 'По этому номеру записей нет.' : 'Отсканируйте серийный номер АКБ, напишите комментарий и нажмите «Добавить запись».'}</div>`}`;
 }
-async function akbAdd(){ const D = ui.akbD || {}; D.sn = $('akb-sn')?.value || D.sn; D.comment = $('akb-c')?.value || D.comment; D.date = $('akb-date')?.value || D.date;
+async function akbAdd(){ const D = ui.akbD || {}; D.sn = kbFix($('akb-sn')?.value || D.sn || ''); D.comment = $('akb-c')?.value || D.comment; D.date = $('akb-date')?.value || D.date;
   if (!akbNorm(D.sn)) { toast('Отсканируйте серийный номер АКБ'); $('akb-sn')?.focus(); return; } if (!String(D.comment || '').trim()) { toast('Напишите комментарий'); $('akb-c')?.focus(); return; }
   try { const r = await api('POST', '/api/akb', { sn: D.sn, comment: D.comment, date: D.date }); AKB.push(r.item); ui.akbD = { sn: '', comment: '', date: D.date }; document.activeElement?.blur(); render(); setTimeout(() => $('akb-sn')?.focus(), 0); toast(`Записано: АКБ ${r.item.sn}`); } catch(e) { toast(errText(e)); } }
-async function akbXlsx(){ const X = await loadSheetJS(), wb = X.utils.book_new(), F = akbNorm(ui.akbF), L = AKB.filter(x => !F || x.sn.includes(F)).sort((a, b) => a.sn.localeCompare(b.sn) || (a.date || '').localeCompare(b.date || ''));
+async function akbXlsx(){ const X = await loadSheetJS(), wb = X.utils.book_new(), F = akbNorm(ui.akbF), L = AKB.filter(x => !F || akbNorm(x.sn).includes(F)).sort((a, b) => a.sn.localeCompare(b.sn) || (a.date || '').localeCompare(b.date || ''));
   const a = [['Серийный номер АКБ', 'Дата', 'Комментарий', 'Кто записал', 'Когда записано'], ...L.map(x => [x.sn, fmtD(x.date), x.comment, who(x.by), fmtDT(x.at)])];
   const ws = X.utils.aoa_to_sheet(a); ws['!cols'] = [24, 12, 60, 24, 18].map(w => ({ wch: w })); for (let r = 1; r < a.length; r++) { const ref = X.utils.encode_cell({ r, c: 0 }); if (ws[ref]) { ws[ref].t = 's'; ws[ref].z = '@'; } }
   X.utils.book_append_sheet(wb, ws, 'Жизнь АКБ'); X.writeFile(wb, `Жизнь АКБ${F ? ' — ' + F : ''} — ${today()}.xlsx`); }
 document.addEventListener('keydown', e => { const t = e.target; if (ui.view !== 'akb' || !t) return;
-  if (t.id === 'akb-sn' && e.key === 'Enter') { e.preventDefault(); (ui.akbD = ui.akbD || {}).sn = t.value; const k = $('akb-known'), n = AKB.filter(x => x.sn === akbNorm(t.value)).length; if (k && n) k.innerHTML = `У этого АКБ уже записей: <b>${n}</b> — <button class="linkish" data-act="akbSn" data-id="${esc(akbNorm(t.value))}">показать историю</button>`; $('akb-c')?.focus(); }
+  if (t.id === 'akb-sn' && e.key === 'Enter') { e.preventDefault(); (ui.akbD = ui.akbD || {}).sn = t.value; const k = $('akb-known'), n = AKB.filter(x => akbSame(x.sn, t.value)).length; if (k && n) k.innerHTML = `У этого АКБ уже записей: <b>${n}</b> — <button class="linkish" data-act="akbSn" data-id="${esc(akbNorm(t.value))}">показать историю</button>`; $('akb-c')?.focus(); }
   if (t.id === 'akb-c' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); akbAdd(); } });
 document.addEventListener('input', e => { const t = e.target; if (ui.view !== 'akb' || !t) return; const D = ui.akbD = ui.akbD || {};
+  if ((t.id === 'akb-sn' || t.id === 'akb-f') && /[а-яё]/i.test(t.value)) { const pos = t.selectionStart; t.value = kbFix(t.value); try { t.setSelectionRange(pos, pos); } catch(err) {} }
   if (t.id === 'akb-sn') D.sn = t.value; else if (t.id === 'akb-c') D.comment = t.value; else if (t.id === 'akb-date') D.date = t.value;
   else if (t.id === 'akb-f') { ui.akbF = t.value; const pos = t.selectionStart; $('view').innerHTML = refTabs() + modsBar('akb') + vAkb(); const n = $('akb-f'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch(err) {} } } });
 const modList = () => MODULES.filter(m => m[0] !== 'd2' || isHead());
