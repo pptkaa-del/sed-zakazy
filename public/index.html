@@ -1794,8 +1794,8 @@ async function refresh(){
     b.hidden = !canSw || (!actingWorker() && !a.jobs.length && !a.tasks.length && !a.et.length);
     b.textContent = actingWorker() ? '↩ Интерфейс руководителя' : '👷 Интерфейс сотрудника'; b.classList.toggle('primary', actingWorker());
     b.title = actingWorker() ? 'Вернуться к работе руководителя' : 'Открыть работы, назначенные вам, как у сотрудника';
-    // no works and tasks assigned: the head or the office still may open the interface of an employee — from the menu of the user
-    const mi = $('roleSwMenu'); if (mi) mi.hidden = !(canSw && ['head', 'office'].includes(me.role) && !actingWorker() && b.hidden); }
+    // no works and tasks assigned: the head, the office or the administrator still may open the interface of an employee — from the menu of the user
+    const mi = $('roleSwMenu'); if (mi) mi.hidden = !(canSw && ['head', 'office', 'admin'].includes(me.role) && !actingWorker() && b.hidden); }
   // an employee gets «Мои задачи» once a task is assigned to him
   etBadge();
   { const mine = NOTES.filter(x => x.type === 'shared' && x.assignee === me?.id), open = mine.filter(x => !x.done).length + etMine().length;
