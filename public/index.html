@@ -9217,6 +9217,12 @@ function renderDrawer(){
       <div class="err" id="ferr"></div>
       <div class="row-g"><button class="btn primary" type="submit">${it ? 'Сохранить' : 'Добавить'}</button><button class="btn" type="button" data-act="${it ? 'viewStock' : 'close'}" data-id="${it ? it.id : ''}">Отмена</button>${it ? armBtn('st:'+it.id, 'Удалить позицию', 'delStock', it.id) : ''}</div></form>`;
   }
+  if (d.kind === 'jobDocEdit') { const j = jobOf(d.id); if (!j) return closeDrawer(); const ids = String(d.ctx || '').split(',').filter(Boolean), L = (j.docs || []).filter(f => ids.includes(f.id));
+    const base = n => String(n || '').replace(/\.[A-Za-z0-9]{1,8}$/, ''), ext = n => (/\.[A-Za-z0-9]{1,8}$/.exec(n || '') || [''])[0];
+    D.innerHTML = dh(L.length > 1 ? 'Названия документов' : 'Название документа') + `<form class="d-body" data-form="jobDocEdit"><p class="dim" style="margin:0">«Название» — как документ показывается в работе; «Имя файла» — с каким именем он скачивается (расширение сохраняется).</p>
+      ${L.map(f => `<div class="box"><div class="form"><label class="wide">Название<input class="in" data-dt="${f.id}" value="${esc(f.title || base(f.name))}" maxlength="200"></label>
+        <label class="wide">Имя файла<span style="display:flex;gap:6px;align-items:center"><input class="in" data-dn="${f.id}" value="${esc(base(f.name))}" maxlength="190" style="flex:1"><b class="mono dim">${esc(ext(f.name))}</b></span></label></div></div>`).join('') || '<p>Документ не найден.</p>'}
+      <div class="err" id="ferr"></div><div class="row-g"><button class="btn primary" type="submit">Сохранить</button><button class="btn" type="button" data-act="openJob" data-id="${j.id}">Отмена</button></div></form>`; return; }
   if (d.kind === 'stockAdj') { const it = S.stock.find(x => x.id === d.id); if (!it) return closeDrawer(); const n = v => v == null ? '' : String(v).replace('.', ',');
     D.innerHTML = dh('Остатки и цена: ' + esc(it.name)) + `<form class="d-body" data-form="stockAdj"><p class="dim" style="margin:0">Администратор исправляет остатки и цену. Изменение попадёт в движение позиции как «Корректировка».</p><div class="form">
       <label>Фактический остаток, ${esc(it.unit || 'шт')}<input class="in mono" id="sa-qty" inputmode="decimal" value="${n(it.qty ?? 0)}"></label>
@@ -9604,7 +9610,7 @@ function renderDrawer(){
       ${jobToCpBox(j)}
       ${jobInvBox(j)}
       <div class="box"><h4>Документы${(j.docs || []).length ? ' · ' + j.docs.length : ''}</h4>
-        ${(j.docs || []).length ? `<ul class="files">${j.docs.map(f => `<li><a href="${esc(fileUrl(f))}" target="_blank" rel="noopener">${esc(f.name)}</a><small>${fmtSize(f.size)} · ${fmtD((f.at || '').slice(0, 10))}</small>${ed ? armBtn('jdoc:' + f.id, '✕', 'jobDocDel', j.id + '|' + f.id, 'icon') : ''}</li>`).join('')}</ul>` : '<p class="dim" style="margin:0">Документов нет.</p>'}
+        ${(j.docs || []).length ? `<ul class="files">${j.docs.map(f => `<li><a href="${esc(fileUrl(f))}" target="_blank" rel="noopener">${esc(f.title || f.name)}</a><small>${f.title ? esc(f.name) + ' · ' : ''}${fmtSize(f.size)} · ${fmtD((f.at || '').slice(0, 10))}</small>${ed ? `<button class="icon" data-act="jobDocEdit" data-id="${j.id}|${f.id}" title="Изменить название и имя файла" aria-label="Изменить название">✎</button>` + armBtn('jdoc:' + f.id, '✕', 'jobDocDel', j.id + '|' + f.id, 'icon') : ''}</li>`).join('')}</ul>` : '<p class="dim" style="margin:0">Документов нет.</p>'}
         ${ed ? `<div class="row-g"><label class="btn sm">Загрузить документы<input type="file" data-up="jobDoc" data-id="${j.id}" accept="${ACCEPT}" multiple hidden></label></div>` : ''}</div>
       ${mount ? `<div class="box"><h4>Точки · ${P.length}</h4>
         ${P.length ? `<p style="margin:0">Закрыто <b>${closed}</b> из <b>${P.length}</b>${nw ? ` · не работает: <b class="bad-t">${nw}</b>` : ''}</p>
@@ -9947,6 +9953,11 @@ async function onSubmit(e){
       if (!by.size) return fail('Ни одна строка не подошла к работе.');
       let set = 0, nf = 0; for (const [jid, rows] of by) { const r = await api('POST', `/api/jobs/${jid}/addrs`, { rows }); set += r.set; nf += r.notFoundN; }
       ui.addrImp = null; await refresh(); closeDrawer(); render(); return toast(`Адреса записаны: ${set}${nf ? ` · точек не найдено: ${nf}` : ''}`); }
+    if (kind === 'jobDocEdit') { const j = jobOf(d.id), ids = String(d.ctx || '').split(',').filter(Boolean);
+      for (const fid of ids) { const t1 = f.querySelector(`[data-dt="${fid}"]`), n1 = f.querySelector(`[data-dn="${fid}"]`); if (!t1 || !n1) continue; const doc = (j?.docs || []).find(x => x.id === fid);
+        const base = String(doc?.name || '').replace(/\.[A-Za-z0-9]{1,8}$/, ''), body = {}; if (t1.value.trim() !== (doc?.title || base)) body.title = t1.value.trim(); if (n1.value.trim() && n1.value.trim() !== base) body.name = n1.value.trim();
+        if (Object.keys(body).length) await api('PATCH', `/api/jobs/${d.id}/docs/${fid}`, body); }
+      await refresh(); toast('Сохранено'); return openDrawer('job', d.id); }
     if (kind === 'stockAdj') { const r = await api('POST', `/api/stock/${d.id}/adjust`, { qty: val('sa-qty'), acctQty: val('sa-acct'), price: val('sa-price'), note: val('sa-note') }); await refresh(); toast(r.same ? 'Ничего не изменилось' : 'Остатки и цена сохранены'); return openDrawer('stockView', d.id); }
     if (kind === 'jobToCp') { const toCp = (ui.m15Lines || []).filter(l => String(l.name || '').trim()).map(l => { const it = S.stock.find(s2 => s2.name === String(l.name).trim()); return { id: l.id || uid(), stockId: it ? it.id : null, name: String(l.name).trim(), code: l.code || '', unit: l.unit || 'шт', qty: num(l.qty) || 0, price: num(l.price) || 0 }; });
       await api('PATCH', '/api/jobs/' + d.id, { toCp }); await refresh(); ui.m15Lines = null; toast('Сохранено'); return openDrawer('job', d.id); }
@@ -10601,6 +10612,7 @@ async function act(el){
     case 'repExport': return exportJobReport(jobOf(id), ui.repDay || today()).catch(e => toast(errText(e)));
     case 'wlSt': ui.wlSt = id; return render();
     case 'gotoDtJob': closeDrawer(); ui.dtJob = id; ui.dtJobFit = true; if (location.hash !== '#dt') location.hash = 'dt'; else render(); return;
+    case 'jobDocEdit': { const [jid, fid] = id.split('|'); return openDrawer('jobDocEdit', jid, fid); }
     case 'jobDocDel': { const [jid, fid] = id.split('|'), j = jobOf(jid); try { await api('PATCH', `/api/jobs/${jid}`, { docs: (j.docs || []).filter(f => f.id !== fid) }); await refresh(); renderDrawer(); toast('Документ удалён'); } catch(e) { toast(errText(e)); } return; }
     case 'newJobAt': { const [wid, day] = id.split('|'); return openDrawer('jobForm', null, { worker: wid, date: day }); }
     case 'editJob': ui.jPhotoEdit = null; ui.jfKind = null; return openDrawer('jobForm', id);
@@ -11415,8 +11427,9 @@ document.addEventListener('change', async e => {
   if (t.dataset.up === 'waybill') { const fl = t.files[0]; t.value = ''; if (fl) await waybillFile(fl); return; }
   if (t.dataset.up === 'jobDoc') {
     const files = [...t.files]; if (!files.length) return; const j = jobOf(t.dataset.id); t.value = '';
-    try { const docs = [...(j.docs || [])]; for (const fl of files) { toast(`Загружаем «${fl.name}»…`); const u = await upload(fl); docs.push({ id:u.id, name:u.name }); }
-      await api('PATCH', `/api/jobs/${j.id}`, { docs }); await refresh(); renderDrawer(); toast(files.length > 1 ? `Загружено документов: ${files.length}` : 'Документ загружен'); } catch(e) { toast(errText(e)); }
+    try { const docs = [...(j.docs || [])], fresh = []; for (const fl of files) { toast(`Загружаем «${fl.name}»…`); const u = await upload(fl); docs.push({ id:u.id, name:u.name }); fresh.push(u.id); }
+      await api('PATCH', `/api/jobs/${j.id}`, { docs }); await refresh(); toast(files.length > 1 ? `Загружено документов: ${files.length} — задайте названия` : 'Документ загружен — задайте название');
+      openDrawer('jobDocEdit', j.id, fresh.join(',')); } catch(e) { toast(errText(e)); }
     return;
   }
   if (t.dataset.up === 'noteFile') {

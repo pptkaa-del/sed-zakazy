@@ -113,7 +113,7 @@ function cleanJob(d){
   if ('groupId' in d) out.groupId = d.groupId && (db.jobGroups || []).some(g => g.id === d.groupId) ? String(d.groupId) : null;
   if ('customerId' in d) out.customerId = d.customerId && db.counterparties[d.customerId] ? d.customerId : null;
   if ('docs' in d) out.docs = (Array.isArray(d.docs) ? d.docs : []).filter(f => f && db.files[f.id]).slice(0, 200)
-    .map(f => ({ id: f.id, name: String(f.name || db.files[f.id].name).slice(0, 200), size: db.files[f.id].size, type: db.files[f.id].type, at: db.files[f.id].at, by: db.files[f.id].by }));
+    .map(f => ({ id: f.id, name: String(f.name || db.files[f.id].name).slice(0, 200), ...(f.title && String(f.title).trim() ? { title: String(f.title).trim().slice(0, 200) } : {}), size: db.files[f.id].size, type: db.files[f.id].type, at: db.files[f.id].at, by: db.files[f.id].by }));
   if ('workers' in d) out.workers = [...new Set((Array.isArray(d.workers) ? d.workers : []).filter(id => orgUsers().some(u => u.id === id)))].slice(0, 50);
   // up to 5000 places: points from «Карта объектов» keep the object number and its marks
   if ('places' in d) out.places = (Array.isArray(d.places) ? d.places : []).slice(0, 5000)
@@ -3146,6 +3146,18 @@ async function apiInner(req, res, url) {
     return fail(res, 405, 'Метод не поддерживается');
   }
   /* the addresses of the points of a work from a table (administrator): rows { no, addr } — a point is found by its object number, its name or the first part of the name */
+  /* a document of a work: its title (how it is shown in the work) and the name of its file (how it is downloaded — the file itself
+     gets it too); the extension of the file stays when it is not typed */
+  if (p[1] === 'jobs' && p[3] === 'docs' && p[4] && m === 'PATCH') {
+    const j = db.jobs[p[2]]; if (!j) return fail(res, 404, 'Работа не найдена'); if (!mayEditJob(user, j)) return fail(res, 403, 'Недостаточно прав');
+    const d = (j.docs || []).find(x => x.id === p[4]); if (!d) return fail(res, 404, 'Документ не найден');
+    const b = await readJsonBody(req) || {}, bad = /[\\/:*?"<>|\u0000-\u001f]/g;
+    if ('title' in b) { const v = String(b.title || '').trim().slice(0, 200); if (v) d.title = v; else delete d.title; }
+    if ('name' in b) { let v = String(b.name || '').replace(bad, ' ').replace(/\s+/g, ' ').trim().slice(0, 200); if (!v) return fail(res, 400, 'Имя файла не может быть пустым');
+      const ext = (/\.[A-Za-z0-9]{1,8}$/.exec(d.name || '') || [''])[0]; if (ext && !/\.[A-Za-z0-9]{1,8}$/.test(v)) v += ext;
+      d.name = v; if (db.files[d.id]) db.files[d.id].name = v; }
+    j.updatedAt = new Date().toISOString(); j.updatedBy = user.id; saveDb(); return send(res, 200, { ok: true, doc: d, rev: db.rev });
+  }
   if (p[1] === 'jobs' && p[3] === 'addrs' && !p[4]) {
     if (m !== 'POST') return fail(res, 405, 'Метод не поддерживается');
     if (user.role !== 'admin') return fail(res, 403, 'Загружать адреса точек может только администратор');
