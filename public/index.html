@@ -166,7 +166,8 @@ main{padding-block:20px 48px}
 .ch h3{font-size:15px;font-weight:600}
 .hint{font-size:12px;color:var(--ink-2);margin:8px 0 0}
 .files{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
-.files li{display:flex;gap:10px;align-items:center;border:1px solid var(--rule-2);border-radius:8px;padding:7px 10px;font-size:14px}
+.files li{display:flex;gap:4px 10px;align-items:center;flex-wrap:wrap;border:1px solid var(--rule-2);border-radius:8px;padding:7px 10px;font-size:14px}
+.files li>a,.files li>span:first-child{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}.files li>small{flex:0 1 auto;min-width:0;overflow-wrap:anywhere}
 .files a{overflow-wrap:anywhere;min-width:0;flex:1}
 .files small{color:var(--ink-2);white-space:nowrap}
 
@@ -9610,7 +9611,7 @@ function renderDrawer(){
       ${jobToCpBox(j)}
       ${jobInvBox(j)}
       <div class="box"><h4>Документы${(j.docs || []).length ? ' · ' + j.docs.length : ''}</h4>
-        ${(j.docs || []).length ? `<ul class="files">${j.docs.map(f => `<li><a href="${esc(fileUrl(f))}" target="_blank" rel="noopener">${esc(f.title || f.name)}</a><small>${f.title ? esc(f.name) + ' · ' : ''}${fmtSize(f.size)} · ${fmtD((f.at || '').slice(0, 10))}</small>${ed ? `<button class="icon" data-act="jobDocEdit" data-id="${j.id}|${f.id}" title="Изменить название и имя файла" aria-label="Изменить название">✎</button>` + armBtn('jdoc:' + f.id, '✕', 'jobDocDel', j.id + '|' + f.id, 'icon') : ''}</li>`).join('')}</ul>` : '<p class="dim" style="margin:0">Документов нет.</p>'}
+        ${(j.docs || []).length ? `<ul class="files">${j.docs.map(f => `<li><a href="${esc(fileUrl(f))}" target="_blank" rel="noopener">${esc(f.title || f.name)}</a><small>${fmtSize(f.size)} · ${fmtD((f.at || '').slice(0, 10))}</small>${ed ? `<button class="icon" data-act="jobDocEdit" data-id="${j.id}|${f.id}" title="Изменить название и имя файла" aria-label="Изменить название">✎</button>` + armBtn('jdoc:' + f.id, '✕', 'jobDocDel', j.id + '|' + f.id, 'icon') : ''}</li>`).join('')}</ul>` : '<p class="dim" style="margin:0">Документов нет.</p>'}
         ${ed ? `<div class="row-g"><label class="btn sm">Загрузить документы<input type="file" data-up="jobDoc" data-id="${j.id}" accept="${ACCEPT}" multiple hidden></label></div>` : ''}</div>
       ${mount ? `<div class="box"><h4>Точки · ${P.length}</h4>
         ${P.length ? `<p style="margin:0">Закрыто <b>${closed}</b> из <b>${P.length}</b>${nw ? ` · не работает: <b class="bad-t">${nw}</b>` : ''}</p>
