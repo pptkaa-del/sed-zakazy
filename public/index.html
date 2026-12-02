@@ -1470,6 +1470,7 @@ dialog.lbdlg{border:0;padding:0;margin:0;width:100vw;height:100dvh;max-width:non
       <button class="ubtn" id="ubtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="upop"><span class="avatar" id="uav"></span><span class="uname" id="uname"></span><span class="badge" id="chatBadge" hidden title="Новые сообщения"></span><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <div class="upop" id="upop" role="menu" hidden>
         <div class="uinfo"><b id="uname2"></b><small id="urole"></small></div>
+        <button type="button" role="menuitem" data-act="roleSw" id="roleSwMenu" hidden>👷 Режим сотрудника</button>
         <button type="button" role="menuitem" data-act="prefs">⚙ Настройки</button>
         <button type="button" role="menuitem" data-act="notifOn" id="notifBtn">🔔 Уведомления о новых задачах</button>
         <button type="button" role="menuitem" data-act="chatMine" id="chatMineBtn" hidden>✉ <span id="chatMineLbl">Написать администратору</span> <span class="badge" id="chatMineBadge" hidden></span></button>
@@ -1792,7 +1793,9 @@ async function refresh(){
   { const a = myAssigned(), b = $('roleSw'), canSw = me && !me.sys && !reqMode() && me.role !== 'worker' && me.role !== 'contractor';
     b.hidden = !canSw || (!actingWorker() && !a.jobs.length && !a.tasks.length && !a.et.length);
     b.textContent = actingWorker() ? '↩ Интерфейс руководителя' : '👷 Интерфейс сотрудника'; b.classList.toggle('primary', actingWorker());
-    b.title = actingWorker() ? 'Вернуться к работе руководителя' : 'Открыть работы, назначенные вам, как у сотрудника'; }
+    b.title = actingWorker() ? 'Вернуться к работе руководителя' : 'Открыть работы, назначенные вам, как у сотрудника';
+    // no works and tasks assigned: the head or the office still may open the interface of an employee — from the menu of the user
+    const mi = $('roleSwMenu'); if (mi) mi.hidden = !(canSw && ['head', 'office'].includes(me.role) && !actingWorker() && b.hidden); }
   // an employee gets «Мои задачи» once a task is assigned to him
   etBadge();
   { const mine = NOTES.filter(x => x.type === 'shared' && x.assignee === me?.id), open = mine.filter(x => !x.done).length + etMine().length;
@@ -2004,7 +2007,7 @@ function w98Update(){
 function w98Menu(open){
   const m = $('w98menu'), b = $('w98start'); if (!m) return; open = open ?? m.hidden;
   if (open) { $('w98items').innerHTML = [...document.querySelectorAll('#views a:not([hidden])')].map(a => `<a role="menuitem" href="${esc(a.getAttribute('href'))}">${esc(a.textContent.replace(/\s*\d+\s*$/, '').trim())}</a>`).join('')
-      + '<hr><button type="button" role="menuitem" data-act="prefs">⚙ Настройки</button><button type="button" role="menuitem" data-act="logout">Выйти…</button>'; }
+      + '<hr>' + ($('roleSwMenu') && !$('roleSwMenu').hidden ? '<button type="button" role="menuitem" data-act="roleSw">👷 Режим сотрудника</button>' : '') + '<button type="button" role="menuitem" data-act="prefs">⚙ Настройки</button><button type="button" role="menuitem" data-act="logout">Выйти…</button>'; }
   m.hidden = !open; b.setAttribute('aria-expanded', String(open)); if (open) m.querySelector('a,button')?.focus();
 }
 document.addEventListener('click', e => { const st = e.target.closest?.('#w98start'); if (st) { w98Menu(); return; } if (!e.target.closest?.('#w98menu') || e.target.closest('a,button')) { if ($('w98menu') && !$('w98menu').hidden) setTimeout(() => w98Menu(false), 0); } });
@@ -10974,7 +10977,7 @@ async function act(el){
       try { const r = await api(ed ? 'PUT' : 'POST', '/api/parts' + (ed ? '/' + ed : ''), body); if (ed) Object.assign(PARTS.find(x => x.id === ed), r.part); else PARTS.push(r.part);
         ui.ptEdit = null; ui.ptNum = ui.ptName = ui.ptLink = ''; document.activeElement?.blur(); render(); toast(ed ? 'Запчасть изменена' : 'Запчасть добавлена'); refresh().catch(() => {}); } catch(e) { toast(errText(e)); } return; }
     case 'ptDel': try { await api('DELETE', '/api/parts/' + id); PARTS = PARTS.filter(x => x.id !== id); ui.ptEdit = null; render(); toast('Запчасть удалена'); } catch(e) { toast(errText(e)); } return;
-    case 'roleSw': { ui.asWorker = !ui.asWorker; try { sessionStorage.setItem('sed-asw', ui.asWorker ? '1' : '0'); } catch(e) {}
+    case 'roleSw': { $('upop').hidden = true; $('ubtn').setAttribute('aria-expanded', 'false'); ui.asWorker = !ui.asWorker; try { sessionStorage.setItem('sed-asw', ui.asWorker ? '1' : '0'); } catch(e) {}
       closeDrawer(); location.hash = ui.asWorker ? '#wwork' : '#' + ((startViews().map(([k]) => k).find(viewOk)) || 'notes'); await start(me); toast(ui.asWorker ? 'Интерфейс сотрудника' : 'Интерфейс руководителя'); return; }
     case 'otHEdit': return openDrawer('otHead', id);
     case 'otHSave': { const x = OVERTIME.find(o => o.id === id), body = { date: $('oh-date').value, from: $('oh-from').value, to: $('oh-to').value, note: $('oh-note').value.trim() };
