@@ -120,6 +120,7 @@ function cleanJob(d){
     .filter(x => x && Number.isFinite(Number(x.lat)) && Number.isFinite(Number(x.lng)) && Math.abs(x.lat) <= 90 && Math.abs(x.lng) <= 180)
     .map(x => ({ id: String(x.id || newId()).slice(0, 40), lat: Math.round(Number(x.lat) * 1e6) / 1e6, lng: Math.round(Number(x.lng) * 1e6) / 1e6, label: String(x.label || '').trim().slice(0, 200),
       ...(x.assignee && users.some(u => u.id === x.assignee) ? { assignee: String(x.assignee) } : {}),
+      ...(Array.isArray(x.coAssignees) && x.coAssignees.length ? { coAssignees: [...new Set(x.coAssignees.map(String))].filter(id => id !== x.assignee && users.some(u => u.id === id)).slice(0, 20) } : {}),
       ...(isNeed(x.need) ? { need: x.need } : {}),
       ...(x.ptype ? { ptype: String(x.ptype).trim().slice(0, 100) } : {}),
       ...(x.addr !== undefined ? { addr: String(x.addr || '').trim().slice(0, 300) } : {}),
@@ -1020,7 +1021,7 @@ async function apiInner(req, res, url) {
       staff: orgUsers().filter(u => !u.blocked && !u.sys).map(u => ({ id: u.id, name: u.name, role: u.role })) };
     // a worker gets only the points assigned to him; points without an executor only when he is the job's only worker
     // an employee gets only the points assigned to him personally (points without an executor are not shown to anybody of the workers)
-    const mine = j => ({ ...j, places: (j.places || []).filter(x => x.assignee === user.id) });
+    const mine = j => ({ ...j, places: (j.places || []).filter(x => x.assignee === user.id || (x.coAssignees || []).includes(user.id)) });
     COLLECTIONS.forEach(c => { out[c] = FIELD(user) ? (c === 'jobs' ? listOf(c).filter(j => (j.workers || []).includes(user.id)).map(mine) : []) : listOf(c); });
     if (orgType(user) === 'requests') {
       out.requests = Object.entries(db.requests || {}).map(([id, r]) => ({ id, ...r })).filter(r => reqSees(user, r));
@@ -2239,8 +2240,9 @@ async function apiInner(req, res, url) {
       })).filter(x => Number.isFinite(x.lat) && Number.isFinite(x.lng) && Math.abs(x.lat) <= 90 && Math.abs(x.lng) <= 180);
       if (!points.length) return fail(res, 400, 'Не нашлось ни одной точки с координатами');
       // a new file of the same objects keeps who they were assigned to
-      const prev = new Map(((db.dt && db.dt.points) || []).filter(x => x.assignee).map(x => [x.no, x]));
-      points.forEach(x => { const o = prev.get(x.no); if (o && !x.assignee) Object.assign(x, { assignee: o.assignee, assignedAt: o.assignedAt, assignedBy: o.assignedBy }); });
+      const prev = new Map(((db.dt && db.dt.points) || []).filter(x => x.assignee || x.cpAssignee || (x.coAssignees || []).length).map(x => [x.no, x]));
+      points.forEach(x => { const o = prev.get(x.no); if (!o) return; if (!x.assignee && o.assignee) Object.assign(x, { assignee: o.assignee, assignedAt: o.assignedAt, assignedBy: o.assignedBy });
+        if (!x.cpAssignee && o.cpAssignee) x.cpAssignee = o.cpAssignee; if ((o.coAssignees || []).length && !x.coAssignees) x.coAssignees = o.coAssignees.slice(); });
       // the comments of the points stay (they are kept on the server only, the file does not bring them)
       const pc = new Map(((db.dt && db.dt.points) || []).filter(x => (x.comments || []).length).map(x => [x.no, x.comments]));
       points.forEach(x => { if (pc.has(x.no)) x.comments = pc.get(x.no); });
@@ -2276,7 +2278,9 @@ async function apiInner(req, res, url) {
       const nos = new Set((Array.isArray(b.nos) ? b.nos : []).map(String));
       if (!nos.size) return fail(res, 400, 'Не выделено ни одной точки');
       const at = new Date().toISOString(); let n = 0;
-      const put = x => { if (cp) x.cpAssignee = cpId; else delete x.cpAssignee; if (who) x.assignee = who.id; else delete x.assignee; };
+      // more executors of a point (employees): «more» — their ids; the main one stays in «assignee»
+      const more = [...new Set((Array.isArray(b.more) ? b.more : []).map(String))].filter(id => id !== (who && who.id) && orgUsers().some(u => u.id === id && !u.blocked && !u.sys)).slice(0, 20);
+      const put = x => { if (cp) x.cpAssignee = cpId; else delete x.cpAssignee; if (who) x.assignee = who.id; else delete x.assignee; if (more.length && (who || cp)) x.coAssignees = more; else delete x.coAssignees; };
       for (const x of P) if (nos.has(x.no)) {
         put(x); if (who || cp) Object.assign(x, { assignedAt: at, assignedBy: user.id }); else { delete x.assignedAt; delete x.assignedBy; }
         n++;
@@ -2284,7 +2288,7 @@ async function apiInner(req, res, url) {
       // the same points already written into works get the same executor
       let inJobs = 0;
       for (const j of Object.values(db.jobs)) for (const pl of j.places || []) if (pl.dtNo && nos.has(pl.dtNo)) {
-        put(pl); if (who && !(j.workers || []).includes(who.id) && FIELD(who)) j.workers = [...(j.workers || []), who.id];
+        put(pl); for (const u of [who, ...more.map(id => orgUsers().find(x => x.id === id))].filter(Boolean)) if (!(j.workers || []).includes(u.id) && FIELD(u)) j.workers = [...(j.workers || []), u.id];
         inJobs++;
       }
       saveDb();
@@ -3197,7 +3201,7 @@ async function apiInner(req, res, url) {
   if (p[1] === 'jobs' && p[3] === 'places' && p[4]) {
     const j = db.jobs[p[2]]; if (!j) return fail(res, 404, 'Работа не найдена');
     const pl = (j.places || []).find(x => x.id === p[4]); if (!pl) return fail(res, 404, 'Точка не найдена');
-    const mayReport = mayEditJob(user, j) || pl.assignee === user.id || j.leaderId === user.id;
+    const mayReport = mayEditJob(user, j) || pl.assignee === user.id || (pl.coAssignees || []).includes(user.id) || j.leaderId === user.id;
     if (!mayReport) return fail(res, 403, 'Это не ваша точка');
     const touch = () => { pl.reportAt = new Date().toISOString(); pl.reportBy = user.id; j.updatedAt = pl.reportAt; j.updatedBy = user.id; };
     // the address of a point: the head, the office or the administrator
