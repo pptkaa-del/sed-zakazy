@@ -4043,7 +4043,7 @@ function vEtJobs(){
   S.jobs.filter(j => open ? j.status !== 'done' || recent(j) : true).forEach(j => {
     const P = j.places || [];
     P.forEach(pl => { const doer = pl.doneAt ? (pl.doneByCp ? 'cp:' + pl.doneByCp : pl.doneBy || null) : null;
-      for (const u of (doer ? [doer] : [pl.cpAssignee ? 'cp:' + pl.cpAssignee : null, pl.assignee].filter(Boolean))) { const r = row(u), x = r.jobs.get(j.id) || { j, pts: [] }; x.pts.push(pl); r.jobs.set(j.id, x); } });
+      for (const u of (doer ? [doer] : [pl.cpAssignee ? 'cp:' + pl.cpAssignee : null, ...plWho(pl)].filter(Boolean))) { const r = row(u), x = r.jobs.get(j.id) || { j, pts: [] }; x.pts.push(pl); r.jobs.set(j.id, x); } });
     (j.workers || []).forEach(u => { const r = row(u); if (!r.jobs.has(j.id)) r.jobs.set(j.id, { j, pts: [] }); });
   });
   const inJobs = new Set(S.jobs.flatMap(j => (j.places || []).map(pl => pl.dtNo).filter(Boolean)));
@@ -4151,7 +4151,7 @@ document.addEventListener('input', e => { if (e.target.dataset?.etq == null) ret
 let SEEN = null; const NEWW = { shown: new Set(), notified: new Set(), first: true, busy: false };
 function myItems(){
   if (!me || me.sys || reqMode()) return [];
-  const out = [], mine = j => (j.workers || []).includes(me.id) || (j.places || []).some(x => x.assignee === me.id) || j.leaderId === me.id;
+  const out = [], mine = j => (j.workers || []).includes(me.id) || (j.places || []).some(x => plMine(x)) || j.leaderId === me.id;
   (typeof ETASKS !== 'undefined' ? ETASKS : []).filter(t => t.assignee === me.id && !t.done).forEach(t => out.push({ key: 'et:' + t.id, kind: 'Задача', title: t.title, sub: [etDates(t), (t.vehicle === 'self' ? '🚶 ' : '🚗 ') + (etVeh(t) || ''), 'поставил ' + who(t.assignedBy || t.by)].filter(Boolean).join(' · '), at: t.assignedAt || t.at }));
   S.jobs.filter(j => j.status !== 'done' && mine(j)).forEach(j => { const n = myPlaces(j).filter(x => !x.doneAt).length;
     out.push({ key: 'job:' + j.id, kind: 'Работа', title: j.title, sub: [j.leaderId === me.id && !(j.workers || []).includes(me.id) ? 'вы руководитель' : '', n ? 'точек: ' + n : '', j.due ? 'срок ' + fmtD(j.due) : ''].filter(Boolean).join(' · '), at: j.createdAt }); });
@@ -4275,12 +4275,15 @@ function wlPanel(j){
 const actingWorker = () => !!(me && ui.asWorker && !me.sys && !reqMode() && me.role !== 'worker' && me.role !== 'contractor');
 const isWorker = () => me && !reqMode() && (me.role === 'worker' || me.role === 'contractor' || actingWorker());   // «Сотрудник» и «Подрядчик»
 // the works of the current user as an employee: the server gives an employee only his works and points, a manager in the employee's interface gets the same here
-const myPlaces = j => (j.places || []).filter(x => x.assignee === me.id);   // only the points assigned to him
-const wJobs = () => !actingWorker() ? S.jobs : S.jobs.filter(j => (j.workers || []).includes(me.id) || (j.places || []).some(x => x.assignee === me.id)).map(j => ({ ...j, places: myPlaces(j) }));
+// an executor of a point: the main one («assignee») or one of the additional ones («coAssignees»)
+const plMine = (x, uid = me?.id) => !!x && (x.assignee === uid || (x.coAssignees || []).includes(uid));
+const plWho = x => [x.assignee, ...(x.coAssignees || [])].filter(Boolean);
+const myPlaces = j => (j.places || []).filter(x => plMine(x));   // only the points assigned to him
+const wJobs = () => !actingWorker() ? S.jobs : S.jobs.filter(j => (j.workers || []).includes(me.id) || (j.places || []).some(x => plMine(x))).map(j => ({ ...j, places: myPlaces(j) }));
 // what is assigned to a manager himself: works where he is a worker or the executor of points, and tasks of the plan
 const myAssigned = () => !me || me.sys || reqMode() ? { jobs: [], tasks: [], et: [] } : {
   et: typeof ETASKS !== 'undefined' ? etMine() : [],
-  jobs: S.jobs.filter(j => j.status !== 'done' && ((j.workers || []).includes(me.id) || (j.places || []).some(x => x.assignee === me.id))),
+  jobs: S.jobs.filter(j => j.status !== 'done' && ((j.workers || []).includes(me.id) || (j.places || []).some(x => plMine(x)))),
   tasks: S.tasks.filter(t => !t.done && (t.staff || []).includes(me.id)) };
 const canLead = () => canEdit();
 const JOB_ST = { new:'В планах', wait:'Ожидание старта', work:'В работе', done:'Выполнена' };
@@ -4492,7 +4495,7 @@ const isAdmin = () => me && me.role === 'admin';
 const HEADish = () => me && (me.role === 'admin' || me.role === 'head' || me.role === 'office');
 // a closed point: the administrator always, the one who closed it — for 24 hours; «Руководитель» only looks
 const canReport = (j, pl) => me && (pl.doneAt ? isAdmin() || (pl.doneBy === me.id && Date.now() - Date.parse(pl.doneAt) < 864e5)
-  : (mayEditJob(j) || j.leaderId === me.id || pl.assignee === me.id));
+  : (mayEditJob(j) || j.leaderId === me.id || plMine(pl)));
 function placeUpdate(jid, place){
   const j = jobOf(jid); if (!j) return; const k = (j.places || []).findIndex(x => x.id === place.id); if (k >= 0) j.places[k] = place;
   if (ui.drawer?.kind === 'place' || ui.drawer?.kind === 'wdo') renderDrawer();
@@ -4590,7 +4593,7 @@ const dtFlagged = p => (p.cats || []).some(c => c === 'mkad' || c === 'ttk' || c
 const dtGroupLabel = (c, p) => c === 'bridge' ? 'Эстакада' : c === 'road' ? 'Дорога' : c === 'other' ? 'Другое' + (p && p.other ? ': ' + p.other : '') : DT_CAT[c];
 const dtSel = new Set();    // selected object numbers
 const DT_PAL = ['#1F77B4', '#FF7F0E', '#2CA02C', '#9467BD', '#8C564B', '#E377C2', '#17BECF', '#BCBD22', '#D62728', '#393B79', '#637939', '#AD494A', '#3182BD', '#E6550D', '#31A354', '#756BB1'];
-const dtAssignees = () => [...new Set(DT.points.flatMap(p => [p.assignee, p.cpAssignee ? 'cp:' + p.cpAssignee : null]).filter(Boolean))].sort((a, b) => dtWho(a).localeCompare(dtWho(b), 'ru'));
+const dtAssignees = () => [...new Set(DT.points.flatMap(p => [p.assignee, ...(p.coAssignees || []), p.cpAssignee ? 'cp:' + p.cpAssignee : null]).filter(Boolean))].sort((a, b) => dtWho(a).localeCompare(dtWho(b), 'ru'));
 const dtWho = id => String(id).startsWith('cp:') ? '🏢 ' + cpName(String(id).slice(3)) : who(id);
 // a point is closed when a point of a work with its object number is done (by a worker or a contractor): it is shown only with «Закрытые»
 let DT_DONE = new Set();
@@ -4599,7 +4602,7 @@ const dtDone = p => DT_DONE.has(p.no);
 const dtHasAsg = p => !!(p.assignee || p.cpAssignee);
 const dtPersonColor = id => { const L = dtAssignees(), k = L.indexOf(id); return k < 0 ? '#9AA3AD' : DT_PAL[k % DT_PAL.length]; };
 const dtJust = new Set();   // answered in this visit: they stay on the «только проверить» map
-const dtAsgOk = p => { const f = ui.dtAsg || 'all'; if (f === 'done') return dtDone(p); if (dtDone(p)) return false; return f === 'all' || (f === 'none' ? !dtHasAsg(p) : f === 'any' ? dtHasAsg(p) : p.assignee === f || (p.cpAssignee && 'cp:' + p.cpAssignee === f)); };
+const dtAsgOk = p => { const f = ui.dtAsg || 'all'; if (f === 'done') return dtDone(p); if (dtDone(p)) return false; return f === 'all' || (f === 'none' ? !dtHasAsg(p) : f === 'any' ? dtHasAsg(p) : p.assignee === f || (p.coAssignees || []).includes(f) || (p.cpAssignee && 'cp:' + p.cpAssignee === f)); };
 // «Работа»: only the points written into the chosen montage work
 let dtJobSetCache = null;
 // «Новые точки (не в работах)»: the points of the map that no work has yet
@@ -4619,7 +4622,7 @@ const dtJobSet = () => { if (ui.dtJob === '_free') return dtFreeNos(); const j =
 const dtTypeOk = (p, t) => t === 'all' ? true : t === 'bridge_ring' ? (p.cats || []).includes('bridge') && ((p.cats || []).includes('mkad') || (p.cats || []).includes('ttk')) : dtCatOf(p) === t;
 const dtMarkOk = p => !ui.dtMarkType || dtTypeOk(p, ui.dtMarkType);
 const dtPtOk = p => { const m = dtMode(), v = ui.dtOne?.[m]; if (!v) return true;
-  return m === 'type' ? dtCatOf(p) === v : m === 'need' ? (v === 'none' ? !DT_NEED[p.need] : p.need === v) : m === 'ptype' ? (v === '_' ? !p.ptype : (p.ptype || '') === v) : m === 'person' ? dtPersonKey(p) === v : true; };
+  return m === 'type' ? dtCatOf(p) === v : m === 'need' ? (v === 'none' ? !DT_NEED[p.need] : p.need === v) : m === 'ptype' ? (v === '_' ? !p.ptype : (p.ptype || '') === v) : m === 'person' ? dtPersonKey(p) === v || (p.coAssignees || []).includes(v) : true; };
 const dtMatch = p => dtPtOk(p) && (ui.dtMarking || dtKindOk(p)) && (!ui.dtJob || (dtJobSet() || new Set()).has(p.no)) && (ui.dtMarking ? dtMarkOk(p) : dtNeedOk(p)) && dtAsgOk(p) && (!ui.dtOnlySel || dtSel.has(p.no)) && (!ui.dtQ || String(p.no).toLowerCase().includes(ui.dtQ.toLowerCase()) || (p.road + ' ' + p.bridge).toLowerCase().includes(ui.dtQ.toLowerCase()));
 let dtFitted = false;
 /* where the points stand most densely: a grid of about 1/25 of the spread (not finer than ~500 m); the cell with the most points
@@ -4772,7 +4775,7 @@ function dtPopup(p, i){
     ${canCheckDt() ? `<label class="dtneed">Пометка<select class="in" data-dtneed="${esc(p.no)}"><option value="">— нет —</option>${Object.entries(DT_NEED).map(([k, l]) => `<option value="${k}" ${p.need === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
     ${p.road ? `<small>Дорога: ${esc(p.road)}</small>` : ''}${p.bridge && p.bridge !== p.road ? `<small>Эстакада: ${esc(p.bridge)}</small>` : ''}${p.dist != null ? `<small>До оси дороги: ~${p.dist} м</small>` : ''}
     <small class="mono">${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}</small>
-    ${p.cpAssignee ? `<small>Подрядчик: <b>🏢 ${esc(cpName(p.cpAssignee))}</b></small>` : ''}<small>${p.assignee ? `Исполнитель: <b style="color:${dtPersonColor(p.assignee)}">${esc(who(p.assignee))}</b>${p.assignedAt ? ` · назначил ${esc(who(p.assignedBy))}, ${esc(fmtDT(p.assignedAt))}` : ''}` : '<span class="dim">Исполнитель не назначен</span>'}</small>
+    ${p.cpAssignee ? `<small>Подрядчик: <b>🏢 ${esc(cpName(p.cpAssignee))}</b></small>` : ''}<small>${p.assignee ? `Исполнитель: <b style="color:${dtPersonColor(p.assignee)}">${esc(who(p.assignee))}</b>${(p.coAssignees || []).length ? ', ' + esc(p.coAssignees.map(who).join(', ')) : ''}${p.assignedAt ? ` · назначил ${esc(who(p.assignedBy))}, ${esc(fmtDT(p.assignedAt))}` : ''}` : '<span class="dim">Исполнитель не назначен</span>'}</small>
     ${isAdmin() ? (() => { const hit = S.jobs.map(j => [j, (j.places || []).find(pl => pl.dtNo === p.no)]).find(x => x[1]); return hit ? `<div class="row-g"><button class="btn sm" data-act="etjPt" data-id="${hit[0].id}|${hit[1].id}">${hit[1].doneAt ? '✓ Выполнена — открыть' : '✓ Отметить выполненной…'}</button></div>` : ''; })() : ''}
     ${canCheckDt() ? `<div class="row-g"><button class="btn sm primary" data-act="dtAssignOne" data-id="${esc(p.no)}">👤 ${p.assignee || p.cpAssignee ? 'Сменить исполнителя' : 'Назначить исполнителя'}</button></div>` : ''}
     ${canCheckDt() ? `<button class="linkish" data-act="dtSelOne" data-id="${esc(p.no)}">${dtSel.has(p.no) ? 'Убрать из выделения' : 'Добавить в выделение'}</button>` : ''}
@@ -4899,7 +4902,7 @@ function renderDt(){
   if (ui.dtJobFit) { ui.dtJobFit = false; const V = P.filter(dtMatch); if (V.length) { dtFitted = true; dtMap.fitBounds(dtDense(V).pad(0.1), { maxZoom: 16 }); } }
   if (!dtFitted && P.length) { dtFitted = true; const V = P.filter(dtMatch); dtMap.fitBounds(dtDense(V.length ? V : P).pad(0.1), { maxZoom: 16 }); }
   const list = P.map((p, i) => [p, i]).filter(([p]) => dtMatch(p)).sort(([a], [b]) => (dtSel.has(b.no) - dtSel.has(a.no)) || (dtMode() === 'need' ? (!!DT_NEED[b.need]) - (!!DT_NEED[a.need]) || String(a.need || '').localeCompare(String(b.need || '')) : 0) || (dtFlagged(b) ? 2 : (b.cats || []).length ? 1 : 0) - (dtFlagged(a) ? 2 : (a.cats || []).length ? 1 : 0) || String(a.no).localeCompare(String(b.no), 'ru', { numeric:true }));
-  $('dtlist').innerHTML = list.length ? list.slice(0, 400).map(([p, i]) => `<button class="pitem ${dtSel.has(p.no) ? 'sel' : ''}" data-act="dtFly" data-id="${i}" aria-pressed="${dtSel.has(p.no)}"><span class="dot" style="background:${dtFill(p)}${(p.cats || []).includes('check') ? ';box-shadow:0 0 0 2px ' + DT_COLOR.check : ''}"></span><span style="min-width:0"><b>${dtSel.has(p.no) ? '☑ ' : ''}${esc(p.no)}${DT_NEED[p.need] ? ` <span class="wneed" style="--c:${needColor(p.need)}">${esc(DT_NEED_SHORT[p.need])}</span>` : ''}</b><small>${esc([...dtGroups(p).map(c => dtGroupLabel(c, p)), ...((p.cats || []).includes('check') ? ['проверить'] : [])].join(' · '))}${[...new Set([p.bridge, p.road].filter(Boolean))].map(x => ' · ' + esc(x)).join('')}${p.assignee ? ` · <span style="color:${dtPersonColor(p.assignee)};font-weight:600">${esc(who(p.assignee))}</span>` : ''}${p.cpAssignee ? ` · <span style="color:${dtPersonColor('cp:' + p.cpAssignee)};font-weight:600">🏢 ${esc(cpName(p.cpAssignee))}</span>` : ''}${dtDone(p) ? ' · <span class="ok-t">✓ закрыта</span>' : ''}</small>${dtAddr(p) ? `<small class="dim">📍 ${esc(dtAddr(p))}</small>` : ''}</span></button>`).join('') + (list.length > 400 ? `<div class="empty" style="border:0;padding:12px">Показаны первые 400 из ${list.length}. Уточните поиск.</div>` : '')
+  $('dtlist').innerHTML = list.length ? list.slice(0, 400).map(([p, i]) => `<button class="pitem ${dtSel.has(p.no) ? 'sel' : ''}" data-act="dtFly" data-id="${i}" aria-pressed="${dtSel.has(p.no)}"><span class="dot" style="background:${dtFill(p)}${(p.cats || []).includes('check') ? ';box-shadow:0 0 0 2px ' + DT_COLOR.check : ''}"></span><span style="min-width:0"><b>${dtSel.has(p.no) ? '☑ ' : ''}${esc(p.no)}${DT_NEED[p.need] ? ` <span class="wneed" style="--c:${needColor(p.need)}">${esc(DT_NEED_SHORT[p.need])}</span>` : ''}</b><small>${esc([...dtGroups(p).map(c => dtGroupLabel(c, p)), ...((p.cats || []).includes('check') ? ['проверить'] : [])].join(' · '))}${[...new Set([p.bridge, p.road].filter(Boolean))].map(x => ' · ' + esc(x)).join('')}${p.assignee ? ` · <span style="color:${dtPersonColor(p.assignee)};font-weight:600">${esc(who(p.assignee))}</span>` : ''}${(p.coAssignees || []).length ? ` <span class="dim">+${p.coAssignees.length}</span>` : ''}${p.cpAssignee ? ` · <span style="color:${dtPersonColor('cp:' + p.cpAssignee)};font-weight:600">🏢 ${esc(cpName(p.cpAssignee))}</span>` : ''}${dtDone(p) ? ' · <span class="ok-t">✓ закрыта</span>' : ''}</small>${dtAddr(p) ? `<small class="dim">📍 ${esc(dtAddr(p))}</small>` : ''}</span></button>`).join('') + (list.length > 400 ? `<div class="empty" style="border:0;padding:12px">Показаны первые 400 из ${list.length}. Уточните поиск.</div>` : '')
     : `<div class="empty" style="border:0">${P.length ? 'Нет точек по этому фильтру.' : 'Точек пока нет.'}</div>`;
 }
 /* the spreadsheet: a column with the object number and one with «lat, lng» (or two columns: latitude and longitude) */
@@ -9416,6 +9419,9 @@ function renderDrawer(){
       ${O.length ? `<details class="box"><summary style="cursor:pointer">Другие сотрудники</summary><div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">${O.map(opt).join('')}</div></details>` : ''}
       ${cpContractors().length ? `<div class="box"><h4>Подрядчики (из «Контрагентов»)</h4>${cpContractors().map(c => `<label class="chk" style="flex-direction:row;display:flex;gap:8px"><input type="radio" name="dta-who" value="cp:${c.id}"> <span>🏢 ${esc(c.name)} <small class="dim">— точек: ${DT.points.filter(p => p.cpAssignee === c.id).length}</small></span></label>`).join('')}</div>` : ''}
       ${had.length ? `<label class="chk" style="flex-direction:row;display:flex;gap:8px"><input type="radio" name="dta-who" value=""> <span class="bad-t">Снять назначение ${one ? 'с точки' : 'с выделенных точек'}</span></label>` : ''}
+      <details class="box" ${sel.some(p => (p.coAssignees || []).length) ? 'open' : ''}><summary style="cursor:pointer"><b>👥 Ещё исполнители</b> <small class="dim">— несколько сотрудников на точку (по желанию)</small></summary>
+        <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">${[...W, ...O].map(u => { const on = sel.length && sel.every(p => (p.coAssignees || []).includes(u.id)); return `<label class="chk" style="flex-direction:row;display:flex;gap:8px"><input type="checkbox" name="dta-more" value="${u.id}" ${on ? 'checked' : ''}> <span>${esc(u.name)} <small class="dim">— ${esc(ROLE_NAMES[u.role])}</small></span></label>`; }).join('')}</div>
+        <small class="dim">Дополнительные исполнители тоже видят точку у себя и могут её выполнить. Основной исполнитель — выбранный выше.</small></details>
       <p class="hint" style="margin:0">Исполнитель виден в окне точки и в списке, по нему работает фильтр. Чтобы точки появились у работника в «Моих задачах», запишите их в работу кнопкой «Сохранить точки в БД» → «Выделенные».</p>
       <div class="err" id="ferr"></div>
       <div class="row-g"><button class="btn primary" type="submit">Назначить</button><button class="btn" type="button" data-act="close">Отмена</button></div></form>`;
@@ -9537,7 +9543,7 @@ function renderDrawer(){
         <dl class="kv"><dt>Координаты</dt><dd class="mono">${pl.lat.toFixed(6)}, ${pl.lng.toFixed(6)} · <a href="${routeUrl(pl)}" target="_blank" rel="noopener">Маршрут</a></dd>
         ${HEADish() ? `<dt>Адрес</dt><dd><span data-keep style="display:contents"><input class="in" id="pl-addr" value="${esc(pl.addr || '')}" maxlength="300" placeholder="Город, улица, дом / ориентир"></span><div class="row-g" style="margin-top:6px"><button class="btn sm" data-act="placeAddr" data-id="${jid}|${pid}">Сохранить адрес</button></div></dd>` : pl.addr ? `<dt>Адрес</dt><dd>${esc(pl.addr)}</dd>` : ''}
         ${pl.movedAt ? `<dt>Скорректирована</dt><dd>${esc(who(pl.movedBy))}, ${esc(fmtDT(pl.movedAt))}${pl.moveNote ? ' — ' + esc(pl.moveNote) : ''}${pl.orig ? `<br><small class="dim mono">было: ${pl.orig.lat.toFixed(6)}, ${pl.orig.lng.toFixed(6)}${(pl.moves || []).length > 1 ? ` · исправлений: ${pl.moves.length}` : ''}</small>` : ''}</dd>` : ''}
-        ${pl.assignee ? `<dt>Исполнитель</dt><dd>${esc(who(pl.assignee))}</dd>` : ''}
+        ${pl.assignee || (pl.coAssignees || []).length ? `<dt>${(pl.coAssignees || []).length ? 'Исполнители' : 'Исполнитель'}</dt><dd>${esc(plWho(pl).map(who).join(', '))}</dd>` : ''}
         ${pl.reportAt ? `<dt>Отчёт</dt><dd>${esc(who(pl.reportBy))}, ${esc(fmtDT(pl.reportAt))}</dd>` : ''}
         ${pl.d2 ? `<dt>Отчёт Д2</dt><dd>бригада <span class="mono">${esc(pl.d2.brigade || '')}</span>${pl.d2.link ? ` · <a href="${esc(pl.d2.link)}" target="_blank" rel="noopener">открыть в Д2</a>` : ''} <small class="dim">загружен ${esc(fmtDT(pl.d2.at))}</small></dd>` : ''}
         <dt>Статус</dt><dd>${pl.doneAt ? `<span class="chip c-ok">Закрыта</span> ${esc(fmtDT(pl.doneAt))} · ${esc(plDoneWho(pl))}${pl.adminMark ? ` <small class="dim">· отметил администратор ${esc(who(pl.adminMark.by))} ${esc(fmtDT(pl.adminMark.at))}, без фото</small>` : ''}${pl.notWorking ? ' · <span class="chip c-bad">Не работает</span>' : ''}${isAdmin() ? ` ${armBtn('clear:' + pid, 'Удалить выполнение', 'placeClear', jid + '|' + pid, 'btn sm')}` : ''}` : '<span class="chip c-info">Не закрыта</span>'}</dd></dl>
@@ -10043,8 +10049,8 @@ async function onSubmit(e){
       await m15Load(); ui.m15Lines = r.item.lines.map(l => ({ ...l })); ui.m15Vat = undefined; openDrawer('m15', r.item.id); setTimeout(() => { const B = document.querySelectorAll('#drawer [data-form=m15] .row-g'), last = B[B.length - 1], btn = last?.querySelector('[data-act=m15Print]'); btn?.focus({ preventScroll: true }); last?.scrollIntoView({ block: 'end' }); }, 80); toast(d.id ? 'Накладная сохранена' : `Накладная № ${m15No(r.item.no)} создана — можно печатать`); return; }
     if (kind === 'dtAssign') {
       const r = f.querySelector('[name=dta-who]:checked'); if (!r) return fail('Выберите исполнителя.');
-      const one = d.ctx?.nos, nos = one ? [...one] : [...dtSel], to = r.value || null;
-      const res = await api('PATCH', '/api/dt/assign', { nos, assignee: to });
+      const one = d.ctx?.nos, nos = one ? [...one] : [...dtSel], to = r.value || null, more = [...f.querySelectorAll('[name=dta-more]:checked')].map(x => x.value).filter(v => v !== to);
+      const res = await api('PATCH', '/api/dt/assign', { nos, assignee: to, more });
       if (!one) { dtSel.clear(); ui.dtOnlySel = false; } closeDrawer(); await loadDt();
       await refresh();
       toast((to ? `Назначено ${res.count} точек: ${String(to).startsWith('cp:') ? '🏢 ' + cpName(String(to).slice(3)) : who(to)}` : `Назначение снято с ${res.count} точек`) + (res.inJobs ? ` (в работах обновлено мест: ${res.inJobs})` : ''));
