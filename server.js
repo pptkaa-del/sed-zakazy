@@ -2936,7 +2936,8 @@ async function apiInner(req, res, url) {
         const no = String(r.no || '').trim(), brigade = String(r.brigade || '').trim(), uid = M[brigade], at = Date.parse(r.at) ? new Date(r.at).toISOString() : null;
         const out = { no, brigade };
         if (!no) continue;
-        if (!/работы приняты/i.test(String(r.status || ''))) { res2.push({ ...out, st: 'notaccepted' }); continue; }
+        // the point is done when the report or the request says «Работы приняты» or «Заявка закрыта»
+        if (!/работы\s+приняты|заявка\s+закрыта/i.test(String(r.status || ''))) { res2.push({ ...out, st: 'notaccepted' }); continue; }
         if (!uid) { res2.push({ ...out, st: 'nobrigade' }); continue; }
         const L = byNo.get(no) || []; if (!L.length) { res2.push({ ...out, st: 'nopoint' }); continue; }
         const open = L.filter(x => !x.pl.doneAt); if (!open.length) { res2.push({ ...out, st: 'already', job: L[0].j.no }); continue; }
