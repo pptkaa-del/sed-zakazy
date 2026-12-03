@@ -789,7 +789,7 @@ const INLINE = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/gif
    what (added / changed / deleted / an action) and the fields; secrets (passwords, keys, the vault) are never written */
 const AUDIT_SKIP = new Set(['seen', 'login', 'logout', 'rev', 'setup', 'trial', 'msgs', 'chat', 'prefs', 'sn-guest', 'audit', 'act-as', 'acting']);
 const AUDIT_SEC = { jobs: 'Работы', orders: 'Заказы', invoices: 'Счета', tasks: 'План-график', counterparties: 'Контрагенты', points: 'Точки', stock: 'Склад', products: 'Продукция', projects: 'Проекты',
-  receipts: 'Приходы', d2: 'Отчёты из Д2', akb: 'Жизнь АКБ', m15: 'Накладные М-15', orgreq: 'Реквизиты организации', users: 'Пользователи', files: 'Файлы', notes: 'Мои задачи', etasks: 'Задачи сотрудникам', est: 'Быстрая смета', snmap: 'Этикетки для модемов', dt: 'Карта объектов', vehicles: 'Транспорт',
+  receipts: 'Приходы', d2: 'Отчёты из Д2', akb: 'Жизнь АКБ', offmod: 'Модемы не на связи', m15: 'Накладные М-15', orgreq: 'Реквизиты организации', users: 'Пользователи', files: 'Файлы', notes: 'Мои задачи', etasks: 'Задачи сотрудникам', est: 'Быстрая смета', snmap: 'Этикетки для модемов', dt: 'Карта объектов', vehicles: 'Транспорт',
   parts: 'Запчасти', checks: 'Чеки', ipbuys: 'Закупка у ИП', trips: 'Путевые листы', refs: 'Справочники', labels: 'Печать этикеток', netshare: 'Сетевая папка', ssh: 'SSH-консоль', devs: 'Разработки', jobgroups: 'Группы работ',
   cal: 'Мой календарь', overtime: 'Ненорм. день', vault: 'Личное хранилище', orgs: 'Организации', password: 'Пароль', requests: 'Заявки', reqEquip: 'Оборудование', staffMarks: 'Отметки сотрудников', workCal: 'График работы', tor: 'Заказы транспорта' };
 const AUDIT_SUB = { done: 'отметил выполнение', move: 'скорректировал местоположение', income: 'оприходовал', moves: 'движение по складу', reqs: 'требования', writeoff: 'список списания', comment: 'комментарий', guest: 'гостевая страница', 'api-key': 'ключ доступа', cfg: 'конфигурация модема', read: 'прочитано' };
@@ -904,7 +904,7 @@ async function apiInner(req, res, url) {
   if (user.sys && !['rev', 'password', 'trials'].includes(p[1])) return fail(res, 403, 'Администратор системы управляет организациями. Для работы с данными войдите администратором организации');
   // «Сотрудник» and «Подрядчик» see and change only the work given to them
   // in the requests system an employee makes and does requests and attaches files to them
-  if ((FIELD(user) || user.role === 'executor') && !['rev', 'data', 'password', 'jobs', 'overtime', 'checks', 'trips', 'tor', 'vault', 'netshare', 'snmap', 'akb', 'cal', 'msgs', 'est', 'etasks', 'seen'].includes(p[1]) && !(orgType(user) === 'requests' && ['requests', 'files'].includes(p[1]))
+  if ((FIELD(user) || user.role === 'executor') && !['rev', 'data', 'password', 'jobs', 'overtime', 'checks', 'trips', 'tor', 'vault', 'netshare', 'snmap', 'akb', 'offmod', 'cal', 'msgs', 'est', 'etasks', 'seen'].includes(p[1]) && !(orgType(user) === 'requests' && ['requests', 'files'].includes(p[1]))
     && !(p[1] === 'devs' || p[1] === 'notes' || p[1] === 'files')) return fail(res, 403, 'Недостаточно прав');
   if (p[1] === 'users') {
     if (user.role !== 'admin') return fail(res, 403, 'Управлять пользователями может только администратор');
@@ -1578,6 +1578,22 @@ async function apiInner(req, res, url) {
   }
   /* «Жизнь АКБ» (Дополнительные модули): the records of the batteries — the serial number (from a scanner), the date and a comment;
      every record is kept, the history of a battery is all the records of its serial number */
+  /* «Модемы не на связи» (Дополнительные модули): the point, the SN of the modem, the IP address, «ping» and «данные в систему» (ticks),
+     a comment; added from the row of the table, changed cell by cell */
+  if (p[1] === 'offmod') {
+    if (orgType(user) === 'requests' || !sees(user, 'refs:mods')) return fail(res, 403, 'Этот раздел для вас закрыт');
+    const L = db.offmod = Array.isArray(db.offmod) ? db.offmod : [], now = new Date().toISOString(), txt = (v, n) => String(v ?? '').trim().slice(0, n);
+    const clean = (b, o = {}) => ({ point: txt(b.point ?? o.point, 80), sn: txt(b.sn ?? o.sn, 80).replace(/\s+/g, ''), ip: txt(b.ip ?? o.ip, 60).replace(/\s+/g, ''),
+      ping: b.ping !== undefined ? !!b.ping : !!o.ping, data: b.data !== undefined ? !!b.data : !!o.data, comment: txt(b.comment ?? o.comment, 2000) });
+    if (m === 'GET' && !p[2]) return send(res, 200, { list: L.slice(-10000) });
+    if (m === 'POST' && !p[2]) { const c = clean(await readJsonBody(req) || {}); if (!c.point && !c.sn && !c.ip) return fail(res, 400, 'Укажите номер точки, SN модема или IP-адрес');
+      const x = { id: newId(), ...c, at: now, by: user.id }; L.push(x); saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
+    const x = p[2] && L.find(e => e.id === p[2]); if (!x) return fail(res, 404, 'Строка не найдена');
+    if (m === 'PATCH') { const b = await readJsonBody(req) || {}, c = clean(b, x); if (!c.point && !c.sn && !c.ip) return fail(res, 400, 'Строка не может быть пустой');
+      Object.assign(x, c, { upd: now, updBy: user.id }); saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
+    if (m === 'DELETE') { if (x.by !== user.id && !HEAD(user)) return fail(res, 403, 'Удалить строку может её автор, руководитель или администратор'); L.splice(L.indexOf(x), 1); saveDb(); return send(res, 200, { ok: true, rev: db.rev }); }
+    return fail(res, 405, 'Метод не поддерживается');
+  }
   if (p[1] === 'akb') {
     if (orgType(user) === 'requests' || !sees(user, 'refs:mods')) return fail(res, 403, 'Этот раздел для вас закрыт');
     const L = db.akb = Array.isArray(db.akb) ? db.akb : [], now = new Date().toISOString(), sn = v => String(v ?? '').trim().replace(/\s+/g, '').slice(0, 80);   // as scanned (the case is kept), compared without the case
