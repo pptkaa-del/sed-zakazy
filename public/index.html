@@ -4038,9 +4038,12 @@ function vEtJobs(){
   const q = (ui.etQ || '').trim().toLowerCase(), open = !ui.etjDone;
   if (!DT.loaded && !ui.etjDtAsk) { ui.etjDtAsk = true; loadDt().then(() => { if (ui.view === 'etasks' && ui.etTab === 'jobs') render(); }).catch(() => {}); }
   const rows = new Map(), row = uid => { if (!rows.has(uid)) rows.set(uid, { uid, jobs: new Map(), map: 0 }); return rows.get(uid); };
-  S.jobs.filter(j => open ? j.status !== 'done' : true).forEach(j => {
+  // without «Показывать и выполненные работы»: the open works and those done in the last 7 days (their points were just closed — by the application or Д2)
+  const recent = j => j.status === 'done' && j.doneAt && Date.now() - Date.parse(j.doneAt) < 7 * 864e5;
+  S.jobs.filter(j => open ? j.status !== 'done' || recent(j) : true).forEach(j => {
     const P = j.places || [];
-    P.forEach(pl => { for (const u of [pl.cpAssignee ? 'cp:' + pl.cpAssignee : null, pl.assignee].filter(Boolean)) { const r = row(u), x = r.jobs.get(j.id) || { j, pts: [] }; x.pts.push(pl); r.jobs.set(j.id, x); } });
+    P.forEach(pl => { const doer = pl.doneAt ? (pl.doneByCp ? 'cp:' + pl.doneByCp : pl.doneBy || null) : null;
+      for (const u of (doer ? [doer] : [pl.cpAssignee ? 'cp:' + pl.cpAssignee : null, pl.assignee].filter(Boolean))) { const r = row(u), x = r.jobs.get(j.id) || { j, pts: [] }; x.pts.push(pl); r.jobs.set(j.id, x); } });
     (j.workers || []).forEach(u => { const r = row(u); if (!r.jobs.has(j.id)) r.jobs.set(j.id, { j, pts: [] }); });
   });
   const inJobs = new Set(S.jobs.flatMap(j => (j.places || []).map(pl => pl.dtNo).filter(Boolean)));
@@ -4059,16 +4062,19 @@ function vEtJobs(){
   const noType = L.some(r => [...r.jobs.values()].some(x => x.pts.some(pl => !ptOf(pl))));
   const cell = (pts) => { const lf = pts.filter(pl => !pl.doneAt).length; return pts.length ? `<b>${pts.length}</b>${lf !== pts.length ? `<small class="dim"> · осталось ${lf}</small>` : ''}` : '<span class="dim">—</span>'; };
   const typeCells = pts => TY.map(t => { const n = pts.filter(pl => ptOf(pl) === t); return `<td class="r">${n.length ? cell(n) : '<span class="dim">—</span>'}</td>`; }).join('') + (noType ? `<td class="r">${(() => { const n = pts.filter(pl => !ptOf(pl)); return n.length ? cell(n) : '<span class="dim">—</span>'; })()}</td>` : '');
-  const cols = 3 + TY.length + (noType ? 1 : 0);
-  return head + `<div class="tblwrap card" style="padding:0"><table class="comp etjt"><thead><tr><th>Название работы</th><th class="r">Количество точек</th>${TY.length || noType ? `<th class="r etjof" colspan="${TY.length + (noType ? 1 : 0)}">из них по типу точки</th>` : ''}<th>Осталось точек</th></tr>
-      ${TY.length || noType ? `<tr><th></th><th></th>${TY.map(t => `<th class="r">${esc(t)}</th>`).join('')}${noType ? '<th class="r dim">без типа</th>' : ''}<th></th></tr>` : ''}</thead><tbody>
+  const cols = 4 + TY.length + (noType ? 1 : 0);
+  // «Выполнено»: the points the employee or the contractor did (closed in the application, by the administrator or by the report of Д2)
+  const doneCell = pts => { const D = pts.filter(pl => pl.doneAt); if (!D.length) return '<span class="dim">—</span>'; const d2 = D.filter(pl => pl.d2).length, last = D.map(pl => pl.doneAt).sort().pop();
+    return `<b class="ok-t">✓ ${D.length}</b><small class="dim" style="display:block">последняя ${esc(fmtD(localDay(last)))}${d2 ? ` · из Д2: ${d2}` : ''}</small>`; };
+  return head + `<div class="tblwrap card" style="padding:0"><table class="comp etjt"><thead><tr><th>Название работы</th><th class="r">Количество точек</th><th class="r">Выполнено</th>${TY.length || noType ? `<th class="r etjof" colspan="${TY.length + (noType ? 1 : 0)}">из них по типу точки</th>` : ''}<th>Осталось точек</th></tr>
+      ${TY.length || noType ? `<tr><th></th><th></th><th></th>${TY.map(t => `<th class="r">${esc(t)}</th>`).join('')}${noType ? '<th class="r dim">без типа</th>' : ''}<th></th></tr>` : ''}</thead><tbody>
     ${L.map(r => { const J = [...r.jobs.values()].sort((a, b) => (a.j.due || '9').localeCompare(b.j.due || '9')), all = J.flatMap(x => x.pts), left = all.filter(pl => !pl.doneAt);
       return `<tr class="etjg"><td colspan="${cols - 1}"><b>${r.cp ? '🏢' : '👷'} ${esc(r.u.name)}</b> <small class="dim">${r.cp ? 'подрядчик (контрагент)' : esc(ROLE_NAMES[r.u.role] || '')}</small>${r.cp ? ` · <button class="linkish" data-act="m15New" data-id="${esc(r.cp.id)}|">📄 Накладная М-15</button>${m15Of(r.cp.id).length ? ` · накладных: ${m15Of(r.cp.id).map(x => `<button class="linkish" data-act="m15Open" data-id="${x.id}">№ ${m15No(x.no)}</button>`).join(', ')}` : ''}${(() => { const E = m15Eq(r.cp.id), P = E.reduce((a, e) => a + e.pts, 0), I = E.reduce((a, e) => a + e.issued, 0); return P || I ? ` · <span class="${I > P ? 'bad-t' : I === P ? 'ok-t' : ''}" title="${esc(E.map(e => `${e.t}: выдано ${e.issued} из ${e.pts}`).join('\n'))}">оборудование выдано ${I} из ${P}</span>` : ''; })()}` : ''} · точек ${all.length}, осталось ${left.length}${r.map && !r.cp ? ` · <button class="linkish" data-act="etjMap" data-id="${r.uid}" title="Назначены на «Карте объектов», но ещё не добавлены в работу">🗺 на карте, не в работе: ${r.map}</button>` : ''}</td><td class="r"><b>${left.length}</b> <small class="dim">осталось</small></td></tr>
         ${J.map(({ j, pts }) => { const lf = pts.filter(pl => !pl.doneAt);
           return `<tr><td><button class="linkish" data-act="openJob" data-id="${j.id}">${esc(j.title)}</button>${r.cp ? ` <button class="btn sm" data-act="m15New" data-id="${esc(r.cp.id)}|${j.id}" title="Накладная на отпуск материалов подрядчику по этой работе">📄 М-15</button>${m15Of(r.cp.id, j.id).map(x => ` <button class="linkish" data-act="m15Open" data-id="${x.id}">№ ${m15No(x.no)}</button>`).join('')}${(() => { const E = m15Eq(r.cp.id, j.id), P = E.reduce((a, e) => a + e.pts, 0), I = E.reduce((a, e) => a + e.issued, 0); return I ? ` <small class="${I > P ? 'bad-t' : I === P ? 'ok-t' : 'dim'}">выдано ${I} из ${P}</small>` : ''; })()}` : ''} <span class="chip ${JOB_CHIP[j.status]}">${JOB_ST[j.status]}</span>${j.due ? ` <small class="${overdue(j) ? 'bad-t' : 'dim'}">срок ${fmtD(j.due)}</small>` : ''}</td>
-            <td class="r">${pts.length ? cell(pts) : '<small class="dim">работник, точек нет</small>'}</td>${typeCells(pts)}
+            <td class="r">${pts.length ? cell(pts) : '<small class="dim">работник, точек нет</small>'}</td><td class="r">${pts.length ? doneCell(pts) : ''}</td>${typeCells(pts)}
             <td class="r etjleft">${lf.length ? `<details><summary><b class="${overdue(j) ? 'bad-t' : ''}">${lf.length}</b> <small class="dim">из ${pts.length}</small></summary><div class="etjp">${lf.slice(0, 30).map(pl => `<button class="etpt" data-act="etjPt" data-id="${j.id}|${pl.id}" title="Открыть точку">${esc(pl.label || 'точка')}</button>`).join('')}${lf.length > 30 ? `<span class="dim">и ещё ${lf.length - 30}</span>` : ''}</div></details>` : pts.length ? '<span class="ok-t">0 · все выполнены</span>' : '<span class="dim">—</span>'}</td></tr>`; }).join('')}`; }).join('')}
-    ${L.length > 1 ? (() => { const all = L.flatMap(r => [...r.jobs.values()].flatMap(x => x.pts)); return `<tr class="etjtot"><td><b>Итого</b></td><td class="r">${cell(all)}</td>${typeCells(all)}<td class="r"><b>${all.filter(pl => !pl.doneAt).length}</b> <small class="dim">из ${all.length}</small></td></tr>`; })() : ''}
+    ${L.length > 1 ? (() => { const all = L.flatMap(r => [...r.jobs.values()].flatMap(x => x.pts)); return `<tr class="etjtot"><td><b>Итого</b></td><td class="r">${cell(all)}</td><td class="r">${doneCell(all)}</td>${typeCells(all)}<td class="r"><b>${all.filter(pl => !pl.doneAt).length}</b> <small class="dim">из ${all.length}</small></td></tr>`; })() : ''}
     </tbody></table></div>`;
 }
 function vETasks(){
