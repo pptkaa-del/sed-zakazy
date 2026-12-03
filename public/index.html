@@ -4570,7 +4570,8 @@ function syncNeeds(){
 // which groups are shown on the map (remembered in this browser)
 const DT_SHOW = (() => { const d = { road:true, mkad:true, ttk:true, bridge:true, other:true, n_none:true, ...Object.fromEntries(Object.keys(DT_NEED).map(k => ['n_' + k, true])) }; try { return { ...d, ...JSON.parse(localStorage.getItem('sed-dt-show') || '{}') }; } catch(e) { return d; } })();
 const dtMode = () => ['type', 'ptype', 'need', 'person'].includes(ui.dtColor) ? ui.dtColor : ['type', 'ptype', 'need', 'person'].includes(typeof PREFS !== 'undefined' && PREFS.dtColor) ? PREFS.dtColor : 'type';
-const dtFill = p => { const m = dtMode(); return m === 'ptype' ? dtPTColor(p.ptype) : m === 'person' ? dtPersonColor(p.assignee || (p.cpAssignee ? 'cp:' + p.cpAssignee : null)) : m === 'need' ? (DT_NEED[p.need] ? needColor(p.need) : '#9AA3AD') : DT_COLOR[dtCatOf(p)]; };
+// the points without a mark, a type or an executor are black (they were grey and hard to see on the map)
+const dtFill = p => { const m = dtMode(); return m === 'ptype' ? dtPTColor(p.ptype) : m === 'person' ? dtPersonColor(p.assignee || (p.cpAssignee ? 'cp:' + p.cpAssignee : null)) : m === 'need' ? (DT_NEED[p.need] ? needColor(p.need) : '#111111') : DT_COLOR[dtCatOf(p)]; };
 /* the legend under the map filters by the kinds of the chosen colouring: «по доступу» — roads, МКАД, ТТК, overpasses, other;
    «по типу точки» — the types; «по исполнителям» — the executors (the off kinds are kept per viewer) */
 const DT_OFF = (() => { try { const o = JSON.parse(localStorage.getItem('sed-dt-off') || '{}'); return { type: new Set(o.type || []), ptype: new Set(o.ptype || []), person: new Set(o.person || []) }; } catch(e) { return { type: new Set(), ptype: new Set(), person: new Set() }; } })();
@@ -4600,7 +4601,7 @@ let DT_DONE = new Set();
 const dtDoneBuild = () => { DT_DONE = new Set(); S.jobs.forEach(j => (j.places || []).forEach(pl => { if (pl.dtNo && pl.doneAt) DT_DONE.add(pl.dtNo); })); };
 const dtDone = p => DT_DONE.has(p.no);
 const dtHasAsg = p => !!(p.assignee || p.cpAssignee);
-const dtPersonColor = id => { const L = dtAssignees(), k = L.indexOf(id); return k < 0 ? '#9AA3AD' : DT_PAL[k % DT_PAL.length]; };
+const dtPersonColor = id => { const L = dtAssignees(), k = L.indexOf(id); return k < 0 ? '#111111' : DT_PAL[k % DT_PAL.length]; };
 const dtJust = new Set();   // answered in this visit: they stay on the «только проверить» map
 const dtAsgOk = p => { const f = ui.dtAsg || 'all'; if (f === 'done') return dtDone(p); if (dtDone(p)) return false; return f === 'all' || (f === 'none' ? !dtHasAsg(p) : f === 'any' ? dtHasAsg(p) : p.assignee === f || (p.coAssignees || []).includes(f) || (p.cpAssignee && 'cp:' + p.cpAssignee === f)); };
 // «Работа»: only the points written into the chosen montage work
@@ -4671,7 +4672,7 @@ const canCheckDt = () => canEdit();
 // «Тип точки»: a free name; the list of the names already given (with the number of points)
 const dtPTypes = () => { const m = new Map(); (DT?.points || []).forEach(p => { if (p.ptype) m.set(p.ptype, (m.get(p.ptype) || 0) + 1); }); return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'ru')); };
 const PT_COLS = ['#2B5C9E', '#C0392B', '#1E8A5A', '#8A4FBF', '#B26A00', '#0E7C86', '#D4387A', '#5B6576', '#7A9A01', '#E36414'];
-const dtPTColor = t => { if (!t) return '#9AA5B4'; const L = dtPTypes().map(x => x[0]); return PT_COLS[Math.max(0, L.indexOf(t)) % PT_COLS.length]; };
+const dtPTColor = t => { if (!t) return '#111111'; const L = dtPTypes().map(x => x[0]); return PT_COLS[Math.max(0, L.indexOf(t)) % PT_COLS.length]; };
 function dtPTypeDlg(){
   const nos = [...dtSel]; if (!nos.length) return;
   document.getElementById('ptDlg')?.remove(); const d = document.createElement('dialog'); d.id = 'ptDlg'; d.className = 'snlbl';
@@ -4806,7 +4807,7 @@ function renderDt(){
       return `<details class="dtrad" data-menu="show" ${ui.dtMenu === 'show' ? 'open' : ''}><summary class="btn">Показать: ${nOn === Object.keys(DT_NEED).length + 1 ? 'все пометки' : 'пометки ' + nOn + ' из ' + (Object.keys(DT_NEED).length + 1)} ▾</summary><div class="dtrad-pop wide">
         <b class="dtm-h">Пометки</b>
         <div class="dtshow" role="group" aria-label="Пометки">${Object.entries(DT_NEED_SHORT).map(([k, l]) => `<label class="dtt ${DT_SHOW['n_' + k] !== false ? 'on' : ''}" style="--c:${needColor(k)}"><input type="checkbox" data-dtshow="n_${k}" ${DT_SHOW['n_' + k] !== false ? 'checked' : ''}><i></i>${esc(DT_NEED[k] || l)} <b>${nc(k)}</b></label>`).join('')}
-          <label class="dtt ${DT_SHOW.n_none !== false ? 'on' : ''}" style="--c:#9AA3AD"><input type="checkbox" data-dtshow="n_none" ${DT_SHOW.n_none !== false ? 'checked' : ''}><i></i>Без пометки <b>${nc('none')}</b></label></div>
+          <label class="dtt ${DT_SHOW.n_none !== false ? 'on' : ''}" style="--c:#111111"><input type="checkbox" data-dtshow="n_none" ${DT_SHOW.n_none !== false ? 'checked' : ''}><i></i>Без пометки <b>${nc('none')}</b></label></div>
         <div class="row-g"><button class="btn sm" data-act="dtShowAll">Показать все</button></div></div></details>`; })() : ''}
 `;
   const side1 = `
@@ -4865,10 +4866,10 @@ function renderDt(){
   const legB = (grp, k, l, c, n) => `<button class="legbtn ${DT_OFF[grp].has(k) ? 'off' : ''}" data-act="dtLegKind" data-id="${grp}|${esc(k)}" aria-pressed="${!DT_OFF[grp].has(k)}"><i style="background:${c};border-radius:50%"></i>${esc(l)} ${n}</button>`;
   const legAll = grp => DT_OFF[grp].size ? ` <button class="linkish" data-act="dtLegAll" data-id="${grp}">показать все</button>` : '';
   const VP = PB.filter(p => !dtDone(p) || ui.dtAsg === 'done');
-  $('dtLegend').innerHTML = !P.length ? '' : dtMode() === 'need' ? '<span class="dim">Фильтр по пометкам:</span>' + [...Object.keys(DT_NEED).map(k => [k, DT_NEED[k], needColor(k), P.filter(p => p.need === k).length]), ['none', 'Без пометки', '#9AA3AD', P.filter(p => !DT_NEED[p.need]).length]].map(([k, l, c, n]) => `<button class="legbtn ${DT_SHOW['n_' + k] === false ? 'off' : ''}" data-act="dtLegNeed" data-id="${k}" aria-pressed="${DT_SHOW['n_' + k] !== false}"><i style="background:${c};border-radius:50%"></i>${esc(l)} ${n}</button>`).join('') + (ui.dtMarking ? '' : ` <button class="linkish" data-act="dtShowAll">показать все</button>`)
+  $('dtLegend').innerHTML = !P.length ? '' : dtMode() === 'need' ? '<span class="dim">Фильтр по пометкам:</span>' + [...Object.keys(DT_NEED).map(k => [k, DT_NEED[k], needColor(k), P.filter(p => p.need === k).length]), ['none', 'Без пометки', '#111111', P.filter(p => !DT_NEED[p.need]).length]].map(([k, l, c, n]) => `<button class="legbtn ${DT_SHOW['n_' + k] === false ? 'off' : ''}" data-act="dtLegNeed" data-id="${k}" aria-pressed="${DT_SHOW['n_' + k] !== false}"><i style="background:${c};border-radius:50%"></i>${esc(l)} ${n}</button>`).join('') + (ui.dtMarking ? '' : ` <button class="linkish" data-act="dtShowAll">показать все</button>`)
     : dtMode() === 'type' ? '<span class="dim">Фильтр по доступу:</span>' + ['road', 'mkad', 'ttk', 'bridge', 'other'].map(k => [k, VP.filter(p => dtCatOf(p) === k).length]).filter(([k, n]) => n || DT_OFF.type.has(k)).map(([k, n]) => legB('type', k, DT_CAT[k], DT_COLOR[k], n)).join('') + legAll('type') + ' <span class="dim">· эстакада над МКАД — с красной обводкой, над ТТК — с фиолетовой</span>'
     : dtMode() === 'ptype' ? '<span class="dim">Фильтр по типу точки:</span>' + [...dtPTypes().map(([t]) => [t, t, dtPTColor(t)]), ['_', 'без типа', dtPTColor('')]].map(([k, l, c]) => [k, l, c, VP.filter(p => (p.ptype || '_') === k).length]).filter(x => x[3] || DT_OFF.ptype.has(x[0])).map(([k, l, c, n]) => legB('ptype', k, l, c, n)).join('') + legAll('ptype')
-    : dtMode() === 'person' ? '<span class="dim">Фильтр по исполнителям:</span>' + [...A.map(id => [id, dtWho(id), dtPersonColor(id)]), ['_', 'Не назначены', '#9AA3AD']].map(([k, l, c]) => [k, l, c, VP.filter(p => dtPersonKey(p) === k).length]).filter(x => x[3] || DT_OFF.person.has(x[0])).map(([k, l, c, n]) => legB('person', k, l, c, n)).join('') + legAll('person') : '';
+    : dtMode() === 'person' ? '<span class="dim">Фильтр по исполнителям:</span>' + [...A.map(id => [id, dtWho(id), dtPersonColor(id)]), ['_', 'Не назначены', '#111111']].map(([k, l, c]) => [k, l, c, VP.filter(p => dtPersonKey(p) === k).length]).filter(x => x[3] || DT_OFF.person.has(x[0])).map(([k, l, c, n]) => legB('person', k, l, c, n)).join('') + legAll('person') : '';
   ensureDtMap(); if (!dtMap) return;
   $('dtmap').classList.toggle('adding', !!ui.dtAdding); $('dtmap').classList.toggle('lasso', !!ui.dtLasso);
   // selection mode: no panning and no double-click zoom (two quick taps select and deselect a point)
