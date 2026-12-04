@@ -8778,7 +8778,7 @@ const dh = title => `<div class="d-head"><h2>${title}</h2><button class="btn gho
 const opt = (obj, sel) => Object.entries(obj).map(([k,v]) => `<option value="${k}" ${k===sel?'selected':''}>${v}</option>`).join('');
 // where an invoice goes: an order (production), or a work without production («job:<id>»); opened from a work — that work is chosen
 /* «Закупка для»: an order, a work or one of the other purchases (the development of a product and «Иное» need a note) */
-const INV_FOR = { house: 'Хозяйственные нужды', dev: 'Разработка изделия', equip: 'Оборудование и инструмент', other: 'Иное' };
+const INV_FOR = { house: 'Хозяйственные нужды', dev: 'Разработка изделия', equip: 'Оборудование и инструмент', cons: 'Расходные материалы', other: 'Иное' };
 const invForLabel = i => INV_FOR[i?.forKind] ? INV_FOR[i.forKind] + (i.forNote ? ': ' + i.forNote : '') : '';
 function invForNote(){ const k = ($('f-ord')?.value || '').startsWith('for:') ? $('f-ord').value.slice(4) : '', w = $('f-forbox'); if (!w) return;
   w.hidden = !(k === 'dev' || k === 'other'); $('f-forlbl').textContent = k === 'dev' ? 'Какое изделие разрабатывается' : 'Что именно закупается'; $('f-fornote').required = !w.hidden;

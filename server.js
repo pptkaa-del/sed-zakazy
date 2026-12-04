@@ -4146,7 +4146,7 @@ function writeAsync(res, buf) { return new Promise(r => { if (res.write(buf)) r(
 
 /* «Закупка для»: besides an order or a work an invoice may be for the household needs, the development of a product (which one),
    equipment and tools, or something else (what exactly) */
-const INV_FOR = { house: 'Хозяйственные нужды', dev: 'Разработка изделия', equip: 'Оборудование и инструмент', other: 'Иное' };
+const INV_FOR = { house: 'Хозяйственные нужды', dev: 'Разработка изделия', equip: 'Оборудование и инструмент', cons: 'Расходные материалы', other: 'Иное' };
 const invForLabel = i => INV_FOR[i.forKind] ? INV_FOR[i.forKind] + (i.forNote ? ': ' + i.forNote : '') : '';
 async function sendInvoicesZip(res, user, orderFilter) {
   const list = Object.entries(db.invoices).map(([id, i]) => ({ id, ...i }))
