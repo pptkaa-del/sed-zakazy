@@ -149,15 +149,15 @@ function cleanJob(d){
       qty: Math.max(0, Math.round((Number(x.qty) || 0) * 1000) / 1000), price: Math.max(0, Math.round((Number(x.price) || 0) * 100) / 100) }));
   /* «Планирование работ» of a project: the rows — the types of works, the columns — the dates; a cell — who is busy on this work this day
      (employees, contractors of «Контрагенты») and the special equipment */
-  if ('plan' in d) { const P = d.plan && typeof d.plan === 'object' ? d.plan : {}, day = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
+  if ('plan' in d) { const P = d.plan && typeof d.plan === 'object' ? d.plan : {}, day = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '', hhmm = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || '')) ? String(v) : '';
     const rows = (Array.isArray(P.rows) ? P.rows : []).slice(0, 100).map(r => ({ id: String(r && r.id || newId()).slice(0, 40), name: String(r && r.name || '').trim().slice(0, 200) })).filter(r => r.name), ids = new Set(rows.map(r => r.id)), cells = {};
     for (const [k, v] of Object.entries(P.cells && typeof P.cells === 'object' ? P.cells : {}).slice(0, 6000)) { const [rid, dd] = String(k).split('|'); if (!ids.has(rid) || !day(dd) || !v) continue;
       const people = [...new Set((Array.isArray(v.people) ? v.people : []).map(String))].filter(id => users.some(u => u.id === id)).slice(0, 60);
       const cps = [...new Set((Array.isArray(v.cps) ? v.cps : []).map(String))].filter(id => db.counterparties && db.counterparties[id]).slice(0, 30);
       const equip = (Array.isArray(v.equip) ? v.equip : []).map(x => String(x || '').trim().slice(0, 100)).filter(Boolean).slice(0, 40);
-      const comment = String(v.comment || '').trim().slice(0, 1000);
-      if (people.length || cps.length || equip.length || comment) cells[rid + '|' + dd] = { people, cps, equip, ...(comment ? { comment } : {}) }; }
-    out.plan = { rows, from: day(P.from), to: day(P.to), cells }; }
+      const comment = String(v.comment || '').trim().slice(0, 1000), tFrom = hhmm(v.tFrom), tTo = hhmm(v.tTo);
+      if (people.length || cps.length || equip.length || comment) cells[rid + '|' + dd] = { people, cps, equip, ...(comment ? { comment } : {}), ...(tFrom ? { tFrom } : {}), ...(tTo ? { tTo } : {}) }; }
+    out.plan = { rows, from: day(P.from), to: day(P.to), cells, ...(hhmm(P.tFrom) ? { tFrom: hhmm(P.tFrom) } : {}), ...(hhmm(P.tTo) ? { tTo: hhmm(P.tTo) } : {}) }; }
   if ('photoSpec' in d) out.photoSpec = [...new Set((Array.isArray(d.photoSpec) ? d.photoSpec : String(d.photoSpec || '').split('\n')).map(x => String(x).trim().slice(0, 80)).filter(Boolean))].slice(0, 20);
   if ('status' in d) out.status = d.status;
   return out;
@@ -3030,6 +3030,36 @@ async function apiInner(req, res, url) {
     if (m === 'PATCH') { const b = await readJsonBody(req) || {}; Object.assign(x, clean(b, x), { upd: now, updBy: user.id }); if (b.no && Number(b.no) > 0) { const n2 = Math.round(Number(b.no)); if (L.some(e => e !== x && e.no === n2)) return fail(res, 409, `Накладная № ${String(n2).padStart(5, '0')} уже есть`); x.no = n2; } saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
     if (m === 'DELETE') { if (user.role !== 'admin') return fail(res, 403, 'Удалять накладные может только администратор'); L.splice(L.indexOf(x), 1); saveDb(); return send(res, 200, { ok: true, rev: db.rev }); }
     return fail(res, 405, 'Метод не поддерживается');
+  }
+  /* «Создать задачи сотрудникам» from «Планирование работ» of a work: for each employee marked in the cells of the period — a task of
+     «Задачи сотрудникам» assigned to him (своим ходом), one per type of works and run of days in a row with the same time and comment;
+     a task already made from the same cells is not made again */
+  if (p[1] === 'jobs' && p[3] === 'plan-tasks' && m === 'POST') {
+    if (!HEAD(user)) return fail(res, 403, 'Задачи сотрудникам создают руководители');
+    const j = db.jobs && db.jobs[p[2]]; if (!j) return fail(res, 404, 'Работа не найдена');
+    const b = await readJsonBody(req) || {}, dOk = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')), P = j.plan || {}, cells = P.cells || {};
+    const from = dOk(b.from) ? b.from : '0000-00-00', to = dOk(b.to) ? b.to : '9999-99-99', only = Array.isArray(b.people) && b.people.length ? new Set(b.people.map(String)) : null;
+    const nextDay = d => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
+    const staffOk = id => orgUsers().some(u => u.id === id && !u.sys && !u.blocked), nm = id => (orgUsers().find(u => u.id === id) || {}).name || '';
+    const cpN = id => (db.counterparties && db.counterparties[id] && (db.counterparties[id].name || db.counterparties[id].short)) || '';
+    const L = db.etasks = Array.isArray(db.etasks) ? db.etasks : [], now = new Date().toISOString(), made = [], keys = new Set(L.map(t => t.planKey).filter(Boolean));
+    let skipped = 0, no = Math.max(0, ...L.map(x => x.no || 0));
+    for (const r of (P.rows || [])) {
+      const days = Object.keys(cells).filter(k => k.startsWith(r.id + '|')).map(k => k.slice(r.id.length + 1)).filter(d => dOk(d) && d >= from && d <= to).sort();
+      const ppl = [...new Set(days.flatMap(d => cells[r.id + '|' + d].people || []))].filter(id => staffOk(id) && (!only || only.has(id)));
+      for (const uid of ppl) {
+        const runs = []; for (const d of days) { const c = cells[r.id + '|' + d]; if (!(c.people || []).includes(uid)) continue;
+          const sig = [c.tFrom || P.tFrom || '', c.tTo || P.tTo || '', c.comment || ''].join('|'), last = runs[runs.length - 1];
+          if (last && last.sig === sig && nextDay(last.end) === d) { last.end = d; last.cells.push(c); } else runs.push({ start: d, end: d, sig, cells: [c] }); }
+        for (const run of runs) {
+          const key = [j.id, r.id, uid, run.start, run.end].join('|'); if (keys.has(key)) { skipped++; continue; }
+          const c0 = run.cells[0], tF = c0.tFrom || P.tFrom || '', tT = c0.tTo || P.tTo || '';
+          const mates = [...new Set(run.cells.flatMap(c => (c.people || []).filter(x => x !== uid)))].map(nm).filter(Boolean), cps = [...new Set(run.cells.flatMap(c => c.cps || []))].map(cpN).filter(Boolean), eq = [...new Set(run.cells.flatMap(c => c.equip || []))];
+          const note = [tF || tT ? `Время работ: ${tF ? 'с ' + tF : ''}${tT ? ' до ' + tT : ''}`.replace(': ', ': ').trim() : '', mates.length ? 'Вместе с: ' + mates.join(', ') : '', cps.length ? 'Подрядчики: ' + cps.join(', ') : '', eq.length ? 'Спецтехника: ' + eq.join(', ') : '', c0.comment || ''].filter(Boolean).join('\n');
+          const t = { id: newId(), no: ++no, title: `${String(j.title || 'Работа').slice(0, 200)}: ${r.name}`.slice(0, 300), note: note.slice(0, 5000), start: run.start, end: run.end, tFrom: tF, tTo: tT, assignee: uid, vehicle: 'self', assignedAt: now, assignedBy: user.id, jobId: j.id, planKey: key, done: false, by: user.id, at: now, lat: null, lng: null, photoSpec: [], photos: {} };
+          L.push(t); keys.add(key); made.push(t.id); } } }
+    if (made.length) saveDb();
+    return send(res, 200, { ok: true, made: made.length, skipped, rev: db.rev });
   }
   if (p[1] === 'etasks') {
     const L = db.etasks = Array.isArray(db.etasks) ? db.etasks : [], now = new Date().toISOString(), str = (v, n) => String(v ?? '').trim().slice(0, n);
