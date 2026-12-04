@@ -155,7 +155,8 @@ function cleanJob(d){
       const people = [...new Set((Array.isArray(v.people) ? v.people : []).map(String))].filter(id => users.some(u => u.id === id)).slice(0, 60);
       const cps = [...new Set((Array.isArray(v.cps) ? v.cps : []).map(String))].filter(id => db.counterparties && db.counterparties[id]).slice(0, 30);
       const equip = (Array.isArray(v.equip) ? v.equip : []).map(x => String(x || '').trim().slice(0, 100)).filter(Boolean).slice(0, 40);
-      if (people.length || cps.length || equip.length) cells[rid + '|' + dd] = { people, cps, equip }; }
+      const comment = String(v.comment || '').trim().slice(0, 1000);
+      if (people.length || cps.length || equip.length || comment) cells[rid + '|' + dd] = { people, cps, equip, ...(comment ? { comment } : {}) }; }
     out.plan = { rows, from: day(P.from), to: day(P.to), cells }; }
   if ('photoSpec' in d) out.photoSpec = [...new Set((Array.isArray(d.photoSpec) ? d.photoSpec : String(d.photoSpec || '').split('\n')).map(x => String(x).trim().slice(0, 80)).filter(Boolean))].slice(0, 20);
   if ('status' in d) out.status = d.status;
