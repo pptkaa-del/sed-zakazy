@@ -6279,6 +6279,28 @@ function staffGrid(people){
           <td class="sgsum"><b>${r.total}</b>${r.workDays ? `<small class="dim"> · ${Math.round(r.total / r.workDays * 10) / 10} в день</small>` : ''}</td><td class="sgsum ${r.below ? 'sgminus' : ''}">${r.planned ? `<b>${r.below}</b> из ${r.planned} дн.` : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty" style="border:0">Сотрудников нет</div>'}
     <small class="dim sgnote">По каждому сотруднику сверху — табель, ниже — успеваемость (сделано точек / минимум дня). Нажмите на клетку — что было в этот день; на имя — подробно по сотруднику.</small></section>`;
 }
+/* «Сотрудники» → «Подрядчики»: how many points each contractor of «Контрагенты» did on each day of the month (the same month as the employees):
+   a point counts for the contractor who closed it (also by the report of Д2 or the mark of the administrator), or — closed without an
+   executor — for the contractor it was assigned to */
+const cpDoneOf = pl => pl.doneAt ? (pl.doneByCp || (!pl.doneBy && pl.cpAssignee) || null) : null;
+function cpGrid(){
+  const ym = ui.stMonth || today().slice(0, 7), [y, m] = ym.split('-').map(Number), n = new Date(y, m, 0).getDate();
+  const days = Array.from({ length: n }, (_, i) => `${ym}-${pad(i + 1)}`), wd = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+  const P = S.jobs.flatMap(j => (j.places || []).map(pl => ({ j, pl, cp: cpDoneOf(pl) })).filter(x => x.cp && localDay(x.pl.doneAt).startsWith(ym)));
+  const C = cpContractors().filter(c => P.some(x => x.cp === c.id) || S.jobs.some(j => (j.places || []).some(pl => pl.cpAssignee === c.id)));
+  if (!C.length) return '';
+  const rows = C.map(c => { const per = days.map(d => P.filter(x => x.cp === c.id && localDay(x.pl.doneAt) === d)); const total = per.reduce((a, L) => a + L.length, 0), act = per.filter(L => L.length).length;
+    const assigned = S.jobs.reduce((a, j) => a + (j.places || []).filter(pl => pl.cpAssignee === c.id).length, 0), left = S.jobs.reduce((a, j) => a + (j.places || []).filter(pl => pl.cpAssignee === c.id && !pl.doneAt).length, 0);
+    return { c, per, total, act, assigned, left }; });
+  const tip = (c, d, L) => L.length ? `${c.name}, ${fmtD(d)}: ${L.length} т.\n` + [...new Set(L.map(x => x.j.title))].map(t => `${t} — ${L.filter(x => x.j.title === t).length}`).join('\n') : `${c.name}, ${fmtD(d)}: нет`;
+  return `<section class="card sgwrap" style="margin-top:14px"><div class="sghead"><b>🏢 Подрядчики — сделано точек по дням · ${otMonth(ym)}</b><small class="dim">месяц — как у сотрудников выше</small></div>
+    <div class="sgscroll"><table class="sgt sgall cpgrid"><thead><tr><th class="sgname">Подрядчик</th>${days.map(d => { const k = dayKind(d); return `<th class="${k !== 'work' ? 'off' : ''} ${d === today() ? 'tod' : ''}">${Number(d.slice(8))}<small>${wd[dayOf(d).getDay()]}</small></th>`; }).join('')}<th class="sgsum">За месяц<small>точек</small></th><th class="sgsum">Назначено<small>осталось</small></th></tr></thead>
+      <tbody>${rows.map(r => `<tr><th class="sgname"><button class="linkish sgu" data-act="gotoCp" data-id="${r.c.id}" title="Карточка контрагента">${esc(r.c.name)}</button><small>подрядчик</small></th>
+        ${r.per.map((L, i) => `<td class="${dayKind(days[i]) !== 'work' ? 'off' : ''}" style="${L.length ? `background:${PF_COL.lg}` : ''}" title="${esc(tip(r.c, days[i], L))}">${L.length || ''}</td>`).join('')}
+        <td class="sgsum"><b>${r.total}</b>${r.act ? `<small class="dim"> · ${Math.round(r.total / r.act * 10) / 10} в день</small>` : ''}</td><td class="sgsum">${r.assigned}<small class="dim"> · осталось ${r.left}</small></td></tr>`).join('')}
+      ${rows.length > 1 ? `<tr class="cpgtot"><th class="sgname">Итого</th>${days.map((d, i) => { const k = rows.reduce((a, r) => a + r.per[i].length, 0); return `<td class="${dayKind(d) !== 'work' ? 'off' : ''}">${k ? `<b>${k}</b>` : ''}</td>`; }).join('')}<td class="sgsum"><b>${rows.reduce((a, r) => a + r.total, 0)}</b></td><td class="sgsum">${rows.reduce((a, r) => a + r.assigned, 0)}</td></tr>` : ''}</tbody></table></div>
+    <small class="dim sgnote">Точка засчитывается подрядчику, который её выполнил (в приложении, по отчёту Д2 или по отметке администратора). Наведите на число — по каким работам.</small></section>`;
+}
 /* ===== «Транспорт» (руководители): машины компании, ТО по дате и пробегу, документы; «Запчасти» — номер, описание, ссылка ===== */
 let VEHICLES = [], PARTS = [];
 const TR_VIEWS = ['transport', 'tparts'];
@@ -8101,7 +8123,7 @@ function vStaff(){
     <span class="dim">Сделано за ${day === today() ? 'сегодня' : fmtD(day)}: <b>${rows.reduce((a, r) => a + r.doneDay.length, 0)}</b></span></div>`;
   if (!rows.length) return head + '<div class="empty"><h3>Сотрудников нет</h3>Добавьте пользователей с ролью «Сотрудник» или «Подрядчик» на вкладке «Пользователи».</div>';
   const people = rows.map(r => r.u).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
-  return head + staffGrid(people);
+  return head + staffGrid(people) + cpGrid();
 }
 /* a cell of the table: the marks and the irregular hours of the day with «Изменить», and what was assigned */
 const etDay = (uid, day) => { const L = ETASKS.filter(t => t.assignee === uid && t.start && t.start <= day && (t.end || t.start) >= day); return L.length ? `<div class="box"><h4>Задачи сотрудникам</h4><ul class="stlist">${L.map(t => `<li><button class="linkish" data-act="etGo" data-id="${t.id}"><b>${esc(t.title)}</b></button> <small class="dim">${esc([etDates(t), (t.vehicle === 'self' ? '🚶 ' : '🚗 ') + (etVeh(t) || '—'), t.done ? 'выполнена' : ''].filter(Boolean).join(' · '))}</small></li>`).join('')}</ul></div>` : ''; };
