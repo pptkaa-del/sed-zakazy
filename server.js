@@ -255,6 +255,26 @@ function cleanWaybill(w){
 }
 const waybillLabel = (wb, sup) => `накладной № ${wb.number || '—'}${wb.date ? ' от ' + wb.date.split('-').reverse().join('.') : ''}${(wb.supplier || sup) ? ', ' + (wb.supplier || sup) : ''}`;
 /* receipt lines go to the warehouse: a line finds its position by id, article or name, otherwise a new position is made */
+/* «Список на весь объём работы» from the posted invoices of the work: the lines of every posted invoice whose «Закупка для» is this work
+   are added to the list once (marked with the invoice, can be changed after); a cancelled receipt takes its
+   lines away. The draft being edited gets them too; a saved write-off follows the list. */
+const invJobId = inv => !inv || INV_FOR[inv.forKind] ? null : inv.jobId && db.jobs[inv.jobId] ? inv.jobId : null;
+function woFullInvSync(jid, user, dropInv){
+  const j = db.jobs[jid]; if (!j) return 0; let n = 0;
+  const F = j.woFull ? { ...j.woFull, lines: [...(j.woFull.lines || [])] } : { lines: [] }, src = new Set([...(j.woInv || []), ...(F.fromInv || [])]), add = [];   // woInv: the invoices taken in (kept when the list is deleted)
+  delete F.fromInv;
+  if (dropInv) { const was = F.lines.length; F.lines = F.lines.filter(x => x.inv !== dropInv); n = was - F.lines.length; src.delete(dropInv);
+    if (j.woDraft && Array.isArray(j.woDraft.full)) j.woDraft.full = j.woDraft.full.filter(x => x.inv !== dropInv); }
+  for (const [iid, inv] of Object.entries(db.invoices || {})) { if (!inv.income || src.has(iid) || invJobId(inv) !== jid) continue; src.add(iid);
+    for (const ln of (inv.income.lines || [])) { const q = Number(ln.qty); if (!(q > 0) || !ln.name) continue;
+      const sid = ln.stockId && db.stock[ln.stockId] ? ln.stockId : null; add.push({ id: newId(), stockId: sid, name: sid ? db.stock[sid].name : String(ln.name).slice(0, 300), unit: String((sid && db.stock[sid].unit) || ln.unit || 'шт').slice(0, 20), qty: r3(q), inv: iid }); } }
+  j.woInv = [...src]; if (j.woFull) delete j.woFull.fromInv; if (!n && !add.length) return 0;
+  F.lines.push(...add);
+  if (j.woDraft && Array.isArray(j.woDraft.full)) j.woDraft.full.push(...add.map(x => ({ ...x, qty: String(x.qty), per: '' })));
+  if (F.lines.length) j.woFull = { ...F, at: F.at || new Date().toISOString(), by: F.by || user.id }; else delete j.woFull;
+  if (j.writeoff && j.writeoff.applied) woApply('jobs', jid, j.woMap || {}, user);
+  return n + add.length;
+}
 function postIncome(lines, label, ref, user, opt = {}){
   const at = new Date().toISOString(), out = [];
   let created = 0;
@@ -2656,13 +2676,19 @@ async function apiInner(req, res, url) {
     const target = db[p[1]] && db[p[1]][p[2]]; if (!target) return fail(res, 404, p[1] === 'jobs' ? 'Работа не найдена' : 'Заказ не найден');
     if (m === 'DELETE') { delete target.woDraft; saveDb(); return send(res, 200, { ok: true, rev: db.rev }); }
     const b = await readJsonBody(req), d = { at: new Date().toISOString(), by: user.id };
-    if (Array.isArray(b.full)) d.full = b.full.slice(0, 1000).map(x => ({ id: String(x && x.id || newId()).slice(0, 40), stockId: x && x.stockId && db.stock[x.stockId] ? x.stockId : null, name: String(x && x.name || '').slice(0, 300), unit: String(x && x.unit || '').slice(0, 20), qty: String((x && x.qty) ?? '').slice(0, 30), per: String((x && x.per) ?? '').slice(0, 30) }));
+    if (Array.isArray(b.full)) d.full = b.full.slice(0, 1000).map(x => ({ id: String(x && x.id || newId()).slice(0, 40), stockId: x && x.stockId && db.stock[x.stockId] ? x.stockId : null, name: String(x && x.name || '').slice(0, 300), unit: String(x && x.unit || '').slice(0, 20), qty: String((x && x.qty) ?? '').slice(0, 30), per: String((x && x.per) ?? '').slice(0, 30), ...(x && x.inv && db.invoices[x.inv] ? { inv: String(x.inv) } : {}) }));
     if (b.units !== undefined) d.units = String(b.units ?? '').slice(0, 30);
     if (b.map && typeof b.map === 'object') { d.map = {}; for (const [k, v] of Object.entries(b.map)) if (/^(id|n):/.test(k) && db.stock[v]) d.map[k] = v; }
     if (!d.full && !d.map) { delete target.woDraft; saveDb(); return send(res, 200, { ok: true, rev: db.rev }); }
     target.woDraft = d; saveDb(); return send(res, 200, { ok: true, woDraft: d, rev: db.rev });
   }
   /* the write-off list «на весь объём» of an order (production): the materials for the whole volume instead of the products */
+  // «Добавить из оприходованных счетов»: the posted invoices of the work not taken into the list yet
+  if (p[1] === 'jobs' && p[3] === 'wofull-inv' && m === 'POST') {
+    if (!canEdit(user)) return fail(res, 403, 'Список для списания ведёт администратор или руководитель');
+    if (!db.jobs[p[2]]) return fail(res, 404, 'Работа не найдена');
+    const n = woFullInvSync(p[2], user); if (n) saveDb(); return send(res, 200, { ok: true, added: n, rev: db.rev });
+  }
   if ((p[1] === 'orders' || p[1] === 'jobs') && p[3] === 'wofull' && (m === 'PUT' || m === 'DELETE')) {
     if (!canEdit(user)) return fail(res, 403, 'Список для списания ведёт администратор или руководитель');
     const o = db[p[1]] && db[p[1]][p[2]]; if (!o) return fail(res, 404, p[1] === 'jobs' ? 'Работа не найдена' : 'Заказ не найден');
@@ -2674,7 +2700,7 @@ async function apiInner(req, res, url) {
       if (!name) return fail(res, 400, `Строка ${i + 1}: укажите номенклатуру`);
       if (!(qty > 0) || qty > 1e9) return fail(res, 400, `Строка ${i + 1}: укажите количество больше нуля`);
       const sid = x.stockId && db.stock[x.stockId] && normName(db.stock[x.stockId].name) === normName(name) ? x.stockId : (Object.entries(db.stock).find(([, it]) => normName(it.name) === normName(name)) || [])[0] || null;
-      const per = Number(x.per); lines.push({ id: String(x.id || newId()).slice(0, 40), stockId: sid, name: sid ? db.stock[sid].name : name, unit: String((sid && db.stock[sid].unit) || x.unit || 'шт').slice(0, 20), qty: r3(qty), ...(x.per != null && x.per !== '' && per > 0 && per <= 1e9 ? { per: r3(per) } : {}) });
+      const per = Number(x.per); lines.push({ id: String(x.id || newId()).slice(0, 40), stockId: sid, name: sid ? db.stock[sid].name : name, unit: String((sid && db.stock[sid].unit) || x.unit || 'шт').slice(0, 20), qty: r3(qty), ...(x.per != null && x.per !== '' && per > 0 && per <= 1e9 ? { per: r3(per) } : {}), ...(x.inv && db.invoices[x.inv] ? { inv: x.inv } : {}) });
     }
     if (!lines.length) return fail(res, 400, 'Добавьте хотя бы одну строку');
     const units = Number(b.units); o.woFull = { lines, ...(units > 0 && units <= 1e9 ? { units: r3(units) } : {}), at: new Date().toISOString(), by: user.id };
@@ -2801,6 +2827,7 @@ async function apiInner(req, res, url) {
       inv.items = r.out.map(({ moveId, ...x }) => x);
       inv.income = { at: r.at, by: user.id, lines: r.out, ...(edo ? { edo: true } : { waybill: wb }) };
       fillOrderSuppliers(inv);
+      { const jid = invJobId(inv); if (jid) woFullInvSync(jid, user); }   // the lines go to «Список на весь объём работы»
       saveDb();
       return send(res, 200, { ok: true, lines: r.out.length, created: r.created, rev: db.rev });
     }
@@ -2809,6 +2836,7 @@ async function apiInner(req, res, url) {
       if (!inv.income) return fail(res, 409, 'Приход не оприходован');
       const err = rollbackIncome(inv.income.lines, user); if (err) return fail(res, 409, err);
       delete inv.income; inv.updatedAt = new Date().toISOString(); inv.updatedBy = user.id;
+      for (const jid of Object.keys(db.jobs)) if ((db.jobs[jid].woInv || []).includes(p[2]) || (db.jobs[jid].woDraft?.full || []).some(x => x.inv === p[2])) woFullInvSync(jid, user, p[2]);
       saveDb();
       return send(res, 200, { ok: true, rev: db.rev });
     }
