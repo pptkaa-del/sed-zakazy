@@ -3938,7 +3938,6 @@ async function jpSave(j, P, after){ try { await api('PATCH', '/api/jobs/' + j.id
 const jpShort = id => { const n = who(id) || ''; return n.split(' ')[0] || n; };
 // the time frame of a cell: its own or the default of the planning
 const jpTime = (c, P) => { const f = c.tFrom || P?.tFrom || '', t = c.tTo || P?.tTo || ''; return f || t ? `${f || '…'}–${t || '…'}` : ''; };
-const jpTaskPeople = (P, R) => [...new Set(P.rows.flatMap(r => R.days.flatMap(d => (P.cells[r.id + '|' + d] || {}).people || [])))].filter(id => STAFF.some(u => u.id === id));
 function jobPlanHtml(j){
   const P = jpOf(j), R = jpRange(P), ed = mayEditJob(j), wd = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
   const cellOf = (rid, d) => P.cells[rid + '|' + d] || null;
@@ -3953,7 +3952,7 @@ function jobPlanHtml(j){
     <div class="row-g" style="flex-wrap:wrap;gap:8px;margin-top:8px"><span class="dim">🕘 Время работ по умолчанию:</span>
       <label class="dim" style="display:flex;gap:6px;align-items:center">с <input class="in" type="time" id="jp-tf" data-jp="${j.id}" value="${esc(P.tFrom || '')}" ${ed ? '' : 'disabled'}></label>
       <label class="dim" style="display:flex;gap:6px;align-items:center">до <input class="in" type="time" id="jp-tt" data-jp="${j.id}" value="${esc(P.tTo || '')}" ${ed ? '' : 'disabled'}></label>
-      ${isHead() ? (() => { const n = jpTaskPeople(P, R).length; return `<button class="btn sm primary" data-act="jpTasks" data-id="${j.id}" ${n ? '' : 'disabled'} title="Каждому сотруднику, отмеченному в планировании за период ${fmtD(R.from)} – ${fmtD(R.to)}, — назначенная задача в «Задачи сотрудникам» (вид работ, дни, время, комментарий)">👷 Создать задачи сотрудникам${n ? ` (${n} чел.)` : ''}</button>`; })() : ''}</div>
+      <small class="dim">👷 Каждому отмеченному сотруднику задача в «Задачи сотрудникам» назначается сама (вид работ, дни, время, комментарий) и меняется вместе с планированием.</small></div>
     ${ui.jpClip && ed ? `<div class="box jppaste"><b>📋 Вставка:</b> ${esc(jpClipTxt(ui.jpClip))} — нажимайте на ячейки, в каждую вставится этот состав. <button class="btn sm primary" data-act="jpPasteEnd">Закончить вставку</button></div>` : ''}
     <div class="tscroll" style="flex:none;margin-top:10px"><table class="jpt"><thead><tr><th class="jpname">Вид работ</th>${R.days.map(d => { const k = dayKind(d); return `<th class="${k !== 'work' ? 'off' : ''} ${d === today() ? 'tod' : ''}">${fmtD(d).slice(0, 5)}<small>${wd[dayOf(d).getDay()]}</small></th>`; }).join('')}</tr></thead><tbody>
       ${P.rows.map((r, i) => `<tr><th class="jpname"><span>${esc(r.name)}</span>${ed ? `<span class="jpacts"><button class="icon" data-act="jpMove" data-id="${j.id}|${r.id}|-1" ${i ? '' : 'disabled'} title="Выше">↑</button><button class="icon" data-act="jpMove" data-id="${j.id}|${r.id}|1" ${i < P.rows.length - 1 ? '' : 'disabled'} title="Ниже">↓</button>${armBtn('jpr:' + r.id, '✕', 'jpDelRow', j.id + '|' + r.id, 'icon')}</span>` : ''}</th>
@@ -10846,9 +10845,6 @@ async function act(el){
       if (ui.jpClip) { const j = jobOf(jid); if (!j) return; const P = jpOf(j); P.cells[rid + '|' + dd] = JSON.parse(JSON.stringify(ui.jpClip)); return jpSave(j, P, () => toast('Вставлено: ' + fmtD(dd))); }
       return jpCellOpen(jid, rid, dd); }
     case 'jpPasteEnd': ui.jpClip = null; return renderDrawer();
-    case 'jpTasks': { const j = jobOf(id); if (!j) return; const P = jpOf(j), R = jpRange(P), n = jpTaskPeople(P, R).length; if (!n) { toast('В планировании за период нет сотрудников'); return; }
-      if (!confirm(`Создать задачи в «Задачи сотрудникам» для ${n} чел. по планированию за ${fmtD(R.from)} – ${fmtD(R.to)}?\nУже созданные по этим же дням задачи повторно не создаются.`)) return;
-      try { const r = await api('POST', `/api/jobs/${j.id}/plan-tasks`, { from: R.from, to: R.to }); await refresh(); renderDrawer(); toast(r.made ? `Создано задач: ${r.made}${r.skipped ? ` (уже были: ${r.skipped})` : ''}` : r.skipped ? 'Все задачи по этому планированию уже созданы' : 'Нечего создавать'); } catch(e) { toast(errText(e)); } return; }
     case 'jobDocEdit': { const [jid, fid] = id.split('|'); return openDrawer('jobDocEdit', jid, fid); }
     case 'jobDocDel': { const [jid, fid] = id.split('|'), j = jobOf(jid); try { await api('PATCH', `/api/jobs/${jid}`, { docs: (j.docs || []).filter(f => f.id !== fid) }); await refresh(); renderDrawer(); toast('Документ удалён'); } catch(e) { toast(errText(e)); } return; }
     case 'newJobAt': { const [wid, day] = id.split('|'); return openDrawer('jobForm', null, { worker: wid, date: day }); }

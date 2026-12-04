@@ -94,6 +94,36 @@ const JOB_WORKER_FIELDS = ['status', 'report'];
 const taskVehicles = a => [...new Set((Array.isArray(a) ? a : []).map(String))].filter(id => db.vehicles && db.vehicles[id]).slice(0, 30);
 const onJob = (u, j) => j.leaderId === u.id || (j.workers || []).includes(u.id);
 const mayEditJob = (u, j) => canEdit(u);
+/* «Планирование работ» of a work → «Задачи сотрудникам»: every employee marked in the cells gets an assigned task (своим ходом) — one per
+   type of works and run of days in a row with the same time and comment. At every save of the planning: new marks make tasks, changed
+   ones update them, a removed mark removes its task (if it is not done and has no photos or report); the past days are not touched. */
+function jpSyncTasks(j, user, jid){
+  const P = j.plan || {}, cells = P.cells || {}, dOk = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+  const tz = (db.reqCfg && db.reqCfg.tz) || process.env.TZ || 'Europe/Moscow', today = new Date().toLocaleDateString('en-CA', { timeZone: tz });
+  const nextDay = d => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
+  const US = orgUsers(), staffOk = id => US.some(u => u.id === id && !u.sys && !u.blocked), nm = id => (US.find(u => u.id === id) || {}).name || '';
+  const cpN = id => (db.counterparties && db.counterparties[id] && (db.counterparties[id].name || db.counterparties[id].short)) || '';
+  const L = db.etasks = Array.isArray(db.etasks) ? db.etasks : [], now = new Date().toISOString(), want = new Map();
+  for (const r of (P.rows || [])) {
+    const days = Object.keys(cells).filter(k => k.startsWith(r.id + '|')).map(k => k.slice(r.id.length + 1)).filter(dOk).sort();
+    for (const uid of [...new Set(days.flatMap(d => cells[r.id + '|' + d].people || []))].filter(staffOk)) {
+      const runs = []; for (const d of days) { const c = cells[r.id + '|' + d]; if (!(c.people || []).includes(uid)) continue;
+        const sig = [c.tFrom || P.tFrom || '', c.tTo || P.tTo || '', c.comment || ''].join('|'), last = runs[runs.length - 1];
+        if (last && last.sig === sig && nextDay(last.end) === d) { last.end = d; last.cells.push(c); } else runs.push({ start: d, end: d, sig, cells: [c] }); }
+      for (const run of runs) { if (run.end < today) continue;
+        const c0 = run.cells[0], tF = c0.tFrom || P.tFrom || '', tT = c0.tTo || P.tTo || '';
+        const mates = [...new Set(run.cells.flatMap(c => (c.people || []).filter(x => x !== uid)))].map(nm).filter(Boolean), cps = [...new Set(run.cells.flatMap(c => c.cps || []))].map(cpN).filter(Boolean), eq = [...new Set(run.cells.flatMap(c => c.equip || []))];
+        const note = [tF || tT ? `Время работ:${tF ? ' с ' + tF : ''}${tT ? ' до ' + tT : ''}` : '', mates.length ? 'Вместе с: ' + mates.join(', ') : '', cps.length ? 'Подрядчики: ' + cps.join(', ') : '', eq.length ? 'Спецтехника: ' + eq.join(', ') : '', c0.comment || ''].filter(Boolean).join('\n');
+        want.set([jid, r.id, uid, run.start, run.end].join('|'), { uid, start: run.start, end: run.end, tFrom: tF, tTo: tT, title: `${String(j.title || 'Работа').slice(0, 200)}: ${r.name}`.slice(0, 300), note: note.slice(0, 5000) }); } } }
+  let made = 0, upd = 0, del = 0, no = Math.max(0, ...L.map(x => x.no || 0)); const rids = new Set((P.rows || []).map(r => r.id));
+  for (let i = L.length - 1; i >= 0; i--) { const t = L[i]; if (t.planKey && t.planKey.startsWith('|') && rids.has(t.planKey.split('|')[1])) { t.planKey = jid + t.planKey; t.jobId = jid; }   // the tasks of the first version had no id of the work
+    if (!t.planKey || !t.planKey.startsWith(jid + '|')) continue; const w = want.get(t.planKey);
+    if (w) { if (t.title !== w.title || t.note !== w.note || t.tFrom !== w.tFrom || t.tTo !== w.tTo) { Object.assign(t, { title: w.title, note: w.note, tFrom: w.tFrom, tTo: w.tTo, upd: now }); upd++; } want.delete(t.planKey); continue; }
+    if (t.done || (t.end || t.start) < today || t.report || Object.keys(t.photos || {}).length || (t.extra || []).length) continue;
+    L.splice(i, 1); del++; }
+  for (const [key, w] of want) { L.push({ id: newId(), no: ++no, title: w.title, note: w.note, start: w.start, end: w.end, tFrom: w.tFrom, tTo: w.tTo, assignee: w.uid, vehicle: 'self', assignedAt: now, assignedBy: user.id, jobId: jid, planKey: key, done: false, by: user.id, at: now, lat: null, lng: null, photoSpec: [], photos: {} }); made++; }
+  return { made, upd, del };
+}
 function cleanJob(d){
   const out = {};
   if ('title' in d) out.title = String(d.title || '').trim().slice(0, 200);
@@ -3031,35 +3061,10 @@ async function apiInner(req, res, url) {
     if (m === 'DELETE') { if (user.role !== 'admin') return fail(res, 403, 'Удалять накладные может только администратор'); L.splice(L.indexOf(x), 1); saveDb(); return send(res, 200, { ok: true, rev: db.rev }); }
     return fail(res, 405, 'Метод не поддерживается');
   }
-  /* «Создать задачи сотрудникам» from «Планирование работ» of a work: for each employee marked in the cells of the period — a task of
-     «Задачи сотрудникам» assigned to him (своим ходом), one per type of works and run of days in a row with the same time and comment;
-     a task already made from the same cells is not made again */
+  // the tasks of «Задачи сотрудникам» from «Планирование работ» are kept in step with the planning at every save of it; this — a manual resync
   if (p[1] === 'jobs' && p[3] === 'plan-tasks' && m === 'POST') {
-    if (!HEAD(user)) return fail(res, 403, 'Задачи сотрудникам создают руководители');
-    const j = db.jobs && db.jobs[p[2]]; if (!j) return fail(res, 404, 'Работа не найдена');
-    const b = await readJsonBody(req) || {}, dOk = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')), P = j.plan || {}, cells = P.cells || {};
-    const from = dOk(b.from) ? b.from : '0000-00-00', to = dOk(b.to) ? b.to : '9999-99-99', only = Array.isArray(b.people) && b.people.length ? new Set(b.people.map(String)) : null;
-    const nextDay = d => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + 1); return x.toISOString().slice(0, 10); };
-    const staffOk = id => orgUsers().some(u => u.id === id && !u.sys && !u.blocked), nm = id => (orgUsers().find(u => u.id === id) || {}).name || '';
-    const cpN = id => (db.counterparties && db.counterparties[id] && (db.counterparties[id].name || db.counterparties[id].short)) || '';
-    const L = db.etasks = Array.isArray(db.etasks) ? db.etasks : [], now = new Date().toISOString(), made = [], keys = new Set(L.map(t => t.planKey).filter(Boolean));
-    let skipped = 0, no = Math.max(0, ...L.map(x => x.no || 0));
-    for (const r of (P.rows || [])) {
-      const days = Object.keys(cells).filter(k => k.startsWith(r.id + '|')).map(k => k.slice(r.id.length + 1)).filter(d => dOk(d) && d >= from && d <= to).sort();
-      const ppl = [...new Set(days.flatMap(d => cells[r.id + '|' + d].people || []))].filter(id => staffOk(id) && (!only || only.has(id)));
-      for (const uid of ppl) {
-        const runs = []; for (const d of days) { const c = cells[r.id + '|' + d]; if (!(c.people || []).includes(uid)) continue;
-          const sig = [c.tFrom || P.tFrom || '', c.tTo || P.tTo || '', c.comment || ''].join('|'), last = runs[runs.length - 1];
-          if (last && last.sig === sig && nextDay(last.end) === d) { last.end = d; last.cells.push(c); } else runs.push({ start: d, end: d, sig, cells: [c] }); }
-        for (const run of runs) {
-          const key = [j.id, r.id, uid, run.start, run.end].join('|'); if (keys.has(key)) { skipped++; continue; }
-          const c0 = run.cells[0], tF = c0.tFrom || P.tFrom || '', tT = c0.tTo || P.tTo || '';
-          const mates = [...new Set(run.cells.flatMap(c => (c.people || []).filter(x => x !== uid)))].map(nm).filter(Boolean), cps = [...new Set(run.cells.flatMap(c => c.cps || []))].map(cpN).filter(Boolean), eq = [...new Set(run.cells.flatMap(c => c.equip || []))];
-          const note = [tF || tT ? `Время работ: ${tF ? 'с ' + tF : ''}${tT ? ' до ' + tT : ''}`.replace(': ', ': ').trim() : '', mates.length ? 'Вместе с: ' + mates.join(', ') : '', cps.length ? 'Подрядчики: ' + cps.join(', ') : '', eq.length ? 'Спецтехника: ' + eq.join(', ') : '', c0.comment || ''].filter(Boolean).join('\n');
-          const t = { id: newId(), no: ++no, title: `${String(j.title || 'Работа').slice(0, 200)}: ${r.name}`.slice(0, 300), note: note.slice(0, 5000), start: run.start, end: run.end, tFrom: tF, tTo: tT, assignee: uid, vehicle: 'self', assignedAt: now, assignedBy: user.id, jobId: j.id, planKey: key, done: false, by: user.id, at: now, lat: null, lng: null, photoSpec: [], photos: {} };
-          L.push(t); keys.add(key); made.push(t.id); } } }
-    if (made.length) saveDb();
-    return send(res, 200, { ok: true, made: made.length, skipped, rev: db.rev });
+    const j = db.jobs && db.jobs[p[2]]; if (!j) return fail(res, 404, 'Работа не найдена'); if (!mayEditJob(user, j)) return fail(res, 403, 'Недостаточно прав');
+    const r = jpSyncTasks(j, user, p[2]); if (r.made || r.upd || r.del) saveDb(); return send(res, 200, { ok: true, ...r, rev: db.rev });
   }
   if (p[1] === 'etasks') {
     const L = db.etasks = Array.isArray(db.etasks) ? db.etasks : [], now = new Date().toISOString(), str = (v, n) => String(v ?? '').trim().slice(0, n);
@@ -3459,6 +3464,7 @@ async function apiInner(req, res, url) {
       { const ch = diffOf(j, c, ['history', 'updatedAt', 'updatedBy', 'doneAt', 'doneBy', 'startedAt', 'startedBy', 'woDraft']); if (ch.length) jobLog(j, user, { t: 'job', ch }); }
       const dueMoved = 'due' in c && c.due && c.due !== j.due;
       Object.assign(j, c, { updatedAt: new Date().toISOString(), updatedBy: user.id });
+      if ('plan' in c) jpSyncTasks(j, user, id);   // «Планирование работ» → «Задачи сотрудникам»
       let planMoved = 0;
       if (dueMoved) { j.__id = id; planMoved = shiftPlan(j, c.due, user); delete j.__id; const o = j.orderId && db.orders[j.orderId]; if (o && o.deadline !== c.due) o.deadline = c.due; }
       if (c.places) jobWorkersFromPlaces(j);
