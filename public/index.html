@@ -8677,7 +8677,11 @@ function vPlan(){
     <div class="seg"><button data-act="planKind" data-id="" class="${!ui.planKind?'on':''}">Все</button><button data-act="planKind" data-id="prod" class="${ui.planKind==='prod'?'on':''}">Производство</button><button data-act="planKind" data-id="mount" class="${ui.planKind==='mount'?'on':''}">Монтаж</button></div>
     ${canEdit() ? `<button class="btn primary" data-act="newTask" data-id="${ui.planOrd && ui.planOrd !== '_' ? 'j:' + ui.planOrd : ''}">+ Задача</button>` : ''}
   </div>`;
-  if (!tasks.length) return head0 + `<div class="empty"><h3>${S.tasks.length ? 'Нет задач по выбранному фильтру' : 'План-график пуст'}</h3>График строится из задач, которые вносятся здесь: «+ Задача» → работа, тип (изготовление или монтаж), даты начала и окончания, сколько своих людей и подрядчиков.${PJ.length ? '' : ' Сначала создайте работу на вкладке «Работы».'}</div>`;
+  // the days of «Планирование работ» of the works: a cell with somebody / equipment / a comment
+  const jpCellOn = c => !!c && ((c.people || []).length || (c.cps || []).length || (c.equip || []).length || c.comment);
+  const jpWhoOk = c => !ui.planWho || (c.people || []).includes(ui.planWho);
+  const JPJ = ui.planVeh || ui.planKind === 'prod' || ui.planOrd === '_' ? [] : PJ.filter(j => (!ui.planOrd || j.id === ui.planOrd) && j.plan && Object.values(j.plan.cells || {}).some(c => jpCellOn(c) && jpWhoOk(c)));
+  if (!tasks.length && !JPJ.length) return head0 + `<div class="empty"><h3>${S.tasks.length ? 'Нет задач по выбранному фильтру' : 'План-график пуст'}</h3>График строится из задач, которые вносятся здесь: «+ Задача» → работа, тип (изготовление или монтаж), даты начала и окончания, сколько своих людей и подрядчиков.${PJ.length ? '' : ' Сначала создайте работу на вкладке «Работы».'}</div>`;
   // the same look as «Сотрудники»: a month table, a column per day (days off hatched, today marked), a row per task grouped by work
   // 30 days from today (into the next month); the past is hidden until «Показать прошедшие», «Следующие 30 дней» adds 30 more
   const tn = dnum(today()), past = Math.max(0, ui.plPast || 0), more = Math.max(0, ui.plMore || 0);
@@ -8709,11 +8713,21 @@ function vPlan(){
     return `<tr class="ptask ${jj && first ? 'pjfirst' : ''}"><th class="sgname plname" data-act="editTask" data-id="${t.id}" role="button" tabindex="0" title="${esc(hint)}">${jj && first ? `<span class="pjname" data-act="openJob" data-id="${jj.id}" title="${esc(hint)}">${esc(jj.title)}</span>` : ''}${showKind ? `<span class="pjkind">${kind}${exTag(t)}</span>` : ''}${!jj ? `<small>${taskTerm(t)}</small>` : ''}</th>${days.map((d, i) => { const c = cellOf(t, d, i); return jj && first && jj.due === d ? c.replace('</td>', `<span class="pdue" title="${esc('Срок окончания работ ' + fmtD(jj.due))}">⚑</span></td>`) : c; }).join('')}</tr>` + (t.vehicles || []).map(vid => vehRow(t, vid)).join(''); };
   const groupRow = (label, act, id, due, dueTitle) => `<tr class="pgroup"><th class="sgname plname" ${act ? `data-act="${act}" data-id="${id}" role="button" tabindex="0"` : ''}>${label}</th>${days.map(d => `<td class="${dayKind(d) !== 'work' ? 'off' : ''}" ${due === d ? `title="${esc(dueTitle)}"` : ''}>${due === d ? '<span class="pdue">⚑</span>' : ''}</td>`).join('')}</tr>`;
   const byStart = (a, b) => a.start.localeCompare(b.start);
+  // «Планирование работ» of a work: a row per type of works, its days filled, in the cell — how many people / contractors; a click opens the planning
+  const jpCells = (j, d) => { const P = j.plan || {}; return (P.rows || []).map(r => (P.cells || {})[r.id + '|' + d]).filter(c => jpCellOn(c) && jpWhoOk(c)); };
+  const jpTip = (j, r, d, c) => [`${j.title} · ${r.name} · ${fmtD(d)}`, (c.people || []).length ? 'Сотрудники: ' + c.people.map(id => who(id)).join(', ') : '', (c.cps || []).length ? 'Подрядчики: ' + c.cps.map(cpName).join(', ') : '', (c.equip || []).length ? 'Спецтехника: ' + c.equip.join(', ') : '', c.comment ? 'Комментарий: ' + c.comment : ''].filter(Boolean).join('\n');
+  const jpRows = (j, first) => { const P = j.plan || {}; let out = '', k = first; (P.rows || []).forEach(r => {
+      const C = days.map(d => { const c = (P.cells || {})[r.id + '|' + d]; return jpCellOn(c) && jpWhoOk(c) ? c : null; }); if (!C.some(Boolean)) return;
+      out += `<tr class="ptask pjplan ${k ? 'pjfirst' : ''}"><th class="sgname plname" data-act="jobPlan" data-id="${j.id}" role="button" tabindex="0" title="${esc(j.title + '\nПланирование работ · ' + r.name)}">${k ? `<span class="pjname" data-act="openJob" data-id="${j.id}" title="${esc(j.title)}">${esc(j.title)}</span>` : ''}<span class="pjkind">📋 ${esc(r.name)}</span></th>${days.map((d, i) => { const c = C[i], dn = dnum(d);
+        if (!c) return `<td class="${dayKind(d) !== 'work' ? 'off' : ''} ${dn === tn ? 'ptod' : ''}" data-act="jobPlan" data-id="${j.id}"></td>`;
+        const np = (c.people || []).length, nc = (c.cps || []).length, txt = [np ? np : '', nc ? 'п' + nc : ''].filter(Boolean).join('·');
+        return `<td class="pon pjpon ${nc ? 'pcontr' : ''} ${dn === tn ? 'ptod' : ''}" style="background:#FBE7A1" data-act="jobPlan" data-id="${j.id}" title="${esc(jpTip(j, r, d, c))}">${(c.equip || []).length && !txt ? '🚜' : txt}</td>`; }).join('')}</tr>`; k = false; });
+    return out; };
   let rows = '';
   PJ.forEach(j => {
-    const jt = MT.filter(t => t.jobId === j.id).sort(byStart); if (!jt.length) return;
+    const jt = MT.filter(t => t.jobId === j.id).sort(byStart), pr = JPJ.includes(j) ? jpRows(j, !jt.length) : ''; if (!jt.length && !pr) return;
     // «Производство» or «Монтаж» — one row (the work and its task), «Производство и монтаж» — a row for each task, the name on the first
-    rows += jt.map((t, k) => taskRow(t, j, k === 0)).join('');
+    rows += jt.map((t, k) => taskRow(t, j, k === 0)).join('') + pr;
   });
   const rest = MT.filter(t => !jobOf(t.jobId));
   ordersSorted().slice().reverse().forEach(o => {
@@ -8724,16 +8738,20 @@ function vPlan(){
   if (common.length) rows += groupRow('Без работы', '', '', '', '') + common.map(t => taskRow(t)).join('');
   // people and contractors per day
   const per = days.map(() => 0), con = days.map(() => 0);
-  MT.forEach(t => days.forEach((d, i) => { const dn = dnum(d); if (dn < dnum(t.start) || dn > Math.max(dnum(t.start), dnum(t.end))) return; if (!taskWe(t) && dayKind(d) !== 'work') return; per[i] += Number(t.people) || 0; con[i] += brigadesOf(t); }));
+  // a day of a work filled in its «Планирование работ» counts the people and the contractors marked there (each one once a day);
+  // a day without the planning — from the task («сколько своих людей и подрядчиков»)
+  const jpDay = days.map(d => { const ppl = new Set(), cps = new Set(), jobs = new Set(); JPJ.forEach(j => { const C = jpCells(j, d); if (!C.length) return; jobs.add(j.id); C.forEach(c => { (c.people || []).forEach(x => ppl.add(x)); (c.cps || []).forEach(x => cps.add(x)); }); }); return { ppl, cps, jobs }; });
+  MT.forEach(t => days.forEach((d, i) => { const dn = dnum(d); if (dn < dnum(t.start) || dn > Math.max(dnum(t.start), dnum(t.end))) return; if (!taskWe(t) && dayKind(d) !== 'work') return; if (t.jobId && jpDay[i].jobs.has(t.jobId)) return; per[i] += Number(t.people) || 0; con[i] += brigadesOf(t); }));
+  jpDay.forEach((x, i) => { per[i] += x.ppl.size; con[i] += x.cps.size; });
   const loadRow = (label, arr) => `<tr class="pload"><th class="sgname plname">${label}</th>${arr.map((v, i) => `<td class="${dayKind(days[i]) !== 'work' ? 'off' : ''}">${v || ''}</td>`).join('')}</tr>`;
   if (per.some(Boolean)) rows += loadRow('Своих людей в день', per);
   if (con.some(Boolean)) rows += loadRow('Подрядчиков в день', con);
   return head0 + `<section class="card sgwrap"><div class="sghead">
       <div class="row-g"><button class="btn sm" data-act="plPast" data-id="1">← ${past ? 'Ещё 30 дней назад' : 'Показать прошедшие'}</button>${past ? '<button class="btn sm ghost" data-act="plPast" data-id="0">Скрыть прошедшие</button>' : ''}<b>${fmtD(days[0])} – ${fmtD(days[n - 1])}</b><button class="btn sm" data-act="plMore" data-id="1">Следующие 30 дней →</button>${more ? '<button class="btn sm ghost" data-act="plMore" data-id="0">Только 30 дней</button>' : ''}</div>
-      <div class="sglegend"><span><i style="background:${PL_BG.prod}"></i>производство</span><span><i style="background:${PL_BG.mount}"></i>монтаж</span><span><i style="background:${PL_BG.done}"></i>выполнено</span><span><i class="plt-late-i"></i>просрочено</span><span><i class="pcontr-i" style="background-color:${PL_BG.mount}"></i>с подрядчиками</span><span><i class="sgoff"></i>выходной, праздник</span>${VEH_BRIEF.length ? '<span><i style="background:#BFD4EE"></i>транспорт задачи (строка под задачей)</span><span><i style="background:#F4B4B4"></i>машина в этот день и в другой задаче</span>' : ''}<span><span class="pdue">⚑</span> срок работы</span></div></div>
+      <div class="sglegend"><span><i style="background:${PL_BG.prod}"></i>производство</span><span><i style="background:${PL_BG.mount}"></i>монтаж</span><span><i style="background:${PL_BG.done}"></i>выполнено</span><span><i class="plt-late-i"></i>просрочено</span><span><i class="pcontr-i" style="background-color:${PL_BG.mount}"></i>с подрядчиками</span><span><i style="background:#FBE7A1"></i>планирование работ</span><span><i class="sgoff"></i>выходной, праздник</span>${VEH_BRIEF.length ? '<span><i style="background:#BFD4EE"></i>транспорт задачи (строка под задачей)</span><span><i style="background:#F4B4B4"></i>машина в этот день и в другой задаче</span>' : ''}<span><span class="pdue">⚑</span> срок работы</span></div></div>
     ${rows ? `<div class="sgscroll"><table class="sgt plt"><thead><tr class="pmonrow"><th class="sgname plname pmonlab" rowspan="2">Задача</th>${monthsRow}</tr><tr>${days.map(d => head(dayKind(d), d)).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`
       : `<div class="empty" style="border:0">С ${fmtD(days[0])} по ${fmtD(days[n - 1])} задач нет — нажмите «Следующие 30 дней» или «Показать прошедшие».</div>`}
-    <small class="dim sgnote">Строка — задача (монтаж или производство; название — при наведении и в самой задаче), закрашены её дни (задача «без выходных» не закрашивает выходные); под задачей — её транспорт. Нажмите на задачу или клетку — откроется задача; на название работы — карточка работы.</small></section>`;
+    <small class="dim sgnote">Строка — задача (монтаж или производство; название — при наведении и в самой задаче), закрашены её дни (задача «без выходных» не закрашивает выходные); под задачей — её транспорт. Нажмите на задачу или клетку — откроется задача; на название работы — карточка работы. Строки 📋 — дни из «Планирования работ» работы (в клетке — сотрудников·п подрядчиков, подробно — при наведении, нажатие откроет планирование); «Своих людей в день» и «Подрядчиков в день» в такие дни считаются по планированию, в остальные — по задачам.</small></section>`;
 }
 
 /* ---------- drawer ---------- */
