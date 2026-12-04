@@ -2000,7 +2000,7 @@ const canWo = () => isHead() || me?.role === 'accountant';
 function stockTabs(){
   if (transMode()) return `<nav class="seg stabs" aria-label="Разделы учётки">${[['cps', 'Клиенты'], ['checks', 'Чеки'], ['trips', 'Путевые листы']].map(([k, l]) => `<a href="#${k}" class="${ui.view === k ? 'on' : ''}">${l}</a>`).join('')}</nav>`;
   const n = S.invoices.filter(i => i.status === 'topay').length;
-  const inc = S.invoices.filter(i => incState(i) === 'wait').length;
+  const inc = S.invoices.filter(i => ['wait', 'part'].includes(incState(i))).length;
   const T = [['stock', 'Склад'], ['prods', 'Изделия'], ['inc', 'Приходы'], ...(ipbMay() ? [['ipbuy', 'Закупка у ИП']] : []), ...(canWo() ? [['wo', 'Списание материалов']] : []), ['pay', 'Счета']].filter(([k]) => can('stock:' + k)).concat(isWorker() ? [] : [...(can('cps') ? [['cps', 'Контрагенты']] : []), ...[['checks', 'Чеки'], ['trips', 'Путевые листы']].filter(([k]) => can('stock:' + k))]);
   return `<nav class="seg stabs" aria-label="Разделы учётки">${T.map(([k, l]) => `<a href="#${k}" class="${ui.view === k ? 'on' : ''}" ${ui.view === k ? 'aria-current="page"' : ''}>${l}${k === 'pay' && n ? ` <span class="badge">${n}</span>` : k === 'inc' && inc ? ` <span class="badge" title="Ждут оприходования">${inc}</span>` : ''}</a>`).join('')}</nav>`;
 }
@@ -2477,7 +2477,7 @@ function vIncView(){
 function vIncomes(q){
   const hit = (...a) => !q || a.join(' ').toLowerCase().includes(q);
   const L = S.invoices.filter(i => incState(i) && hit(i.number, i.supplier, i.income?.waybill?.number, ...(i.items || []).map(x => x.name)))
-    .map(i => ({ kind: 'inv', i, wait: incState(i) === 'wait', at: i.income ? i.income.at : i.date || '' }))
+    .map(i => ({ kind: 'inv', i, wait: ['wait', 'part'].includes(incState(i)), at: i.income ? i.income.at : i.date || '' }))
     .concat(S.receipts.filter(r => hit(r.number, r.supplier, ...(r.lines || []).map(x => x.name))).map(r => ({ kind: 'rc', r, wait: false, at: r.at })))
     .sort((a, b) => (a.wait ? 0 : 1) - (b.wait ? 0 : 1) || String(b.at).localeCompare(String(a.at)));
   const top = canMoveStock() ? `<div class="row-g" style="margin-bottom:12px"><button class="btn primary" data-act="newReceipt">+ Приход по накладной</button><span class="dim">Загрузите накладную (ТОРГ-12, УПД) — строки распознаются сами, как в счетах.</span></div>` : '';
@@ -2490,19 +2490,26 @@ function vIncomes(q){
       <div><span class="chip c-ok">Оприходован ${esc(fmtD(r.at.slice(0, 10)))}</span></div><div class="acts">${dl1c(`/api/receipts/${r.id}/receipt.xlsx`)}</div></div>`; }
     const i = x.i, o = ord(i.orderId), st = incState(i), n = (i.income ? i.income.lines : i.items).length, wb = i.income?.waybill;
     return `<div class="incrow click" data-act="openIncome" data-id="${i.id}" role="button" tabindex="0">
-      <div><b>${wb ? `Накладная № ${esc(wb.number || '—')}${wb.date ? ' от ' + fmtD(wb.date) : ''}` : `Счёт № ${esc(i.number)} от ${fmtD(i.date)}`}</b><small>${esc(i.supplier)}${wb ? ` · счёт № ${esc(i.number)}` : ''}${i.income?.edo ? ' · документы в ЭДО' : ''}${o ? ' · ' + esc(ordName(o)) : ''}</small></div>
+      <div><b>${(i.income?.parts || []).filter(x => x.waybill).length > 1 ? `Накладные № ${esc(i.income.parts.filter(x => x.waybill).map(x => x.waybill.number || '—').join(', '))}` : wb ? `Накладная № ${esc(wb.number || '—')}${wb.date ? ' от ' + fmtD(wb.date) : ''}` : `Счёт № ${esc(i.number)} от ${fmtD(i.date)}`}</b><small>${esc(i.supplier)}${wb ? ` · счёт № ${esc(i.number)}` : ''}${i.income?.edo ? ' · документы в ЭДО' : ''}${o ? ' · ' + esc(ordName(o)) : ''}</small></div>
       <div class="dim">${n} стр. · ${money(i.amount)}</div>
-      <div>${st === 'done' ? `<span class="chip c-ok">Оприходован ${esc(fmtD(i.income.at.slice(0, 10)))}</span>` : '<span class="chip c-warn">Ожидает накладную</span>'}</div>
-      <div class="acts">${st === 'wait' && canMoveStock() ? `<button class="btn sm ok" data-act="openIncome" data-id="${i.id}">Оприходовать</button>` : ''}${dl1c(`/api/invoices/${i.id}/income.xlsx`)}</div></div>`; }).join('')}</section>`;
+      <div>${st === 'done' ? `<span class="chip c-ok">Оприходован ${esc(fmtD(i.income.at.slice(0, 10)))}</span>` : st === 'part' ? `<span class="chip c-warn">Ожидает накладную на остаток</span><small class="dim" style="display:block">${incPartTxt(i)}</small>` : '<span class="chip c-warn">Ожидает накладную</span>'}</div>
+      <div class="acts">${st === 'wait' && canMoveStock() ? `<button class="btn sm ok" data-act="openIncome" data-id="${i.id}">Оприходовать</button>` : st === 'part' && canMoveStock() ? `<button class="btn sm ok" data-act="openIncome" data-id="${i.id}">Оприходовать остаток</button>` : ''}${dl1c(`/api/invoices/${i.id}/income.xlsx`)}</div></div>`; }).join('')}</section>`;
 }
 function incomeBox(i){
   const st = incState(i), n = (i.income ? i.income.lines : i.items || []).length;
   if (!st && !canMoveStock()) return '';
   return `<div class="box ${st === 'done' ? 'inc-done' : ''}"><h4>Приход на склад</h4>
-    <p style="margin:0">${st === 'done' ? `<span class="chip c-ok">Оприходован</span> ${esc(fmtDT(i.income.at))} · ${esc(who(i.income.by))} · строк: ${n}` : st === 'wait' ? `<span class="chip c-warn">Ожидает оприходования</span> строк: ${n}` : '<span class="dim">Строк товаров в счёте нет.</span>'}</p>
-    <div class="row-g"><button class="btn sm ${st === 'wait' && canMoveStock() ? 'ok' : ''}" data-act="openIncome" data-id="${i.id}">${st === 'done' ? 'Открыть приход' : st === 'wait' ? (canMoveStock() ? 'Оприходовать на склад…' : 'Открыть приход') : 'Создать приход вручную…'}</button></div></div>`;
+    <p style="margin:0">${st === 'done' ? `<span class="chip c-ok">Оприходован</span> ${esc(fmtDT(i.income.at))} · ${esc(who(i.income.by))} · строк: ${n}` : st === 'part' ? `<span class="chip c-warn">Ожидает накладную на остаток</span> ${incPartTxt(i)}` : st === 'wait' ? `<span class="chip c-warn">Ожидает оприходования</span> строк: ${n}` : '<span class="dim">Строк товаров в счёте нет.</span>'}</p>
+    <div class="row-g"><button class="btn sm ${st === 'wait' && canMoveStock() ? 'ok' : ''}" data-act="openIncome" data-id="${i.id}">${st === 'done' ? 'Открыть приход' : st === 'part' ? (canMoveStock() ? 'Оприходовать остаток…' : 'Открыть приход') : st === 'wait' ? (canMoveStock() ? 'Оприходовать на склад…' : 'Открыть приход') : 'Создать приход вручную…'}</button></div></div>`;
 }
-const incState = i => i.income ? 'done' : (i.items || []).length ? 'wait' : '';
+const incState = i => i.income ? (i.income.partial ? 'part' : 'done') : (i.items || []).length ? 'wait' : '';
+// a part received (the waybill for less than the invoice): what is left — the lines of the invoice less what came by the waybills
+const incKey = x => x.stockId || String(x.name || '').toLowerCase().replace(/\s+/g, ' ').trim();
+function incRest(i){ const got = new Map(); (i.income?.lines || []).forEach(x => { for (const k of new Set([incKey(x), String(x.name || '').toLowerCase().replace(/\s+/g, ' ').trim()])) got.set(k, (got.get(k) || 0) + (Number(x.qty) || 0)); });
+  return (i.items || []).map(x => { const k = got.has(incKey(x)) ? incKey(x) : String(x.name || '').toLowerCase().replace(/\s+/g, ' ').trim(), g = got.get(k) || 0, q = Math.round(((Number(x.qty) || 0) - g) * 1000) / 1000; if (g) got.set(k, Math.max(0, g - (Number(x.qty) || 0)));
+    return q > 0 ? { ...x, id: uid(), qty: q, sum: Math.round(q * (Number(x.price) || 0) * 100) / 100 } : null; }).filter(Boolean); }
+const incPartTxt = i => `получено на ${money(i.income?.got || 0)} из ${money(i.amount)}`;
+const incPartsHtml = i => (i.income?.parts || []).length ? `<div class="box"><h4>Оприходованные накладные · ${incPartTxt(i)}</h4><ul class="stlist">${i.income.parts.map((x, k) => `<li>${x.edo ? 'Документы в ЭДО' : `Накладная № ${esc(x.waybill?.number || '—')}${x.waybill?.date ? ' от ' + fmtD(x.waybill.date) : ''}${x.waybill?.file ? ` · <a href="${esc(fileUrl(x.waybill.file))}" target="_blank" rel="noopener">${esc(x.waybill.file.name)}</a>` : ''}`} — строк: ${x.n}, на ${money(x.sum)} <small class="dim">${esc(fmtDT(x.at))} · ${esc(who(x.by))}</small></li>`).join('')}</ul></div>` : '';
 
 /* ===== 1C export of balances ===== */
 let sheetLib = null;
@@ -8777,7 +8784,7 @@ function openDrawer(kind, id, ctx){ const full = kind === 'wdo' || (isWorker() &
   if (kind === 'ipContract' || kind === 'ipInvoice') $('drawer').classList.add('wide'); $('drawer').classList.toggle('whole', whole); $('scrim').classList.toggle('whole', whole); $('drawer').classList.toggle('full', full); $('scrim').classList.toggle('full', full); $('drawer').classList.toggle('wide', kind === 'dev' || kind === 'devForm' || kind === 'writeoff' || kind === 'acctImport' || kind === 'income' || kind === 'receipt' || kind === 'invoiceForm' || kind === 'jobReport' || kind === 'jobDone' || kind === 'catEdit' || kind === 'catalog');
   if (kind === 'jobForm') { const j = id && jobOf(id); ui.jPlaces = j ? (j.places || []).map(x => ({ ...x })) : []; }
   if (kind === 'invoiceForm') { ui.supAuto = null; const i = id && inv(id); ui.invItems = i ? (i.items || []).map(x => ({ ...x })) : []; ui.invInn = i?.supplierInn || ''; }
-  if (kind === 'income') { const i = inv(id); ui.incEdo = false; ui.incWb = i && !i.income ? { supplier: i.supplier } : null; ui.incLines = i ? (i.items || []).map(x => ({ ...x })) : []; if (i && !i.income && !ui.incLines.length) ui.incLines = [{ id:uid(), name:'', qty:'', unit:'шт', price:'' }]; }
+  if (kind === 'income') { const i = inv(id), pt = !!i?.income?.partial; ui.incEdo = false; ui.incWb = i && (!i.income || pt) ? { supplier: i.supplier } : null; ui.incLines = i ? (pt ? incRest(i) : (i.items || []).map(x => ({ ...x }))) : []; if (pt && !ui.incLines.length) ui.incLines = [{ id:uid(), name:'', qty:'', unit:'шт', price:'' }]; if (i && !i.income && !ui.incLines.length) ui.incLines = [{ id:uid(), name:'', qty:'', unit:'шт', price:'' }]; }
   if (kind === 'receipt' && !id) { ui.incWb = null; ui.incLines = [{ id:uid(), name:'', qty:'', unit:'шт', price:'' }]; } ui.drawer = { kind, id, ctx }; fdOpen(); ui.armed = null; $('scrim').hidden = false; $('drawer').hidden = false; renderDrawer(); fdApply(); if (kind === 'order') custHint();
   // «Выполнить»: start at the top, at the first photo — focusing the first field would scroll down to «Не работает» and «Закрыть точку»
   if (kind === 'wdo') { $('drawer').scrollTop = 0; $('drawer').querySelector('.d-body')?.scrollTo?.(0, 0); const first = $('drawer').querySelector('.slots li:not(.ok) label, .slots label, .upl2 label'); if (first) { first.tabIndex = -1; first.focus({ preventScroll: true }); first.scrollIntoView({ block: 'nearest' }); } return; }
@@ -9881,16 +9888,17 @@ function renderDrawer(){
   }
   if (d.kind === 'income') {
     const i = inv(d.id); if (!i) return closeDrawer();
-    const o = ord(i.orderId), done = !!i.income;
+    const o = ord(i.orderId), part = !!i.income?.partial, done = !!i.income && !part;
     if (done) ui.incLines = i.income.lines.map(x => ({ ...x }));
     D.innerHTML = dh(`Приход на склад · счёт № ${esc(i.number)}`) + `<form class="d-body" data-form="income">
       <dl class="kv"><dt>Поставщик</dt><dd>${esc(i.supplier)}</dd><dt>Счёт</dt><dd><a href="#pay" data-act="openInvoice" data-id="${i.id}">№ ${esc(i.number)} от ${fmtD(i.date)}</a> · ${money(i.amount)}</dd>
         <dt>Заказ</dt><dd>${esc(o ? ordName(o) : '—')}</dd>
-        <dt>Статус</dt><dd>${done ? `<span class="chip c-ok">Оприходован</span> ${esc(fmtDT(i.income.at))} · ${esc(who(i.income.by))}` : '<span class="chip c-warn">Ожидает оприходования</span>'}</dd>${done ? (i.income.edo ? '<dt>Основание</dt><dd>Счёт · документы в ЭДО</dd>' : wbView(i.income.waybill)) : ''}</dl>
+        <dt>Статус</dt><dd>${done ? `<span class="chip c-ok">Оприходован</span> ${esc(fmtDT(i.income.at))} · ${esc(who(i.income.by))}` : part ? `<span class="chip c-warn">Ожидает накладную на остаток</span> ${incPartTxt(i)}` : '<span class="chip c-warn">Ожидает оприходования</span>'}</dd>${done && (i.income.parts || []).length < 2 ? (i.income.edo ? '<dt>Основание</dt><dd>Счёт · документы в ЭДО</dd>' : wbView(i.income.waybill)) : ''}</dl>
+      ${part || (done && (i.income.parts || []).length > 1) ? incPartsHtml(i) : ''}${part ? '<h4 style="margin:4px 0 0">Накладная на остаток</h4>' : ''}
       ${done ? linesTable('incLines', true) : `${ui.incEdo ? `<div class="box wbbox"><h4>Основание — счёт</h4><p style="margin:0"><span class="chip c-info">Документы в ЭДО</span> Накладная приходит через ЭДО — приход делается по строкам счёта № ${esc(i.number)}. Проверьте их.</p><div><button type="button" class="btn sm" data-act="incEdo" data-id="">Загрузить накладную вместо счёта</button></div></div>` : wbBox(false, i.id)}<div id="ln-incLines" class="lnbox">${lnInner('incLines')}</div>
-        <p class="hint" style="margin:0">${ui.incEdo ? 'Приход делается по строкам счёта (документы в ЭДО).' : 'Приход делается на основании накладной: загрузите её — строки заменятся строками накладной. Если накладная приходит через ЭДО, нажмите «Документы в ЭДО».'} Проверьте строки, когда товар пришёл. Количество добавится к фактическому остатку склада, позиции, которых на складе нет, будут созданы. Движения привяжутся к заказу.</p>`}
+        <p class="hint" style="margin:0">${part ? 'Строки — то, что по счёту ещё не пришло; загрузите следующую накладную — они заменятся её строками. ' : ''}Если сумма накладной меньше суммы счёта, счёт будет ждать накладную на остаток. ${ui.incEdo ? 'Приход делается по строкам счёта (документы в ЭДО).' : 'Приход делается на основании накладной: загрузите её — строки заменятся строками накладной. Если накладная приходит через ЭДО, нажмите «Документы в ЭДО».'} Проверьте строки, когда товар пришёл. Количество добавится к фактическому остатку склада, позиции, которых на складе нет, будут созданы. Движения привяжутся к заказу.</p>`}
       <div class="err" id="ferr"></div>
-      <div class="row-g">${done ? dl1c(`/api/invoices/${i.id}/income.xlsx`) + (canEdit() ? armBtn('inc', 'Отменить приход', 'cancelIncome', i.id) : '') : canMoveStock() ? '<button class="btn ok" type="submit">Оприходовать на склад</button>' : '<span class="dim">Оприходовать могут руководитель, менеджер или администратор.</span>'}<button class="btn" type="button" data-act="close">Закрыть</button></div></form>`;
+      <div class="row-g">${done ? dl1c(`/api/invoices/${i.id}/income.xlsx`) + (canEdit() ? armBtn('inc', 'Отменить приход', 'cancelIncome', i.id) : '') : canMoveStock() ? `<button class="btn ok" type="submit">${part ? 'Оприходовать остаток' : 'Оприходовать на склад'}</button>${part && canEdit() ? armBtn('inc', 'Отменить весь приход', 'cancelIncome', i.id) : ''}` : '<span class="dim">Оприходовать могут руководитель, менеджер или администратор.</span>'}<button class="btn" type="button" data-act="close">Закрыть</button></div></form>`;
   }
   if (d.kind === 'receipt') {
     if (d.id) {
@@ -10317,9 +10325,7 @@ async function onSubmit(e){
       if (!waybill && !edo) return fail('Загрузите накладную или нажмите «Документы в ЭДО» — тогда приход делается на основании счёта.');
       L.forEach(x => { const it = incMatch(x); x.stockId = it ? it.id : null; });
       fail('Оприходуем…');
-      const r = await api('POST', `/api/invoices/${d.id}/income`, edo ? { lines:L, edo:true } : { lines:L, waybill });
-      await refresh(); renderDrawer(); render();
-      toast(`Оприходовано строк: ${r.lines}${r.created ? `, новых позиций склада: ${r.created}` : ''}`);
+      toast(`Оприходовано строк: ${r.lines}${r.created ? `, новых позиций склада: ${r.created}` : ''}${r.partial ? ` · сумма меньше счёта (${money(r.got)} из ${money(r.total)}) — ждём накладную на остаток` : ''}`);
     }
     if (kind === 'receipt') {
       const waybill = wbData(true);
