@@ -263,10 +263,12 @@ function woFullInvSync(jid, user, dropInv){
   const j = db.jobs[jid]; if (!j) return 0; let n = 0;
   const F = j.woFull ? { ...j.woFull, lines: [...(j.woFull.lines || [])] } : { lines: [] }, src = new Set([...(j.woInv || []), ...(F.fromInv || [])]), add = [];   // woInv: the invoices taken in (kept when the list is deleted)
   delete F.fromInv;
-  if (dropInv) { const was = F.lines.length; F.lines = F.lines.filter(x => x.inv !== dropInv); n = was - F.lines.length; src.delete(dropInv);
+  if (dropInv) { const was = F.lines.length; F.lines = F.lines.filter(x => x.inv !== dropInv); n = was - F.lines.length; [...src].forEach(k => { if (k === dropInv || k.startsWith(dropInv + ':')) src.delete(k); });
     if (j.woDraft && Array.isArray(j.woDraft.full)) j.woDraft.full = j.woDraft.full.filter(x => x.inv !== dropInv); }
-  for (const [iid, inv] of Object.entries(db.invoices || {})) { if (!inv.income || src.has(iid) || invJobId(inv) !== jid) continue; src.add(iid);
-    for (const ln of (inv.income.lines || [])) { const q = Number(ln.qty); if (!(q > 0) || !ln.name) continue;
+  for (const [iid, inv] of Object.entries(db.invoices || {})) { if (!inv.income || invJobId(inv) !== jid) continue;
+    const pk = ln => ln.part ? iid + ':' + ln.part : iid;   // each waybill (part) of the invoice is taken once
+    const newParts = new Set((inv.income.lines || []).map(pk).filter(k => !src.has(k))); if (!newParts.size) continue; newParts.forEach(k => src.add(k));
+    for (const ln of (inv.income.lines || [])) { const q = Number(ln.qty); if (!newParts.has(pk(ln)) || !(q > 0) || !ln.name) continue;
       const sid = ln.stockId && db.stock[ln.stockId] ? ln.stockId : null; add.push({ id: newId(), stockId: sid, name: sid ? db.stock[sid].name : String(ln.name).slice(0, 300), unit: String((sid && db.stock[sid].unit) || ln.unit || 'шт').slice(0, 20), qty: r3(q), inv: iid }); } }
   j.woInv = [...src]; if (j.woFull) delete j.woFull.fromInv; if (!n && !add.length) return 0;
   F.lines.push(...add);
@@ -607,7 +609,7 @@ function labelScans(){
 /* where every file of the organization is used: file id → up to five places */
 function fileUsage(){
   const used = new Map(), add = (id, what) => { if (!id || !db.files[id]) return; const L = used.get(id) || []; if (L.length < 5 && !L.includes(what)) L.push(what); used.set(id, L); };
-    for (const i of Object.values(db.invoices || {})) { add(i.file && i.file.id, `Счёт № ${i.number || '—'}`); add(i.receipt && i.receipt.id, `Чек к счёту № ${i.number || '—'}`); const w = i.income && i.income.waybill; if (w) add(w.file && w.file.id, `Накладная № ${w.number || '—'} (счёт № ${i.number || '—'})`); }
+    for (const i of Object.values(db.invoices || {})) { add(i.file && i.file.id, `Счёт № ${i.number || '—'}`); add(i.receipt && i.receipt.id, `Чек к счёту № ${i.number || '—'}`); for (const w of [i.income && i.income.waybill, ...((i.income && i.income.parts) || []).slice(1).map(x => x.waybill)]) if (w) add(w.file && w.file.id, `Накладная № ${w.number || '—'} (счёт № ${i.number || '—'})`); }
     for (const r of Object.values(db.receipts || {})) add(r.file && r.file.id, `Накладная № ${r.number || '—'}`);
     for (const t of Array.isArray(db.etasks) ? db.etasks : []) for (const f of [...Object.values(t.photos || {}), ...(t.extra || [])]) add(f && f.id, `Фото задачи сотрудникам № ${t.no || ''}`);
     for (const j of Object.values(db.jobs || {})) {
@@ -2799,7 +2801,8 @@ async function apiInner(req, res, url) {
     if (p[1] === 'invoices') {
       const inv = db.invoices[p[2]]; if (!inv) return fail(res, 404, 'Счёт не найден');
       const wb = inv.income && inv.income.waybill;
-      doc = { lines: inv.income ? inv.income.lines : inv.items || [], number: wb ? wb.number : inv.number, date: wb ? wb.date : inv.date, kind: wb ? 'Накладная' : 'Счёт' + (inv.income && inv.income.edo ? ' (документы в ЭДО)' : ''),
+      const wbs = ((inv.income && inv.income.parts) || []).map(x => x.waybill).filter(Boolean);
+      doc = { lines: inv.income ? inv.income.lines : inv.items || [], number: wbs.length > 1 ? wbs.map(w => w.number || '—').join(', ') : wb ? wb.number : inv.number, date: wb ? wb.date : inv.date, kind: wb ? 'Накладная' : 'Счёт' + (inv.income && inv.income.edo ? ' (документы в ЭДО)' : ''),
         supplier: (wb && wb.supplier) || inv.supplier, inn: (wb && wb.inn) || inv.supplierInn || '', invoice: `№ ${inv.number || '—'}${inv.date ? ' от ' + ruDate(inv.date) : ''}`, orderId: inv.orderId, income: inv.income };
     } else {
       const r = (db.receipts || {})[p[2]]; if (!r) return fail(res, 404, 'Приход не найден');
@@ -2816,7 +2819,7 @@ async function apiInner(req, res, url) {
     if (!inv) return fail(res, 404, 'Счёт не найден');
     if (m === 'POST') {
       if (!canMoveStock(user)) return fail(res, 403, 'Недостаточно прав');
-      if (inv.income) return fail(res, 409, 'Приход по этому счёту уже оприходован');
+      if (inv.income && !inv.income.partial) return fail(res, 409, 'Приход по этому счёту уже оприходован');
       // the basis: an uploaded waybill, or the invoice itself when the documents come through ЭДО
       const b = await readJsonBody(req), edo = !!b.edo, wb = edo ? null : cleanWaybill(b.waybill);
       if (!wb && !edo) return fail(res, 400, 'Загрузите накладную или отметьте «Документы в ЭДО» — тогда приход делается на основании счёта');
@@ -2824,19 +2827,27 @@ async function apiInner(req, res, url) {
       if (!lines.length) return fail(res, 400, 'Нет строк с количеством');
       const label = edo ? `счёту № ${inv.number || '—'}${inv.date ? ' от ' + inv.date.split('-').reverse().join('.') : ''}${inv.supplier ? ', ' + inv.supplier : ''} (документы в ЭДО)` : waybillLabel(wb, inv.supplier) + ` (счёт № ${inv.number || '—'})`;
       const r = postIncome(lines, label, { orderId: inv.orderId || null, invoiceId: p[2] }, user);
-      inv.items = r.out.map(({ moveId, ...x }) => x);
-      inv.income = { at: r.at, by: user.id, lines: r.out, ...(edo ? { edo: true } : { waybill: wb }) };
+      /* the sum of the waybill less than the invoice — a part: the invoice waits for a waybill on the rest («Ожидает накладную на остаток»);
+         every waybill is a part of the receipt, the lines of all of them make the receipt */
+      const lnSum = L => L.reduce((a, x) => a + (Number(x.sum) || (Number(x.qty) || 0) * (Number(x.price) || 0)), 0);
+      const total = Number(inv.amount) || lnSum(inv.items || []), prev = inv.income, k = prev ? (prev.parts || []).length : 0;
+      const out = r.out.map(x => ({ ...x, ...(k ? { part: k } : {}) })), part = { at: r.at, by: user.id, n: out.length, sum: r2(lnSum(out)), ...(edo ? { edo: true } : { waybill: wb }) };
+      if (!prev) inv.income = { at: r.at, by: user.id, lines: out, ...(edo ? { edo: true } : { waybill: wb }), parts: [part] };
+      else { prev.lines = [...(prev.lines || []), ...out]; prev.parts = [...(prev.parts || []), part]; prev.lastAt = r.at; prev.lastBy = user.id; }
+      const got = r2(inv.income.parts.reduce((a, x) => a + (x.sum || 0), 0));
+      inv.income.got = got; inv.income.partial = !edo && total > 0 && got < total - 0.009;
+      if (!inv.income.partial) { if (!prev) inv.items = r.out.map(({ moveId, ...x }) => x); delete inv.income.partial; }
       fillOrderSuppliers(inv);
       { const jid = invJobId(inv); if (jid) woFullInvSync(jid, user); }   // the lines go to «Список на весь объём работы»
       saveDb();
-      return send(res, 200, { ok: true, lines: r.out.length, created: r.created, rev: db.rev });
+      return send(res, 200, { ok: true, lines: r.out.length, created: r.created, partial: !!inv.income.partial, got: inv.income.got, total: r2(total), rev: db.rev });
     }
     if (m === 'DELETE') {
       if (!canEdit(user)) return fail(res, 403, 'Отменить приход может менеджер или администратор');
       if (!inv.income) return fail(res, 409, 'Приход не оприходован');
       const err = rollbackIncome(inv.income.lines, user); if (err) return fail(res, 409, err);
       delete inv.income; inv.updatedAt = new Date().toISOString(); inv.updatedBy = user.id;
-      for (const jid of Object.keys(db.jobs)) if ((db.jobs[jid].woInv || []).includes(p[2]) || (db.jobs[jid].woDraft?.full || []).some(x => x.inv === p[2])) woFullInvSync(jid, user, p[2]);
+      for (const jid of Object.keys(db.jobs)) if ((db.jobs[jid].woInv || []).some(k => k === p[2] || k.startsWith(p[2] + ':')) || (db.jobs[jid].woDraft?.full || []).some(x => x.inv === p[2])) woFullInvSync(jid, user, p[2]);
       saveDb();
       return send(res, 200, { ok: true, rev: db.rev });
     }
