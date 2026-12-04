@@ -2784,7 +2784,7 @@ function orderDataBox(o){
 function prodWinOpen(oid){ ui.order = oid; ui.orderTab = 'main'; remember(); openDrawer('prodWin', oid); }
 // «🕘 Изменения»: who changed what in the work and its production — the newest first
 const JH_F = { title: 'Название', kind: 'Тип работы', status: 'Статус', customerId: 'Контрагент', due: 'Срок окончания', start: 'Начало', progress: 'Выполнено, %', features: 'Ключевые особенности', happening: 'Что происходит', description: 'Описание',
-  priority: 'Приоритет', groupId: 'Группа', minPerDay: 'Минимум точек в день', minByWorker: 'Минимум точек по сотрудникам', photoSpec: 'Фото на точке', docs: 'Документы', workers: 'Участники', leaderId: 'Руководитель работы', places: 'Точки', report: 'Отчёт', warrantyUntil: 'Гарантия до', warrantyNote: 'Гарантия, примечание', kit: 'Что взять с собой',
+  priority: 'Приоритет', groupId: 'Группа', minPerDay: 'Минимум точек в день', minByWorker: 'Минимум точек по сотрудникам', photoSpec: 'Фото на точке', docs: 'Документы', workers: 'Участники', respId: 'Ответственный', leaderId: 'Руководитель работы', places: 'Точки', report: 'Отчёт', warrantyUntil: 'Гарантия до', warrantyNote: 'Гарантия, примечание', kit: 'Что взять с собой',
   number: 'Идентификатор заказа', orderNo: 'Номер заказа', deadline: 'Срок сдачи', billNo: '№ выставленного счёта', billDate: 'Дата выставленного счёта', customer: 'Заказчик', staff: 'Сотрудники', vehicles: 'Транспорт', end: 'Окончание', weekends: 'С выходными', done: 'Выполнено', people: 'Своих людей', brigades: 'Подрядчиков', resp: 'Ответственный',
   text: 'Текст', address: 'Адрес', assignee: 'Исполнитель', vehicle: 'Транспорт', comment: 'Комментарий' };
 function jhVal(f, v){
@@ -2793,7 +2793,7 @@ function jhVal(f, v){
   if (f === 'kind') return WORK_KIND[v] || PLAN_KIND[v] || v;
   if (f === 'customerId') return cpOf(v)?.name || 'контрагент удалён';
   if (f === 'groupId') return jgOf(v)?.name || 'группа удалена';
-  if (['leaderId', 'assignee'].includes(f)) return who(v);
+  if (['leaderId', 'assignee', 'respId'].includes(f)) return who(v);
   if (f === 'vehicle') return vehLabel(v);
   if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return fmtD(v);
   if (['priority', 'weekends', 'done'].includes(f)) return v === 'true' ? 'да' : 'нет';
@@ -3793,7 +3793,7 @@ const etGeoFields = (t, pre) => `<label class="wide">Координаты точ
     <span class="etphq">${ET_PH.map(x => `<button type="button" class="linkish" data-etact="phq" data-id="${esc(x)}">＋ ${esc(x)}</button>`).join('')}</span></label>`;
 const etGeoLine = t => etHasXY(t) ? `<span>📍 <span class="mono">${t.lat.toFixed(6)}, ${t.lng.toFixed(6)}</span> <a href="https://yandex.ru/maps/?pt=${t.lng},${t.lat}&z=17&l=map" target="_blank" rel="noopener">на карте</a> · <a href="https://yandex.ru/maps/?rtext=~${t.lat},${t.lng}&rtt=auto" target="_blank" rel="noopener">маршрут</a></span>` : '';
 const etMiss = t => (t.photoSpec || []).filter(n => !(t.photos || {})[n]);
-const etDoneBtn = t => { const m = etMiss(t); return `<button class="btn sm ok" data-etact="done" data-id="${t.id}" ${m.length ? `disabled title="Сначала сделайте фото: ${esc(m.join(', '))}"` : ''}>✓ Выполнено</button>${m.length ? `<small class="dim">осталось фото: ${m.length}</small>` : ''}`; };
+const etDoneBtn = t => { if (t.planKey) { const j = jobOf(t.jobId); return `<small class="dim">📅 Из планирования работ — закрывает ответственный за работу${j?.respId ? ': ' + esc(who(j.respId)) : ''}</small>`; } const m = etMiss(t); return `<button class="btn sm ok" data-etact="done" data-id="${t.id}" ${m.length ? `disabled title="Сначала сделайте фото: ${esc(m.join(', '))}"` : ''}>✓ Выполнено</button>${m.length ? `<small class="dim">осталось фото: ${m.length}</small>` : ''}`; };
 // the photos: a thumbnail if made, else a button to make it (the camera of the phone); «mine» — the employee may add and replace
 const etPhotos = (t, mine) => { const spec = t.photoSpec || [], ex = t.extra || [], can = mine && !t.done;
   // two ways for every photo: the camera of the phone or a picture already on the phone / computer (gallery, files)
@@ -3845,7 +3845,7 @@ function etCard(t){
       <small class="dim">создал ${esc(who(t.by))} ${fmtDT(t.at)}${t.assignedAt ? ` · назначил ${esc(who(t.assignedBy))} ${fmtDT(t.assignedAt)}` : ''}${t.doneAt ? ` · выполнено ${fmtDT(t.doneAt)}${t.doneBy && t.doneBy !== t.assignee ? ' (' + esc(who(t.doneBy)) + ')' : ''}` : ''}</small></div>
     ${t.report ? `<div class="etnote">💬 ${esc(t.report)}</div>` : ''}
     ${ui.etAssign === t.id ? etAssignForm(t) : `<div class="row-g etact">
-      ${t.done ? `<button class="btn sm" data-etact="undone" data-id="${t.id}">Вернуть в работу</button>` : `<button class="btn sm primary" data-etact="assign" data-id="${t.id}">${t.assignee ? '✎ Изменить назначение' : '👷 Назначить сотрудника'}</button>${t.assignee ? `<button class="btn sm ok" data-etact="done" data-id="${t.id}">✓ Выполнена</button><button class="btn sm" data-etact="unassign" data-id="${t.id}">Снять назначение</button>` : ''}`}
+      ${t.done ? (t.planKey ? '' : `<button class="btn sm" data-etact="undone" data-id="${t.id}">Вернуть в работу</button>`) : `<button class="btn sm primary" data-etact="assign" data-id="${t.id}">${t.assignee ? '✎ Изменить назначение' : '👷 Назначить сотрудника'}</button>${t.assignee ? `<button class="btn sm ok" data-etact="done" data-id="${t.id}">✓ Выполнена</button><button class="btn sm" data-etact="unassign" data-id="${t.id}">Снять назначение</button>` : ''}`}
       <button class="btn sm" data-etact="edit" data-id="${t.id}">Изменить</button><button class="btn sm danger" data-etact="del" data-id="${t.id}">Удалить</button></div>`}
   </article>`;
 }
@@ -3952,6 +3952,8 @@ function jobPlanHtml(j){
     <div class="row-g" style="flex-wrap:wrap;gap:8px;margin-top:8px"><span class="dim">🕘 Время работ по умолчанию:</span>
       <label class="dim" style="display:flex;gap:6px;align-items:center">с <input class="in" type="time" id="jp-tf" data-jp="${j.id}" value="${esc(P.tFrom || '')}" ${ed ? '' : 'disabled'}></label>
       <label class="dim" style="display:flex;gap:6px;align-items:center">до <input class="in" type="time" id="jp-tt" data-jp="${j.id}" value="${esc(P.tTo || '')}" ${ed ? '' : 'disabled'}></label>
+      ${mayClosePlan(j) ? `<button class="btn sm ok" data-act="jpClose" data-id="${j.id}" title="Отметить выполненными сразу все начавшиеся (по сегодня) задачи сотрудникам из этого планирования">✓ Закрыть задачи по планированию</button>` : ''}
+      <small class="dim">Ответственный: ${j.respId ? esc(who(j.respId)) : 'не назначен (задачи закрывает руководитель)'} — только он закрывает задачи из планирования.</small>
       <small class="dim">👷 Каждому отмеченному сотруднику задача в «Задачи сотрудникам» назначается сама (вид работ, дни, время, комментарий) и меняется вместе с планированием.</small></div>
     ${ui.jpClip && ed ? `<div class="box jppaste"><b>📋 Вставка:</b> ${esc(jpClipTxt(ui.jpClip))} — нажимайте на ячейки, в каждую вставится этот состав. <button class="btn sm primary" data-act="jpPasteEnd">Закончить вставку</button></div>` : ''}
     <div class="tscroll" style="flex:none;margin-top:10px"><table class="jpt"><thead><tr><th class="jpname">Вид работ</th>${R.days.map(d => { const k = dayKind(d); return `<th class="${k !== 'work' ? 'off' : ''} ${d === today() ? 'tod' : ''}">${fmtD(d).slice(0, 5)}<small>${wd[dayOf(d).getDay()]}</small></th>`; }).join('')}</tr></thead><tbody>
@@ -3995,6 +3997,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && ui.jpClip 
 document.addEventListener('change', e => { const t = e.target; if (!t?.dataset?.jp || !/^jp-(from|to)$/.test(t.id)) return; const j = jobOf(t.dataset.jp); if (!j || !t.value) return; const P = jpOf(j);
   if (t.id === 'jp-from') { const len = jpRange(P).days.length; P.from = t.value; if (!P.to || P.to < t.value) P.to = jpAdd(t.value, len - 1); } else { P.to = t.value; if (P.from && P.from > t.value) P.from = t.value; }
   t.blur(); jpSave(j, P); });
+// «Ответственный» in the card of a work
+document.addEventListener('change', async e => { const t = e.target; if (!t?.dataset?.jresp) return; try { await api('PATCH', '/api/jobs/' + t.dataset.jresp, { respId: t.value || null }); await refresh(); renderDrawer(); toast(t.value ? 'Ответственный: ' + who(t.value) : 'Ответственный снят'); } catch(err) { toast(errText(err)); } });
 // the default time frame of the planning (empty — none)
 document.addEventListener('change', e => { const t = e.target; if (!t?.dataset?.jp || !/^jp-t[ft]$/.test(t.id)) return; const j = jobOf(t.dataset.jp); if (!j) return; const P = jpOf(j);
   if (t.value) P[t.id === 'jp-tf' ? 'tFrom' : 'tTo'] = t.value; else delete P[t.id === 'jp-tf' ? 'tFrom' : 'tTo']; t.blur(); jpSave(j, P); });
@@ -4337,7 +4341,8 @@ function wlPanel(j){
         ${j.happening ? `<div><h5>Что происходит</h5><p class="wp-desc">${esc(j.happening)}</p></div>` : ''}
         ${j.description ? `<div><h5>Описание</h5><p class="wp-desc">${esc(j.description)}</p></div>` : ''}
         ${!P.length && canEdit() ? `<div><h5>Процент выполнения <span class="chip c-mute">вручную</span></h5><div class="row-g"><input class="in mono" type="number" min="0" max="100" step="5" data-wlpct="${j.id}" value="${esc(j.progress ?? '')}" style="width:90px" aria-label="Процент выполнения"> %<small class="dim">Точек нет — процент задаётся вручную.</small></div></div>` : ''}
-        <div><h5>Участники</h5>${jobPeople(j).length ? jobPeople(j).map(id => `<span class="wchip">${esc(who(id))}${id === j.leaderId ? ' (рук.)' : ''}</span>`).join(' ') : '<span class="dim">никто не назначен</span>'}</div>
+        ${j.respId ? `<div><h5>Ответственный</h5><span class="wchip">${esc(who(j.respId))}</span></div>` : ''}
+        <div><h5>Участники</h5>${jobPeople(j).length ? jobPeople(j).map(id => `<span class="wchip">${esc(who(id))}${id === j.leaderId ? ' (рук.)' : id === j.respId ? ' (отв.)' : ''}</span>`).join(' ') : '<span class="dim">никто не назначен</span>'}</div>
         ${T.length ? `<div><h5>План-график</h5><ul class="wl-ul">${T.slice(0, 4).map(t => `<li>${esc(t.title)} <small class="dim">${fmtD(t.start)} – ${fmtD(t.end)}</small></li>`).join('')}${T.length > 4 ? `<li class="dim">ещё ${T.length - 4}</li>` : ''}</ul></div>` : ''}
         ${isMount(j) && P.length ? `<div><h5>Точки по исполнителям</h5><ul class="wl-ul">${Object.entries(byP).map(([k, v]) => `<li>${k ? esc(who(k)) : '<span class="dim">не назначены</span>'} — ${v.c} из ${v.t}</li>`).join('')}</ul></div>` : ''}
         <div><h5>Документы</h5>${(j.docs || []).length ? `${j.docs.length} · ${j.docs.slice(0, 3).map(f => `<a href="${esc(fileUrl(f))}" target="_blank" rel="noopener">${esc(f.name)}</a>`).join(', ')}${j.docs.length > 3 ? ' …' : ''}` : '<span class="dim">нет</span>'}</div>
@@ -4372,7 +4377,9 @@ const jobStOk = (j, k) => k === 'all' || (k === 'active' ? j.status !== 'done' :
 const wDays = j => Math.round((Date.parse(j.warrantyUntil) - Date.parse(today())) / 864e5);
 const jobOf = id => S.jobs.find(j => j.id === id);
 const mayEditJob = j => canEdit();
-const onJob = j => me && (j.leaderId === me.id || (j.workers || []).includes(me.id));
+const onJob = j => me && (j.leaderId === me.id || j.respId === me.id || (j.workers || []).includes(me.id));
+const mayClosePlan = j => !!me && (j.respId ? j.respId === me.id : mayEditJob(j));
+const respOpts = sel => STAFF.filter(u => !u.sys && (!u.blocked || u.id === sel)).sort((a, b) => a.name.localeCompare(b.name, 'ru')).map(u => `<option value="${u.id}" ${u.id === sel ? 'selected' : ''}>${esc(u.name)}${ROLE_NAMES[u.role] ? ' — ' + esc(ROLE_NAMES[u.role]) : ''}</option>`).join('');
 const jobNo = j => j.no || '—';
 const leaders = () => STAFF.filter(u => u.role === 'admin' || u.role === 'head' || u.role === 'office');
 const workersList = () => STAFF.filter(u => u.role === 'worker' || u.role === 'contractor');
@@ -8657,7 +8664,7 @@ document.addEventListener('dblclick', e => { const el = e.target.closest('[data-
 
 /* ===== Plan view ===== */
 /* who takes part in a work: its manager, workers, executors of its points and employees of its plan tasks */
-const jobPeople = j => { const ids = [j.leaderId, ...(j.workers || []), ...(j.reqs || []).map(x => x.assignee), ...(j.places || []).map(x => x.assignee), ...S.tasks.filter(t => t.jobId === j.id).flatMap(t => t.staff || [])].filter(Boolean); return [...new Set(ids)]; };
+const jobPeople = j => { const ids = [j.leaderId, j.respId, ...(j.workers || []), ...(j.reqs || []).map(x => x.assignee), ...(j.places || []).map(x => x.assignee), ...S.tasks.filter(t => t.jobId === j.id).flatMap(t => t.staff || [])].filter(Boolean); return [...new Set(ids)]; };
 const peopleTxt = j => jobPeople(j).map(id => who(id) + (id === j.leaderId ? ' (рук.)' : '')).join(', ');
 const planJobs = () => S.jobs.slice().sort((a, b) => (a.status === 'done') - (b.status === 'done') || (b.no || 0) - (a.no || 0));
 /* a task of the plan: with the weekends or only working days (a task made before the setting works with weekends) */
@@ -9806,6 +9813,7 @@ function renderDrawer(){
         <dt>Статус</dt><dd ${j.status === 'done' ? '' : edAttr('jobs', j.id, 'status', 'sel')}>${esc(JOB_ST[j.status] || '')}${j.status === 'done' ? ' <small class="dim">— «Вернуть в работу» внизу</small>' : ''}</dd>` : ''}
         ${ed || jgOf(j.groupId) ? `<dt>Группа</dt><dd ${ed ? edAttr('jobs', j.id, 'groupId', 'sel') : ''}>${jgOf(j.groupId) ? '📁 ' + esc(jgOf(j.groupId).name) : `<span class="dim">без группы${ed && !JGROUPS.length ? ' — создайте группы кнопкой «📁 Группы» над списком работ' : ''}</span>`}</dd>` : ''}
         <dt>Контрагент</dt><dd ${ed ? edAttr('jobs', j.id, 'customerId', 'cp') : ''}>${cp ? `<a href="#cps" data-act="gotoCp" data-id="${cp.id}">${esc(cp.name)}</a>` : '<span class="dim">не указан</span>'}</dd>
+        <dt>Ответственный</dt><dd>${ed ? `<select class="in" data-jresp="${j.id}" style="max-width:320px"><option value="">— не назначен —</option>${respOpts(j.respId || '')}</select>` : j.respId ? esc(who(j.respId)) : '<span class="dim">не назначен</span>'}</dd>
         <dt>Срок окончания</dt><dd ${ed ? edAttr('jobs', j.id, 'due', 'date') : ''}>${j.due ? fmtD(j.due) : '<span class="dim">не указан</span>'}</dd>
         ${ed && j.kind === 'prod' ? `<dt>Количество продукции</dt><dd ${edAttr('jobs', j.id, 'qty', 'num')}>${j.qty ? esc(fmtQty(j.qty)) + ' шт' : '<span class="dim">не указано</span>'}</dd>` : ''}
         ${ed && !P.length ? `<dt>Выполнено, %</dt><dd ${edAttr('jobs', j.id, 'progress', 'num')}>${j.progress != null && j.progress !== '' ? esc(String(j.progress)) + ' %' : '<span class="dim">не указано</span>'}</dd>` : ''}
@@ -9853,6 +9861,7 @@ function renderDrawer(){
       <label class="wide">Что происходит<textarea class="in" id="j-happen" rows="2" maxlength="2000" placeholder="Текущее состояние: что сейчас делается, чего ждём">${esc(j?.happening || '')}</textarea></label>
       ${j && (j.places || []).length ? '' : `<label>Процент выполнения, % <small class="dim" style="font-size:12px">вручную — пока нет точек</small><input class="in mono" type="number" min="0" max="100" step="1" id="j-prog" value="${esc(j?.progress ?? '')}"></label>`}
       <label id="j-qty-w" ${kind === 'prod' ? '' : 'hidden'}>Количество продукции, шт<input class="in mono" type="number" min="0" step="1" id="j-qty" value="${esc(j?.qty ?? '')}" placeholder="например 10"></label>
+      <label>Ответственный<select class="in" id="j-resp"><option value="">— не назначен —</option>${respOpts(j?.respId || '')}</select></label>
       <label>Срок окончания работ<input class="in" type="date" id="j-due" value="${v(j,'due')}"></label>
       ${JGROUPS.length ? `<label>Группа<select class="in" id="j-group"><option value="">— без группы —</option>${jgSorted().map(g => `<option value="${g.id}" ${(j?.groupId || ui.jfGroup || '') === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label>` : ''}
       <label class="wide chk"><input type="checkbox" id="j-prio" ${j?.priority ? 'checked' : ''}> ❗ Приоритетная работа <small class="dim">— в начале списка работ, отмечена восклицательным знаком</small></label>
@@ -10286,7 +10295,7 @@ async function onSubmit(e){
       if (prog !== undefined && prog !== '' && !(Number(prog) >= 0 && Number(prog) <= 100)) return fail('Процент выполнения — от 0 до 100.');
       const data = { kind:kindV, title:val('j-title'), customerId, due:val('j-due'), description:($('j-desc').value || '').trim(), docs,
         minPerDay: $('j-min') && $('j-min').value.trim() !== '' ? Math.round(Number($('j-min').value)) : null,
-        features:($('j-feat').value || '').trim(), happening:($('j-happen').value || '').trim(), ...(prog !== undefined ? { progress: prog === '' ? null : Math.round(Number(prog)) } : {}), ...(!old || old.status !== $('j-status').value ? { status: $('j-status').value } : {}),
+        respId: $('j-resp')?.value || null, features:($('j-feat').value || '').trim(), happening:($('j-happen').value || '').trim(), ...(prog !== undefined ? { progress: prog === '' ? null : Math.round(Number(prog)) } : {}), ...(!old || old.status !== $('j-status').value ? { status: $('j-status').value } : {}),
         priority: !!$('j-prio')?.checked, ...(kindV === 'prod' && $('j-qty') ? { qty: $('j-qty').value.trim() === '' ? null : Number($('j-qty').value) } : {}), ...($('j-group') ? { groupId: $('j-group').value || null } : {}),
         photoSpec: ['prod', 'ops'].includes(kindV) ? (old?.photoSpec || []) : ($('j-photos').value || '').split('\n').map(x => x.trim()).filter(Boolean) };
       ui.jfKind = null;
@@ -10845,6 +10854,8 @@ async function act(el){
       if (ui.jpClip) { const j = jobOf(jid); if (!j) return; const P = jpOf(j); P.cells[rid + '|' + dd] = JSON.parse(JSON.stringify(ui.jpClip)); return jpSave(j, P, () => toast('Вставлено: ' + fmtD(dd))); }
       return jpCellOpen(jid, rid, dd); }
     case 'jpPasteEnd': ui.jpClip = null; return renderDrawer();
+    case 'jpClose': { const j = jobOf(id); if (!j) return; if (!confirm(`Закрыть (отметить выполненными) все начавшиеся по ${fmtD(today())} задачи сотрудникам из планирования работы «${j.title}»?`)) return;
+      try { const r = await api('POST', `/api/jobs/${j.id}/plan-close`); await refresh(); renderDrawer(); toast(r.closed ? `Закрыто задач: ${r.closed}` : 'Открытых задач по планированию нет'); } catch(e) { toast(errText(e)); } return; }
     case 'jobDocEdit': { const [jid, fid] = id.split('|'); return openDrawer('jobDocEdit', jid, fid); }
     case 'jobDocDel': { const [jid, fid] = id.split('|'), j = jobOf(jid); try { await api('PATCH', `/api/jobs/${jid}`, { docs: (j.docs || []).filter(f => f.id !== fid) }); await refresh(); renderDrawer(); toast('Документ удалён'); } catch(e) { toast(errText(e)); } return; }
     case 'newJobAt': { const [wid, day] = id.split('|'); return openDrawer('jobForm', null, { worker: wid, date: day }); }

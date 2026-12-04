@@ -92,7 +92,9 @@ const JOB_STATUS = ['new', 'wait', 'work', 'done'];
 const JOB_WORKER_FIELDS = ['status', 'report'];
 // «Задействован транспорт» of a task of the plan: only the vehicles of the organization
 const taskVehicles = a => [...new Set((Array.isArray(a) ? a : []).map(String))].filter(id => db.vehicles && db.vehicles[id]).slice(0, 30);
-const onJob = (u, j) => j.leaderId === u.id || (j.workers || []).includes(u.id);
+const onJob = (u, j) => j.leaderId === u.id || j.respId === u.id || (j.workers || []).includes(u.id);
+// the tasks of «Задачи сотрудникам» made from «Планирование работ» are closed by the responsible of the work (none — by a manager)
+const mayClosePlan = (u, j) => j.respId ? j.respId === u.id : mayEditJob(u, j);
 const mayEditJob = (u, j) => canEdit(u);
 /* «Планирование работ» of a work → «Задачи сотрудникам»: every employee marked in the cells gets an assigned task (своим ходом) — one per
    type of works and run of days in a row with the same time and comment. At every save of the planning: new marks make tasks, changed
@@ -131,6 +133,7 @@ function cleanJob(d){
   if ('due' in d) out.due = /^\d{4}-\d{2}-\d{2}$/.test(d.due || '') ? d.due : '';
   if ('start' in d) out.start = /^\d{4}-\d{2}-\d{2}$/.test(d.start || '') ? d.start : '';
   if ('orderId' in d) out.orderId = d.orderId && db.orders[d.orderId] ? d.orderId : null;
+  if ('respId' in d) { const r = orgUsers().find(u => u.id === d.respId && !u.sys && !u.blocked); out.respId = r ? r.id : null; }   // «Ответственный» — any user
   if ('leaderId' in d) { const l = orgUsers().find(u => u.id === d.leaderId); out.leaderId = l && HEAD(l) ? l.id : null; }
   // a work: «Производство», «Монтаж» or both; the customer; documents
   // «Эксплуатация» — a work of requests: each request has an executor and a vehicle
@@ -3062,6 +3065,14 @@ async function apiInner(req, res, url) {
     return fail(res, 405, 'Метод не поддерживается');
   }
   // the tasks of «Задачи сотрудникам» from «Планирование работ» are kept in step with the planning at every save of it; this — a manual resync
+  // «Закрыть задачи по планированию»: the responsible of the work closes at once all open tasks of the planning that have begun (start ≤ today)
+  if (p[1] === 'jobs' && p[3] === 'plan-close' && m === 'POST') {
+    const j = db.jobs && db.jobs[p[2]]; if (!j) return fail(res, 404, 'Работа не найдена');
+    if (!mayClosePlan(user, j)) return fail(res, 403, j.respId ? 'Закрыть задачи по планированию может только ответственный за работу' : 'Ответственный за работу не назначен — закрывает руководитель');
+    const tz = (db.reqCfg && db.reqCfg.tz) || process.env.TZ || 'Europe/Moscow', today = new Date().toLocaleDateString('en-CA', { timeZone: tz }), now = new Date().toISOString();
+    let n = 0; for (const t of (Array.isArray(db.etasks) ? db.etasks : [])) if (t.planKey && t.planKey.startsWith(p[2] + '|') && !t.done && t.start && t.start <= today) { t.done = true; t.doneAt = now; t.doneBy = user.id; t.upd = now; n++; }
+    if (n) saveDb(); return send(res, 200, { ok: true, closed: n, rev: db.rev });
+  }
   if (p[1] === 'jobs' && p[3] === 'plan-tasks' && m === 'POST') {
     const j = db.jobs && db.jobs[p[2]]; if (!j) return fail(res, 404, 'Работа не найдена'); if (!mayEditJob(user, j)) return fail(res, 403, 'Недостаточно прав');
     const r = jpSyncTasks(j, user, p[2]); if (r.made || r.upd || r.del) saveDb(); return send(res, 200, { ok: true, ...r, rev: db.rev });
@@ -3118,6 +3129,7 @@ async function apiInner(req, res, url) {
         } else if ('vehicle' in b && t.assignee) { if (!vehOk(String(b.vehicle))) return fail(res, 400, 'Выберите транспорт или «Своим ходом»'); t.vehicle = String(b.vehicle); }
         if (t.start && t.end && t.end < t.start) t.end = t.start; if (t.start && !t.end) t.end = t.start;
       }
+      if ('done' in b && t.planKey) return fail(res, 403, 'Задачу из планирования работ закрывает ответственный за работу — кнопкой «Закрыть задачи» в планировании');
       if ('done' in b) { if (!t.assignee && b.done) return fail(res, 400, 'Сначала назначьте задачу сотруднику');
         const miss = (t.photoSpec || []).filter(n => !(t.photos || {})[n]); if (b.done && miss.length && !HEAD(user)) return fail(res, 400, 'Не хватает фото: ' + miss.join(', ')); t.done = !!b.done; t.doneAt = t.done ? now : null; t.doneBy = t.done ? user.id : null; }
       t.upd = now; saveDb(); return send(res, 200, { ok: true, rev: db.rev });
