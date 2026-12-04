@@ -147,6 +147,16 @@ function cleanJob(d){
   if ('toCp' in d) out.toCp = (Array.isArray(d.toCp) ? d.toCp : []).slice(0, 300).filter(x => x && String(x.name || '').trim())
     .map(x => ({ id: String(x.id || newId()).slice(0, 40), stockId: x.stockId && db.stock[x.stockId] ? x.stockId : null, name: String(x.name).trim().slice(0, 300), code: String(x.code || '').trim().slice(0, 60), unit: String(x.unit || 'шт').trim().slice(0, 20),
       qty: Math.max(0, Math.round((Number(x.qty) || 0) * 1000) / 1000), price: Math.max(0, Math.round((Number(x.price) || 0) * 100) / 100) }));
+  /* «Планирование работ» of a project: the rows — the types of works, the columns — the dates; a cell — who is busy on this work this day
+     (employees, contractors of «Контрагенты») and the special equipment */
+  if ('plan' in d) { const P = d.plan && typeof d.plan === 'object' ? d.plan : {}, day = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '';
+    const rows = (Array.isArray(P.rows) ? P.rows : []).slice(0, 100).map(r => ({ id: String(r && r.id || newId()).slice(0, 40), name: String(r && r.name || '').trim().slice(0, 200) })).filter(r => r.name), ids = new Set(rows.map(r => r.id)), cells = {};
+    for (const [k, v] of Object.entries(P.cells && typeof P.cells === 'object' ? P.cells : {}).slice(0, 6000)) { const [rid, dd] = String(k).split('|'); if (!ids.has(rid) || !day(dd) || !v) continue;
+      const people = [...new Set((Array.isArray(v.people) ? v.people : []).map(String))].filter(id => users.some(u => u.id === id)).slice(0, 60);
+      const cps = [...new Set((Array.isArray(v.cps) ? v.cps : []).map(String))].filter(id => db.counterparties && db.counterparties[id]).slice(0, 30);
+      const equip = (Array.isArray(v.equip) ? v.equip : []).map(x => String(x || '').trim().slice(0, 100)).filter(Boolean).slice(0, 40);
+      if (people.length || cps.length || equip.length) cells[rid + '|' + dd] = { people, cps, equip }; }
+    out.plan = { rows, from: day(P.from), to: day(P.to), cells }; }
   if ('photoSpec' in d) out.photoSpec = [...new Set((Array.isArray(d.photoSpec) ? d.photoSpec : String(d.photoSpec || '').split('\n')).map(x => String(x).trim().slice(0, 80)).filter(Boolean))].slice(0, 20);
   if ('status' in d) out.status = d.status;
   return out;
