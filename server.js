@@ -244,8 +244,11 @@ function cleanItems(list){
     price: Number.isFinite(Number(x && x.price)) && Number(x.price) >= 0 ? r2(x.price) : 0,
     sum: Number.isFinite(Number(x && x.sum)) && Number(x.sum) >= 0 ? r2(x.sum) : 0,
     stockId: x && x.stockId && db.stock[x.stockId] ? x.stockId : null,
+    ...(x && x.tgt ? { tgt: String(x.tgt).slice(0, 60) } : {}),   // «Закупка для» of this line, when the invoice is for several
   })).filter(x => x.name);
 }
+/* an invoice for several purchases: splits — the other «Закупка для» with the numbers of their lines ({ key, note, pos }) */
+const cleanSplits = v => (Array.isArray(v) ? v : []).slice(0, 30).map(x => ({ key: String(x && x.key || '').slice(0, 60), note: String(x && x.note || '').trim().slice(0, 300), pos: String(x && x.pos || '').replace(/[^\d,\-\s;]/g, '').slice(0, 300) })).filter(x => x.key && x.pos);
 /* a waybill: the uploaded file and what was read from it (or typed) — number, date, supplier */
 function cleanWaybill(w){
   if (!w || !w.file || !db.files[w.file.id]) return null;
@@ -260,16 +263,23 @@ const waybillLabel = (wb, sup) => `накладной № ${wb.number || '—'}$
    lines away. The draft being edited gets them too; a saved write-off follows the list. */
 // the list the invoice goes to: of the work («Закупка для» — a work) or of the production order («Закупка для» — an order)
 const invTarget = inv => !inv || INV_FOR[inv.forKind] ? null : inv.jobId && db.jobs[inv.jobId] ? 'jobs|' + inv.jobId : inv.orderId && db.orders[inv.orderId] ? 'orders|' + inv.orderId : null;
+// the «Закупка для» of a line (tgt: 'job:<id>', 'for:<kind>' or an order id) → the list it goes to; no tgt — of the invoice
+const tgtList = k => !k || k.startsWith('for:') ? null : k.startsWith('job:') ? (db.jobs[k.slice(4)] ? 'jobs|' + k.slice(4) : null) : db.orders[k] ? 'orders|' + k : null;
+const lnTarget = (inv, ln) => ln && ln.tgt ? tgtList(ln.tgt) : invTarget(inv);
+const invTargets = inv => [...new Set([invTarget(inv), ...((inv.income && inv.income.lines) || inv.items || []).map(ln => lnTarget(inv, ln))].filter(Boolean))];
+// a line of a waybill takes the «Закупка для» of the same line of the invoice (by the warehouse position or the name)
+const nrm = s => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+const itemTgt = (inv, ln) => { const it = (inv.items || []).find(x => x.tgt && ((ln.stockId && x.stockId === ln.stockId) || nrm(x.name) === nrm(ln.name))); return it ? it.tgt : null; };
 function woFullInvSync(jid, user, dropInv, col = 'jobs'){
   const j = db[col] && db[col][jid]; if (!j) return 0; let n = 0;
   const F = j.woFull ? { ...j.woFull, lines: [...(j.woFull.lines || [])] } : { lines: [] }, src = new Set([...(j.woInv || []), ...(F.fromInv || [])]), add = [];   // woInv: the invoices taken in (kept when the list is deleted)
   delete F.fromInv;
   if (dropInv) { const was = F.lines.length; F.lines = F.lines.filter(x => x.inv !== dropInv); n = was - F.lines.length; [...src].forEach(k => { if (k === dropInv || k.startsWith(dropInv + ':')) src.delete(k); });
     if (j.woDraft && Array.isArray(j.woDraft.full)) j.woDraft.full = j.woDraft.full.filter(x => x.inv !== dropInv); }
-  for (const [iid, inv] of Object.entries(db.invoices || {})) { if (!inv.income || invTarget(inv) !== col + '|' + jid) continue;
+  for (const [iid, inv] of Object.entries(db.invoices || {})) { if (!inv.income || !invTargets(inv).includes(col + '|' + jid)) continue;
     const pk = ln => ln.part ? iid + ':' + ln.part : iid;   // each waybill (part) of the invoice is taken once
     const newParts = new Set((inv.income.lines || []).map(pk).filter(k => !src.has(k))); if (!newParts.size) continue; newParts.forEach(k => src.add(k));
-    for (const ln of (inv.income.lines || [])) { const q = Number(ln.qty); if (!newParts.has(pk(ln)) || !(q > 0) || !ln.name) continue;
+    for (const ln of (inv.income.lines || [])) { const q = Number(ln.qty); if (!newParts.has(pk(ln)) || !(q > 0) || !ln.name || lnTarget(inv, ln) !== col + '|' + jid) continue;
       const sid = ln.stockId && db.stock[ln.stockId] ? ln.stockId : null; add.push({ id: newId(), stockId: sid, name: sid ? db.stock[sid].name : String(ln.name).slice(0, 300), unit: String((sid && db.stock[sid].unit) || ln.unit || 'шт').slice(0, 20), qty: r3(q), inv: iid }); } }
   j.woInv = [...src]; if (j.woFull) delete j.woFull.fromInv; if (!n && !add.length) return 0;
   F.lines.push(...add); delete j.woReady;
@@ -2848,14 +2858,14 @@ async function apiInner(req, res, url) {
          every waybill is a part of the receipt, the lines of all of them make the receipt */
       const lnSum = L => L.reduce((a, x) => a + (Number(x.sum) || (Number(x.qty) || 0) * (Number(x.price) || 0)), 0);
       const total = Number(inv.amount) || lnSum(inv.items || []), prev = inv.income, k = prev ? (prev.parts || []).length : 0;
-      const out = r.out.map(x => ({ ...x, ...(k ? { part: k } : {}) })), part = { at: r.at, by: user.id, n: out.length, sum: r2(lnSum(out)), ...(edo ? { edo: true } : { waybill: wb }) };
+      const out = r.out.map(x => { const tg = itemTgt(inv, x); return { ...x, ...(k ? { part: k } : {}), ...(tg ? { tgt: tg } : {}) }; }), part = { at: r.at, by: user.id, n: out.length, sum: r2(lnSum(out)), ...(edo ? { edo: true } : { waybill: wb }) };
       if (!prev) inv.income = { at: r.at, by: user.id, lines: out, ...(edo ? { edo: true } : { waybill: wb }), parts: [part] };
       else { prev.lines = [...(prev.lines || []), ...out]; prev.parts = [...(prev.parts || []), part]; prev.lastAt = r.at; prev.lastBy = user.id; }
       const got = r2(inv.income.parts.reduce((a, x) => a + (x.sum || 0), 0));
       inv.income.got = got; inv.income.partial = !edo && total > 0 && got < total - 0.009;
-      if (!inv.income.partial) { if (!prev) inv.items = r.out.map(({ moveId, ...x }) => x); delete inv.income.partial; }
+      if (!inv.income.partial) { if (!prev && !(inv.splits || []).length) inv.items = out.map(({ moveId, part, ...x }) => x); delete inv.income.partial; }
       fillOrderSuppliers(inv);
-      { const t = invTarget(inv); if (t) { const [c, id] = t.split('|'); woFullInvSync(id, user, null, c); } }   // the lines go to «Список на весь объём» of the work or of the order
+      for (const t of invTargets(inv)) { const [c, id] = t.split('|'); woFullInvSync(id, user, null, c); }   // the lines go to «Список на весь объём» of the work or of the order
       saveDb();
       return send(res, 200, { ok: true, lines: r.out.length, created: r.created, partial: !!inv.income.partial, got: inv.income.got, total: r2(total), rev: db.rev });
     }
@@ -3477,7 +3487,7 @@ async function apiInner(req, res, url) {
       if (!data.orderId) data.orderId = null;
       data.projectId = data.orderId ? db.orders[data.orderId].projectId || null : null;
       data.status = 'topay'; [...PAY_FIELDS.slice(1), ...SEEN_FIELDS].forEach(f => delete data[f]);
-      delete data.income; data.items = cleanItems(data.items);
+      delete data.income; data.items = cleanItems(data.items); data.splits = cleanSplits(data.splits);
     }
     let cpCreated = false;
     if (col === 'invoices') { const sup = ensureSupplier(data.supplier, data.supplierInn, user, `Добавлен по счёту № ${data.number || '—'}`); data.supplierId = sup.id; cpCreated = sup.created; }
@@ -3503,7 +3513,7 @@ async function apiInner(req, res, url) {
         renameStockEverywhere(id, db.stock[id].name, nn, user); patch.name = nn; } }
     if (col === 'tasks' && patch.vehicles !== undefined) patch.vehicles = taskVehicles(patch.vehicles);   // balances change only through moves and the 1C import
     SEEN_FIELDS.forEach(f => delete patch[f]);   // set only by the server when the accountant downloads
-    if (col === 'invoices') { delete patch.income; delete patch.supplierId; if ('items' in patch) { if (db.invoices[id].income) delete patch.items; else patch.items = cleanItems(patch.items); } }
+    if (col === 'invoices') { delete patch.income; delete patch.supplierId; if ('items' in patch) { if (db.invoices[id].income) delete patch.items; else patch.items = cleanItems(patch.items); } if ('splits' in patch) { if (db.invoices[id].income) delete patch.splits; else patch.splits = cleanSplits(patch.splits); } }
     const keys = Object.keys(patch);
     /* tasks: everyone except «Просмотр» may tick «Выполнено»; other changes need a manager or admin */
     if (col === 'tasks' && keys.length && keys.every(k => k === 'done')) {

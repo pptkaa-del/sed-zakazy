@@ -2453,9 +2453,10 @@ const lnMissNote = key => { const n = (ui[key] || []).filter(lnMissing).length; 
 const MISS_TITLE = 'Такого наименования нет на складе';
 function linesTable(key, ro){
   const L = ui[key] || [], o = LN_OPTS[key] || {}; if (!ro) setTimeout(lnFitAll, 0);
+  const TG = key === 'invItems' && (ui.invSplits || []).length ? invSplitMap().map : null, tgLbl = i => TG ? `<small class="lntgt" title="Закупка для">→ ${esc(invTgtName(TG[i]) || 'не выбрано')}</small>` : '';
   return `<div class="tscroll"><table class="lines${o.match ? ' wm' : ''}"><colgroup><col style="width:34px"><col><col style="width:100px"><col style="width:76px">${o.price ? '<col style="width:116px">' : ''}${o.match ? '<col style="width:230px">' : ''}${ro ? '' : '<col style="width:44px">'}</colgroup><thead><tr><th>№</th><th>Наименование</th><th class="r">Кол-во</th><th>Ед.</th>${o.price ? '<th class="r">Цена</th>' : ''}${o.match ? '<th>На складе</th>' : ''}${ro ? '' : '<th></th>'}</tr></thead><tbody>
     ${L.map((x, i) => ro ? `<tr><td>${i + 1}</td><td ${key === 'incLines' && isAdmin() && ui.drawer?.kind === 'receipt' && ui.drawer.id ? `data-rcname="${i}" class="rcname" title="Дважды щёлкните, чтобы исправить наименование"` : ''}>${esc(x.name)}</td><td class="r mono">${fmtQty(x.qty)}</td><td>${esc(x.unit)}</td>${o.price ? `<td class="r mono">${x.price ? money(x.price) : ''}</td>` : ''}${o.match ? `<td>${x.stockId && S.stock.find(s => s.id === x.stockId) ? `<a href="#stock" data-act="viewStock" data-id="${x.stockId}">${esc(S.stock.find(s => s.id === x.stockId).name)}</a>` : '<span class="dim">—</span>'}</td>` : ''}</tr>`
-      : `<tr data-lr="${i}" class="${lnMissing(x) ? 'ln-miss' : ''}" ${lnMissing(x) ? `title="${MISS_TITLE}"` : ''}><td>${i + 1}</td><td><textarea class="in lnname" data-ln="${key}|${i}|name" rows="1" data-sugg="stock" autocomplete="off" spellcheck="false" aria-label="Наименование">${esc(x.name)}</textarea></td>
+      : `<tr data-lr="${i}" class="${lnMissing(x) ? 'ln-miss' : ''}" ${lnMissing(x) ? `title="${MISS_TITLE}"` : ''}><td>${i + 1}</td><td><textarea class="in lnname" data-ln="${key}|${i}|name" rows="1" data-sugg="stock" autocomplete="off" spellcheck="false" aria-label="Наименование">${esc(x.name)}</textarea>${tgLbl(i)}</td>
       <td><input class="in mono r" data-ln="${key}|${i}|qty" value="${esc(x.qty ?? '')}" inputmode="decimal" aria-label="Количество"></td>
       <td><input class="in" data-ln="${key}|${i}|unit" value="${esc(x.unit || 'шт')}" aria-label="Единица" style="width:64px"></td>
       ${o.price ? `<td><input class="in mono r" data-ln="${key}|${i}|price" value="${esc(x.price ?? '')}" inputmode="decimal" aria-label="Цена"></td>` : ''}
@@ -2468,8 +2469,8 @@ function linesTable(key, ro){
 }
 const lnSum = key => { const t = sum(ui[key] || [], x => num(x.qty) * num(x.price)); return t ? `Сумма по строкам: <b class="mono">${money(t)}</b>` : ''; };
 const lnInner = key => (ui[key] || []).length ? linesTable(key) : `<p class="dim" style="margin:0">Строк нет — они подставятся из PDF-счёта или добавьте вручную.</p><div><button type="button" class="btn sm" data-act="addLn" data-id="${key}">+ Строка</button></div>`;
-function drawLines(key){ const box = $('ln-' + key); if (box) box.innerHTML = lnInner(key); }
-const cleanLines = L => (L || []).filter(x => String(x.name || '').trim()).map(x => ({ id:x.id || uid(), name:String(x.name).trim(), sku:x.sku || '', unit:String(x.unit || 'шт').trim() || 'шт', qty:num(x.qty), price:num(x.price), sum:num(x.sum) || Math.round(num(x.qty) * num(x.price) * 100) / 100, stockId:x.stockId || null }));
+function drawLines(key){ const box = $('ln-' + key); if (box) box.innerHTML = lnInner(key); if (key === 'invItems' && (ui.invSplits || []).length && $('f-splits') && !(ui.drawer?.id && inv(ui.drawer.id)?.income)) $('f-splits').innerHTML = invSplitsHtml(); }
+const cleanLines = L => (L || []).filter(x => String(x.name || '').trim()).map(x => ({ id:x.id || uid(), name:String(x.name).trim(), sku:x.sku || '', unit:String(x.unit || 'шт').trim() || 'шт', qty:num(x.qty), price:num(x.price), sum:num(x.sum) || Math.round(num(x.qty) * num(x.price) * 100) / 100, stockId:x.stockId || null, ...(x.tgt ? { tgt:x.tgt } : {}) }));
 function vIncView(){
   const q = (ui.iq || '').trim().toLowerCase();
   return `<div class="toolbar"><span data-keep style="display:contents"><input class="in" id="iq" type="search" value="${esc(ui.iq || '')}" placeholder="Номер, поставщик, товар" style="flex:1 1 220px;min-width:0;max-width:360px" aria-label="Поиск по приходам"></span></div>` + vIncomes(q);
@@ -4535,7 +4536,7 @@ document.addEventListener('dblclick', e => { const el = e.target.closest('[data-
   ta.addEventListener('keydown', ev => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); fin(false); } else if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); fin(true); } });
   ta.addEventListener('blur', () => fin(true)); });
 function jobInvBox(j){
-  const L = S.invoices.filter(i => i.jobId === j.id || (j.orderId && i.orderId === j.orderId)).sort((a, b) => (a.status === b.status ? 0 : a.status === 'topay' ? -1 : 1) || String(b.date || '').localeCompare(String(a.date || '')));
+  const L = S.invoices.filter(i => i.jobId === j.id || (j.orderId && i.orderId === j.orderId) || (i.items || []).some(x => x.tgt === 'job:' + j.id || (j.orderId && x.tgt === j.orderId))).sort((a, b) => (a.status === b.status ? 0 : a.status === 'topay' ? -1 : 1) || String(b.date || '').localeCompare(String(a.date || '')));
   const due = sum(L.filter(i => i.status === 'topay'), i => i.amount);
   if (!L.length && !canEdit()) return '';
   return `<div class="box"><div class="ch"><h4>Счета${L.length ? ' · ' + L.length : ''}</h4>${canEdit() ? `<button class="btn sm primary" data-act="newInvoice" data-id="job:${j.id}">+ Счёт</button>` : ''}</div>
@@ -8786,7 +8787,7 @@ function openDrawer(kind, id, ctx){ const full = kind === 'wdo' || (isWorker() &
   $('drawer').classList.toggle('jobwin', (kind === 'job' && ctx !== 'full') || kind === 'prodWin' || kind === 'jobForm' || kind === 'm15' || kind === 'jobToCp' || kind === 'writeoff' || kind === 'jobPlan' || (['writeoff', 'orderProduct', 'catEdit', 'product'].includes(kind) && !!ui.drawerBack && WIN(ui.drawerBack.kind)));   /* a new work — the same window as an opened one */ const whole = (kind === 'job' && ctx === 'full') || kind === 'refView' || kind === 'eqCard' || kind === 'helpDoc';
   if (kind === 'ipContract' || kind === 'ipInvoice') $('drawer').classList.add('wide'); $('drawer').classList.toggle('whole', whole); $('scrim').classList.toggle('whole', whole); $('drawer').classList.toggle('full', full); $('scrim').classList.toggle('full', full); $('drawer').classList.toggle('wide', kind === 'dev' || kind === 'devForm' || kind === 'writeoff' || kind === 'acctImport' || kind === 'income' || kind === 'receipt' || kind === 'invoiceForm' || kind === 'jobReport' || kind === 'jobDone' || kind === 'catEdit' || kind === 'catalog');
   if (kind === 'jobForm') { const j = id && jobOf(id); ui.jPlaces = j ? (j.places || []).map(x => ({ ...x })) : []; }
-  if (kind === 'invoiceForm') { ui.supAuto = null; const i = id && inv(id); ui.invItems = i ? (i.items || []).map(x => ({ ...x })) : []; ui.invInn = i?.supplierInn || ''; }
+  if (kind === 'invoiceForm') { ui.supAuto = null; const i = id && inv(id); ui.invItems = i ? (i.items || []).map(x => ({ ...x })) : []; ui.invInn = i?.supplierInn || ''; ui.invSplits = i ? (i.splits || []).map(x => ({ ...x })) : []; ui.invMain = ''; }
   if (kind === 'income') { const i = inv(id), pt = !!i?.income?.partial; ui.incEdo = false; ui.incWb = i && (!i.income || pt) ? { supplier: i.supplier } : null; ui.incLines = i ? (pt ? incRest(i) : (i.items || []).map(x => ({ ...x }))) : []; if (pt && !ui.incLines.length) ui.incLines = [{ id:uid(), name:'', qty:'', unit:'шт', price:'' }]; if (i && !i.income && !ui.incLines.length) ui.incLines = [{ id:uid(), name:'', qty:'', unit:'шт', price:'' }]; }
   if (kind === 'receipt' && !id) { ui.incWb = null; ui.incLines = [{ id:uid(), name:'', qty:'', unit:'шт', price:'' }]; } ui.drawer = { kind, id, ctx }; fdOpen(); ui.armed = null; $('scrim').hidden = false; $('drawer').hidden = false; renderDrawer(); fdApply(); if (kind === 'order') custHint();
   // «Выполнить»: start at the top, at the first photo — focusing the first field would scroll down to «Не работает» and «Закрыть точку»
@@ -8810,6 +8811,46 @@ const invForLabel = i => INV_FOR[i?.forKind] ? INV_FOR[i.forKind] + (i.forNote ?
 function invForNote(){ const k = ($('f-ord')?.value || '').startsWith('for:') ? $('f-ord').value.slice(4) : '', w = $('f-forbox'); if (!w) return;
   w.hidden = !(k === 'dev' || k === 'other'); $('f-forlbl').textContent = k === 'dev' ? 'Какое изделие разрабатывается' : 'Что именно закупается'; $('f-fornote').required = !w.hidden;
   $('f-fornote').setAttribute('list', k === 'dev' ? 'f-devlist' : ''); }
+/* an invoice for several purchases: the main «Закупка для» takes the lines not given to the others; the others — by the numbers of
+   the lines (1,3,5-7) */
+const invTgtName = k => !k ? '' : k.startsWith('for:') ? (INV_FOR[k.slice(4)] || '') : k.startsWith('job:') ? (jobOf(k.slice(4))?.title || 'работа') : ord(k) ? ordName(ord(k)) : 'заказ';
+function parsePos(s, n){ const out = new Set();
+  for (const t of String(s || '').split(/[,;\s]+/).filter(Boolean)) { const m = /^(\d+)(?:-(\d+))?$/.exec(t); if (!m) return { err: `не понятно «${t}» — номера через запятую, с какой по какую — через «-», например 1,3,5-7` };
+    let a = +m[1], b = m[2] ? +m[2] : a; if (a > b) [a, b] = [b, a]; if (a < 1 || b > n) return { err: `нет позиции ${b > n ? b : a} — в счёте строк: ${n}` }; for (let k = a; k <= b; k++) out.add(k); }
+  return out.size ? { set: out } : { err: 'не указаны номера позиций' }; }
+const posTxt = L => { const a = [...L].sort((x, y) => x - y), out = []; for (let k = 0; k < a.length; k++) { let e = k; while (e + 1 < a.length && a[e + 1] === a[e] + 1) e++; out.push(e > k + 1 ? a[k] + '-' + a[e] : e > k ? a[k] + ',' + a[e] : String(a[k])); k = e; } return out.join(','); };
+function invSplitMap(){ const n = (ui.invItems || []).length, main = $('f-ord')?.value ?? ui.invMain ?? '', map = Array(n).fill(main), errs = [], seen = new Map();
+  (ui.invSplits || []).forEach((x, k) => { const r = parsePos(x.pos, n); if (r.err) { errs.push(`«${invTgtName(x.key)}»: ${r.err}`); return; }
+    r.set.forEach(p => { if (seen.has(p) && seen.get(p) !== k) errs.push(`позиция ${p} указана и для «${invTgtName(ui.invSplits[seen.get(p)].key)}», и для «${invTgtName(x.key)}»`); seen.set(p, k); map[p - 1] = x.key; }); });
+  if (!main && map.some(x => !x)) errs.push('не выбрана основная «Закупка для»');
+  return { map, errs }; }
+function invSplitsHtml(){ const S2 = ui.invSplits || [];
+  if (!S2.length) return `<button type="button" class="btn sm" data-act="invSplitAdd" title="Счёт на несколько работ: указать для части позиций другую «Закупка для»">＋ Ещё «Закупка для» (на часть позиций)</button>`;
+  const { map, errs } = invSplitMap(), main = $('f-ord')?.value ?? ui.invMain ?? '', mp = map.map((k, i) => k === main ? i + 1 : 0).filter(Boolean);
+  return `<div class="box" style="margin:0;padding:10px"><b>Счёт на несколько закупок</b>
+    <ul class="stlist" style="margin:6px 0"><li>${esc(invTgtName(main) || 'основная — не выбрана')} <span class="dim">(основная, выбрана выше) — позиции: ${mp.length ? posTxt(mp) : '<b class="bad-t">нет</b>'}</span></li>
+    ${S2.map((x, k) => `<li>${esc(invTgtName(x.key))}${x.note ? ': ' + esc(x.note) : ''} <span class="dim">— позиции: ${esc(x.pos)}</span> <button type="button" class="btn sm ghost" data-act="invSplitEdit" data-id="${k}">✎</button><button type="button" class="btn sm ghost" data-act="invSplitDel" data-id="${k}" aria-label="Убрать">✕</button></li>`).join('')}</ul>
+    ${errs.length ? `<p class="bad-t" style="margin:0 0 6px">⚠ ${esc(errs.join('; '))}</p>` : mp.length ? '<p class="ok-t" style="margin:0 0 6px">✓ Все позиции номенклатуры распределены</p>' : ''}
+    <button type="button" class="btn sm" data-act="invSplitAdd">＋ Ещё «Закупка для»</button></div>`; }
+const invSplitsRo = i => (i.splits || []).length ? `<div class="box" style="margin:0;padding:10px"><b>Счёт на несколько закупок</b><ul class="stlist" style="margin:6px 0">${[...new Set((i.items || []).map(x => x.tgt).filter(Boolean))].map(k => `<li>${esc(invTgtName(k))} — позиции: ${posTxt((i.items || []).map((x, n) => x.tgt === k ? n + 1 : 0).filter(Boolean))}</li>`).join('')}</ul></div>` : '';
+function invSplitsRedraw(){ const b = $('f-splits'), i = ui.drawer?.id && inv(ui.drawer.id); if (b && !i?.income) b.innerHTML = invSplitsHtml(); if ($('ln-invItems')) drawLines('invItems'); if (ui.drawer?.kind === 'invoiceForm') fdSave(); }
+function invSplitOpen(k){ const x = k != null ? ui.invSplits[k] : { key: '', note: '', pos: '' }, n = (ui.invItems || []).length;
+  if (!n) return toast('Сначала добавьте строки счёта');
+  document.getElementById('splDlg')?.remove(); const dl = document.createElement('dialog'); dl.id = 'splDlg'; dl.className = 'jpdlg';
+  dl.innerHTML = `<form method="dialog"><h3 style="margin:0 0 8px">${k != null ? 'Изменить' : 'Ещё'} «Закупка для»</h3>
+    <label style="display:flex;flex-direction:column;gap:4px">Закупка для<select class="in" id="spl-key">${invTargetOpts(null, x.key)}</select></label>
+    <label style="display:flex;flex-direction:column;gap:4px;margin-top:8px" id="spl-nbox">Что именно / какое изделие<input class="in" id="spl-note" value="${esc(x.note || '')}"></label>
+    <label style="display:flex;flex-direction:column;gap:4px;margin-top:8px">Номера позиций номенклатуры (строк счёта: ${n})<input class="in mono" id="spl-pos" value="${esc(x.pos || '')}" placeholder="например: 1,3,5-7" autocomplete="off"></label>
+    <small class="dim">Через запятую; с какой по какую — через «-»: «1-5» — с 1 по 5 позицию. Остальные позиции останутся за основной «Закупка для».</small>
+    <p class="bad-t" id="spl-err" style="margin:6px 0 0"></p>
+    <div class="row-g" style="margin-top:10px"><button class="btn primary" value="ok">Сохранить</button><button class="btn ghost" value="cancel" formnovalidate>Отмена</button></div></form>`;
+  document.body.appendChild(dl);
+  const nb = () => { const v = dl.querySelector('#spl-key').value; dl.querySelector('#spl-nbox').hidden = !['for:dev', 'for:other'].includes(v); }; nb(); dl.querySelector('#spl-key').addEventListener('change', nb);
+  dl.querySelector('form').addEventListener('submit', e => { if (e.submitter?.value !== 'ok') return; const key = dl.querySelector('#spl-key').value, pos = dl.querySelector('#spl-pos').value.trim(), note = dl.querySelector('#spl-note').value.trim(), er = dl.querySelector('#spl-err');
+    const bad = !key ? 'Выберите, для чего закупка' : key === ($('f-ord')?.value || '') ? 'Это основная «Закупка для» — выберите другую' : (ui.invSplits || []).some((y, m) => m !== k && y.key === key) ? 'Эта «Закупка для» уже добавлена — измените её позиции' : ['for:dev', 'for:other'].includes(key) && !note ? 'Укажите, что именно закупается' : parsePos(pos, n).err || '';
+    if (bad) { e.preventDefault(); er.textContent = bad; return; }
+    const y = { key, pos: posTxt(parsePos(pos, n).set), ...(['for:dev', 'for:other'].includes(key) ? { note } : {}) }; if (k != null) ui.invSplits[k] = y; else (ui.invSplits ||= []).push(y); });
+  dl.addEventListener('close', () => { dl.remove(); invSplitsRedraw(); }); dl.showModal(); }
 function invTargetOpts(i, ctx){
   const cj = String(ctx || '').startsWith('job:') ? jobOf(String(ctx).slice(4)) : null;
   const sel = i ? (INV_FOR[i.forKind] ? 'for:' + i.forKind : i.orderId || (i.jobId ? 'job:' + i.jobId : '')) : cj ? (cj.orderId && ord(cj.orderId) ? cj.orderId : 'job:' + cj.id) : ctx;
@@ -9334,7 +9375,7 @@ function renderDrawer(){
     const col = d.ctx === 'jobs' ? 'jobs' : 'orders', src = col === 'jobs' ? jobOf(d.id) : ord(d.id); if (!src) return closeDrawer();
     const o = col === 'jobs' ? jobWoDoc(src) : src;
     // posted invoices of the work not yet in «Список на весь объём работы» (posted before this was made) — taken in once, at the opening
-    if (canEdit() && !(ui.wofAuto ||= {})[src.id] && S.invoices.some(i => i.income && !INV_FOR[i.forKind] && (col === 'jobs' ? i.jobId === src.id : !i.jobId && i.orderId === src.id) && !(src.woInv || []).includes(i.id))) { ui.wofAuto[src.id] = 1; setTimeout(() => wofFromInv(src.id, true, col), 0); }
+    if (canEdit() && !(ui.wofAuto ||= {})[src.id] && S.invoices.some(i => i.income && !INV_FOR[i.forKind] && ((col === 'jobs' ? i.jobId === src.id : !i.jobId && i.orderId === src.id) || (i.income.lines || []).some(x => x.tgt === (col === 'jobs' ? 'job:' : '') + src.id)) && !(src.woInv || []).includes(i.id))) { ui.wofAuto[src.id] = 1; setTimeout(() => wofFromInv(src.id, true, col), 0); }
     ui.woMap = ui.woMap || { ...((src.woDraft && src.woDraft.map) || o.woMap || {}) };
     const L = writeoffLines(o, ui.woMap), A = META.acct, bad = L.filter(x => x.source !== 'acct'), ed = canEdit();
     const dirty = JSON.stringify(ui.woMap) !== JSON.stringify(o.woMap || {});
@@ -9527,6 +9568,7 @@ function renderDrawer(){
         <small class="dim" style="font-size:12px">Из счёта в PDF, на картинке или в Excel номер, сумма, дата, поставщик и строки подставятся сами — проверьте их.</small></label>
       <div class="wide" id="f-parse" hidden></div>
       <label class="wide">Закупка для<select class="in" id="f-ord" required>${invTargetOpts(i, d.ctx)}</select></label>
+      <div class="wide" id="f-splits">${i?.income ? invSplitsRo(i) : invSplitsHtml()}</div>
       <label class="wide" id="f-forbox" ${i?.forKind === 'dev' || i?.forKind === 'other' ? '' : 'hidden'}><span id="f-forlbl">${i?.forKind === 'dev' ? 'Какое изделие разрабатывается' : 'Что именно закупается'}</span><input class="in" id="f-fornote" value="${v(i,'forNote')}" autocomplete="off" ${i?.forKind === 'dev' ? 'list="f-devlist"' : ''}>
         <datalist id="f-devlist">${[...new Set([...(DEVS || []).map(x => x.title || x.name), ...(S.products || []).map(x => x.name)].filter(Boolean))].slice(0, 500).map(n => `<option value="${esc(n)}"></option>`).join('')}</datalist></label>
       <label>Номер счёта<input class="in" id="f-num" value="${v(i,'number')}" required></label>
@@ -9932,6 +9974,7 @@ function renderDrawer(){
       <div><span class="chip ${cc}">${cl}</span>${exTag(i)}</div>
       <dl class="kv">
         ${INV_FOR[i.forKind] ? `<dt>Закупка для</dt><dd>${esc(invForLabel(i))}</dd>` : ''}${INV_FOR[i.forKind] ? '' : o || !invJob(i) ? `<dt>Заказ</dt><dd><a href="#orders" data-act="gotoOrder" data-id="${i.orderId}">${esc(o ? o.number+' · '+o.title : '—')}</a></dd>` : ''}${invJob(i) ? `<dt>Работа</dt><dd><a href="#works" data-act="openJob" data-id="${invJob(i).id}">${esc(invJob(i).title)}</a></dd>` : ''}
+        ${(i.splits || []).length ? `<dt>Закупка по позициям</dt><dd>${invSplitsRo(i)}</dd>` : ''}
         <dt>Поставщик</dt><dd>${esc(i.supplier)}</dd>
         <dt>Назначение</dt><dd>${esc(i.purpose||'—')}</dd>
         <dt>Сумма</dt><dd class="mono"><b>${money(i.amount)}</b></dd>
@@ -10032,7 +10075,7 @@ function parsePaste(text){
    is opened again: a banner «✎ Черновик» and «Вернуть как было»; «Сохранить» (a successful submit) drops the draft */
 let FD = null, fdT = null;
 const FD_SKIP = new Set(['acctImport', 'addrImport', 'dtAssign', 'wdo', 'staffMark']);
-const FD_UI = { m15: ['m15Lines', 'm15Vat'], jobToCp: ['m15Lines'], receipt: ['incLines'] };
+const FD_UI = { m15: ['m15Lines', 'm15Vat'], jobToCp: ['m15Lines'], receipt: ['incLines'], invoiceForm: ['invItems', 'invSplits'] };
 async function fdLoad(){ try { FD = (await api('GET', '/api/drafts')).drafts || {}; } catch(e) { FD = {}; } }
 const fdKeyOf = dr => dr ? [dr.kind, dr.id ?? '', dr.ctx == null ? '' : typeof dr.ctx === 'string' ? dr.ctx : JSON.stringify(dr.ctx)].join(':') : '';
 function fdOpen(){ const dr = ui.drawer; ui.fdKey = dr && !FD_SKIP.has(dr.kind) ? fdKeyOf(dr) : ''; const x = ui.fdKey && !ui.fdSubmitting && FD?.[ui.fdKey];
@@ -10357,7 +10400,13 @@ async function onSubmit(e){
       if (ui.invInn) data.supplierInn = ui.invInn;
       const old = d.id && inv(d.id);
       if (!old?.income) {
-        const L = cleanLines(ui.invItems);
+        // several «Закупка для»: each line gets its own; every line must have one, the main one — at least one line
+        let src = ui.invItems || [];
+        if ((ui.invSplits || []).length) { const { map, errs } = invSplitMap(); if (errs.length) return fail(errs.join('; ') + '.');
+          if (!map.includes(tv)) return fail(`Для «${invTgtName(tv)}» не осталось позиций — уберите одну из дополнительных «Закупка для» или выберите другую основную.`);
+          src = src.map((x, k) => ({ ...x, tgt: map[k] })); data.splits = ui.invSplits.map(x => ({ ...x })); }
+        else { src = src.map(({ tgt, ...x }) => x); data.splits = []; }
+        const L = cleanLines(src);
         if (L.some(x => !(x.qty > 0))) return fail('Укажите количество во всех строках счёта или удалите пустые строки.');
         data.items = L;
       }
@@ -10867,6 +10916,9 @@ async function act(el){
       if (ui.jpClip) { const j = jobOf(jid); if (!j) return; const P = jpOf(j); P.cells[rid + '|' + dd] = JSON.parse(JSON.stringify(ui.jpClip)); return jpSave(j, P, () => toast('Вставлено: ' + fmtD(dd))); }
       return jpCellOpen(jid, rid, dd); }
     case 'jpPasteEnd': ui.jpClip = null; return renderDrawer();
+    case 'invSplitAdd': return invSplitOpen(null);
+    case 'invSplitEdit': return invSplitOpen(Number(id));
+    case 'invSplitDel': ui.invSplits.splice(Number(id), 1); return invSplitsRedraw();
     case 'wofFromInv': { const [c, x] = id.includes('|') ? id.split('|') : ['jobs', id]; return wofFromInv(x, false, c); }
     case 'jpClose': { const j = jobOf(id); if (!j) return; if (!confirm(`Закрыть (отметить выполненными) все начавшиеся по ${fmtD(today())} задачи сотрудникам из планирования работы «${j.title}»?`)) return;
       try { const r = await api('POST', `/api/jobs/${j.id}/plan-close`); await refresh(); renderDrawer(); toast(r.closed ? `Закрыто задач: ${r.closed}` : 'Открытых задач по планированию нет'); } catch(e) { toast(errText(e)); } return; }
@@ -11606,7 +11658,7 @@ document.addEventListener('change', async e => {
   if (t.id === 'wOrd') { ui.wOrd = t.value; return render(); }
   if (t.id === 'jW') { ui.jW = t.value; return render(); }
   if (t.id === 'payOrd') { ui.payOrd = t.value; return render(); }
-  if (t.id === 'f-ord') invForNote();
+  if (t.id === 'f-ord') { invForNote(); ui.invMain = t.value; invSplitsRedraw(); }
   if (t.id === 'planOrd') { ui.planOrd = t.value; return render(); }
   if (t.dataset.sec && !t.dataset.top) { t.closest('.secg')?.querySelectorAll('[data-top]').forEach(x => { x.disabled = !t.checked; }); return; }
   if (t.name === 'o-type') { const b = $('o-secs'); if (b) b.hidden = t.value !== 'all'; return; }
