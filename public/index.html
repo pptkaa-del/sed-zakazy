@@ -925,6 +925,18 @@ table.wo tr.short td{background:var(--bad-soft);color:var(--bad)}table.wo tr.acc
 .upop .tlabel{padding:6px 10px 2px;font-size:12px;color:var(--ink-2)}
 
 /* Map */
+/* «На весь экран» of «Карта объектов»: the bars on top, the list at the left edge, the map in the middle, the panel at the right edge */
+#dtView.dtfull{position:fixed;inset:0;z-index:15;background:var(--paper,#fff);padding:10px 12px;display:flex;flex-direction:column;gap:8px;overflow:hidden;margin:0;max-width:none}
+#dtView.dtfull[hidden]{display:none}
+#dtView.dtfull>.toolbar,#dtView.dtfull>.dtbar{flex:none;margin:0}
+#dtView.dtfull .dtgrid{flex:1;min-height:0;grid-template-columns:260px minmax(0,1fr) 300px;align-items:stretch}
+#dtView.dtfull .dtgrid .plist,#dtView.dtfull .dtside{max-height:none;height:100%;overflow:auto;grid-column:auto;grid-row:auto;order:0}
+#dtView.dtfull .dtmapcol{display:flex;flex-direction:column;min-height:0;order:0}
+#dtView.dtfull #dtmap{flex:1;height:auto;min-height:0}
+#dtView.dtfull #dtLegend{flex:none}
+body.dtfull-on{overflow:hidden}
+body:has(#w98bar:not([hidden])) #dtView.dtfull{bottom:30px}   /* the taskbar of «Windows 98» stays visible */
+@media (max-width:900px){#dtView.dtfull .dtgrid{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}#dtView.dtfull .dtgrid .plist{display:none}#dtView.dtfull .dtside{height:auto;max-height:35vh}}
 #dtmap{height:calc(100vh - 290px);min-height:420px;border-radius:12px;border:1px solid var(--rule);background:var(--mute-soft);z-index:0}
 .dtbar{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0 0 12px;padding:10px 14px;border-radius:10px;background:var(--info-soft);color:var(--info);font-size:14px}.dtbar b{color:var(--ink)}
 .dtrad{position:relative}.dtrad summary{list-style:none;cursor:pointer}.dtrad summary::-webkit-details-marker{display:none}
@@ -2032,7 +2044,7 @@ function render(){
   $('payBadge').hidden = !n; $('payBadge').textContent = n;
   const V = $('view');
   const onMap = ui.view === 'map', onDt = ui.view === 'dt', onW = ui.view === 'wwork' || ui.view === 'wdone';
-  V.hidden = onMap || onDt || onW; $('mapView').hidden = !onMap; $('dtView').hidden = !onDt; $('wView').hidden = !onW;
+  V.hidden = onMap || onDt || onW; $('mapView').hidden = !onMap; $('dtView').hidden = !onDt; $('wView').hidden = !onW; document.body.classList.toggle('dtfull-on', onDt && !!ui.dtFull);
   if (mode === 'loading') { V.hidden = false; $('mapView').hidden = true; $('dtView').hidden = true; $('wView').hidden = true; V.innerHTML = `<div class="empty"><h3>Загружаем данные…</h3>Подключаемся к общему хранилищу.</div>`; return; }
   const changed = lastView !== ui.view || ui.animNext; lastView = ui.view; ui.animNext = false;
   if (onMap) { V.innerHTML = ''; if (changed) animateView($('mapView')); return renderMap(); }
@@ -4004,6 +4016,7 @@ function jpCellOpen(jid, rid, dd){
   dl.showModal();
 }
 const jpClipTxt = c => [...(jpTime(c) ? ['🕘 ' + jpTime(c)] : []), ...(c.people || []).map(jpShort), ...(c.cps || []).map(cpName), ...(c.equip || [])].join(', ') + (c.comment ? ` · «${c.comment.slice(0, 40)}»` : '') || 'пусто';
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && ui.dtFull && ui.view === 'dt' && $('drawer').hidden && !document.querySelector('dialog[open]')) { ui.dtFull = false; renderDt(); setTimeout(() => dtMap && dtMap.invalidateSize(), 60); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && ui.jpClip && ui.drawer?.kind === 'jobPlan' && !document.getElementById('jpDlg')) { ui.jpClip = null; renderDrawer(); } });
 document.addEventListener('change', e => { const t = e.target; if (!t?.dataset?.jp || !/^jp-(from|to)$/.test(t.id)) return; const j = jobOf(t.dataset.jp); if (!j || !t.value) return; const P = jpOf(j);
   if (t.id === 'jp-from') { const len = jpRange(P).days.length; P.from = t.value; if (!P.to || P.to < t.value) P.to = jpAdd(t.value, len - 1); } else { P.to = t.value; if (P.from && P.from > t.value) P.from = t.value; }
@@ -4893,7 +4906,9 @@ function renderDt(){
     : `<span>Точек пока нет. ${ed ? 'Загрузите Excel с номерами объектов и координатами.' : 'Их загружает менеджер или администратор.'}</span>`;
   const R = ui.dtR || M.radius || { road:35, bridge:20 };
   const JW = ui.dtJob && jobOf(ui.dtJob), have = new Set(P.map(p => p.no)), off = JW ? (JW.places || []).filter(x => x.dtNo && !have.has(x.dtNo)).length : 0;
+  $('dtView').classList.toggle('dtfull', !!ui.dtFull); document.body.classList.toggle('dtfull-on', !!ui.dtFull);
   $('dtTools').innerHTML = `
+    <button class="btn sm ${ui.dtFull ? 'primary' : ''}" data-act="dtFull" title="${ui.dtFull ? 'Выйти из полноэкранного режима (Esc)' : 'Карта на весь экран — фильтры, действия, список и панель остаются'}">${ui.dtFull ? '✕ Свернуть' : '⛶ На весь экран'}</button>
     <span data-keep style="display:contents"><input class="in" id="dtq" type="search" aria-label="Поиск по номеру объекта" value="${esc(ui.dtQ || '')}" style="flex:0 1 200px;min-width:0"></span>
     ${(() => { const MJ = S.jobs.filter(isMount), nf = dtFreeNos().size; return `<select class="f dtjob" id="dtJob" aria-label="Показать точки работы">${nf || !MJ.length ? `<option value="_free" ${ui.dtJob === '_free' ? 'selected' : ''}>🆕 Новые точки (не в работах) — ${nf} т.</option>` : ''}${MJ.map(j => `<option value="${j.id}" ${ui.dtJob === j.id ? 'selected' : ''}>${esc(j.title)} — ${(j.places || []).length} т.${j.status === 'done' ? ' (выполнена)' : ''}</option>`).join('')}</select>`; })()}
     ${P.length ? (() => { const types = ['road', 'mkad', 'ttk', 'bridge', ...(cnt('other') ? ['other'] : [])], on = types.filter(k => DT_SHOW[k]).length, nOn = ['none', ...Object.keys(DT_NEED)].filter(k => DT_SHOW['n_' + k] !== false).length;
@@ -10916,6 +10931,7 @@ async function act(el){
       if (ui.jpClip) { const j = jobOf(jid); if (!j) return; const P = jpOf(j); P.cells[rid + '|' + dd] = JSON.parse(JSON.stringify(ui.jpClip)); return jpSave(j, P, () => toast('Вставлено: ' + fmtD(dd))); }
       return jpCellOpen(jid, rid, dd); }
     case 'jpPasteEnd': ui.jpClip = null; return renderDrawer();
+    case 'dtFull': ui.dtFull = !ui.dtFull; renderDt(); setTimeout(() => dtMap && dtMap.invalidateSize(), 60); return;
     case 'invSplitAdd': return invSplitOpen(null);
     case 'invSplitEdit': return invSplitOpen(Number(id));
     case 'invSplitDel': ui.invSplits.splice(Number(id), 1); return invSplitsRedraw();
