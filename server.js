@@ -271,7 +271,7 @@ function woFullInvSync(jid, user, dropInv){
     for (const ln of (inv.income.lines || [])) { const q = Number(ln.qty); if (!newParts.has(pk(ln)) || !(q > 0) || !ln.name) continue;
       const sid = ln.stockId && db.stock[ln.stockId] ? ln.stockId : null; add.push({ id: newId(), stockId: sid, name: sid ? db.stock[sid].name : String(ln.name).slice(0, 300), unit: String((sid && db.stock[sid].unit) || ln.unit || 'шт').slice(0, 20), qty: r3(q), inv: iid }); } }
   j.woInv = [...src]; if (j.woFull) delete j.woFull.fromInv; if (!n && !add.length) return 0;
-  F.lines.push(...add);
+  F.lines.push(...add); delete j.woReady;
   if (j.woDraft && Array.isArray(j.woDraft.full)) j.woDraft.full.push(...add.map(x => ({ ...x, qty: String(x.qty), per: '' })));
   if (F.lines.length) j.woFull = { ...F, at: F.at || new Date().toISOString(), by: F.by || user.id }; else delete j.woFull;
   if (j.writeoff && j.writeoff.applied) woApply('jobs', jid, j.woMap || {}, user);
@@ -2659,7 +2659,7 @@ async function apiInner(req, res, url) {
       it.acctQty = r3((Number(it.acctQty) || 0) + q); if (real) it.qty = r3((Number(it.qty) || 0) + q); it.moves = Array.isArray(it.moves) ? it.moves : [];
       it.moves.push({ id: newId(), type: 'wo', qty: -q, ...(real ? { real: -q } : {}), acct: true, acctBalance: it.acctQty, balance: Number(it.qty) || 0, orderId: p[1] === 'orders' ? p[2] : (target.orderId || null), note: 'Отмена списания по ' + what, by: user.id, at });
       it.updatedAt = at; it.updatedBy = user.id; n++; }
-    target.woCancelled = { at, by: user.id, was: target.writeoff.at }; delete target.writeoff; saveDb();
+    target.woCancelled = { at, by: user.id, was: target.writeoff.at }; delete target.writeoff; delete target.woReady; saveDb();
     return send(res, 200, { ok: true, returned: n, rev: db.rev });
   }
   if ((p[1] === 'orders' || p[1] === 'jobs') && p[3] === 'writeoff' && m === 'POST') {
@@ -2668,8 +2668,22 @@ async function apiInner(req, res, url) {
     const b = await readJsonBody(req), map = {};
     for (const [k, v] of Object.entries(b.map || {})) if (/^(id|n):/.test(k) && db.stock[v]) map[k] = v;
     const r = woApply(p[1], p[2], map, user); if (r.error) return fail(res, 400, r.error);
+    delete db[p[1]][p[2]].woReady;   // changed — to be marked ready again
     saveDb();
     return send(res, 200, { ok: true, writeoff: r.writeoff, rev: db.rev });
+  }
+  /* «Готов к выгрузке»: the list is saved (written off the accounting warehouse) and given to the accountant — only then «Скачать для 1С»
+     and the list in «Учётка → Списание материалов» for the accountant; any change of the list takes the mark away */
+  if ((p[1] === 'orders' || p[1] === 'jobs') && p[3] === 'woready' && (m === 'POST' || m === 'DELETE')) {
+    if (!canEdit(user)) return fail(res, 403, 'Отметить готовность может администратор или руководитель');
+    const x = db[p[1]] && db[p[1]][p[2]]; if (!x) return fail(res, 404, p[1] === 'jobs' ? 'Работа не найдена' : 'Заказ не найден');
+    if (m === 'DELETE') { delete x.woReady; saveDb(); return send(res, 200, { ok: true, rev: db.rev }); }
+    if (!woFullOn(x)) return fail(res, 400, 'Сначала составьте и сохраните список на весь объём');
+    const b = await readJsonBody(req) || {}, map = {};
+    for (const [k, v] of Object.entries(b.map || {})) if (/^(id|n):/.test(k) && db.stock[v]) map[k] = v;
+    const r = woApply(p[1], p[2], map, user); if (r.error) return fail(res, 400, r.error);
+    x.woReady = { at: new Date().toISOString(), by: user.id }; saveDb();
+    return send(res, 200, { ok: true, writeoff: r.writeoff, woReady: x.woReady, rev: db.rev });
   }
   /* the draft of a write-off list: kept on every change until «Сохранить»; «Вернуть как было» deletes it.
      full — the lines «на весь объём» being edited (orders), map — the replaced nomenclature */
@@ -2694,6 +2708,7 @@ async function apiInner(req, res, url) {
   if ((p[1] === 'orders' || p[1] === 'jobs') && p[3] === 'wofull' && (m === 'PUT' || m === 'DELETE')) {
     if (!canEdit(user)) return fail(res, 403, 'Список для списания ведёт администратор или руководитель');
     const o = db[p[1]] && db[p[1]][p[2]]; if (!o) return fail(res, 404, p[1] === 'jobs' ? 'Работа не найдена' : 'Заказ не найден');
+    delete o.woReady;   // the list changes — to be marked ready again
     if (m === 'DELETE') { delete o.woFull; if (o.woDraft) { delete o.woDraft.full; if (!o.woDraft.map) delete o.woDraft; } saveDb(); return send(res, 200, { ok: true, rev: db.rev }); }
     const b = await readJsonBody(req), lines = [];
     for (const [i, x] of (Array.isArray(b.lines) ? b.lines : []).slice(0, 1000).entries()) {
@@ -2724,6 +2739,7 @@ async function apiInner(req, res, url) {
   if ((p[1] === 'orders' || p[1] === 'jobs') && p[3] === 'writeoff.xlsx' && m === 'GET') {
     const o = woDoc(p[1], p[2]);
     if (!o) return fail(res, 404, 'Не найдено');
+    if (!o.woReady) return fail(res, 403, 'Список ещё не готов к выгрузке — нажмите «Готов к выгрузке» в списке для списания');
     const buf = writeoffXlsx(o);
     const name = `Списание ${/^работа/.test(o.number || '') ? '' : o.number || ''} ${o.title || ''}`.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 90) + '.xlsx';
     res.writeHead(200, { ...SEC_HEADERS, 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -3926,7 +3942,8 @@ const woDoc = (col, id) => { const x = db[col] && db[col][id]; if (!x) return nu
 const woTaken = o => { const t = {}; if (o && o.writeoff && o.writeoff.applied) for (const L of o.writeoff.lines || []) if (L.stockId) t[L.stockId] = r3((t[L.stockId] || 0) + (Number(L.qty) || 0)); return t; };
 // the write-off list «на весь объём» of an order: when it has lines the products of the order are not counted
 const woFullOn = o => !!(o && o.woFull && Array.isArray(o.woFull.lines) && o.woFull.lines.length);
-const woProducts = o => woFullOn(o) ? [{ name: 'Весь объём', qty: 1, components: o.woFull.lines }] : (o.products || []);
+// the write-off list is made only «на весь объём» (of a work and of a production order) — the materials and the products are not written off
+const woProducts = o => woFullOn(o) ? [{ name: 'Весь объём', qty: 1, components: o.woFull.lines }] : [];
 /* writes the list off the books: the difference with what was written off before goes as a move of every position;
    short lines — as much as there is on the books */
 function woApply(col, id, map, user) {
