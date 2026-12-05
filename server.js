@@ -258,14 +258,15 @@ const waybillLabel = (wb, sup) => `накладной № ${wb.number || '—'}$
 /* «Список на весь объём работы» from the posted invoices of the work: the lines of every posted invoice whose «Закупка для» is this work
    are added to the list once (marked with the invoice, can be changed after); a cancelled receipt takes its
    lines away. The draft being edited gets them too; a saved write-off follows the list. */
-const invJobId = inv => !inv || INV_FOR[inv.forKind] ? null : inv.jobId && db.jobs[inv.jobId] ? inv.jobId : null;
-function woFullInvSync(jid, user, dropInv){
-  const j = db.jobs[jid]; if (!j) return 0; let n = 0;
+// the list the invoice goes to: of the work («Закупка для» — a work) or of the production order («Закупка для» — an order)
+const invTarget = inv => !inv || INV_FOR[inv.forKind] ? null : inv.jobId && db.jobs[inv.jobId] ? 'jobs|' + inv.jobId : inv.orderId && db.orders[inv.orderId] ? 'orders|' + inv.orderId : null;
+function woFullInvSync(jid, user, dropInv, col = 'jobs'){
+  const j = db[col] && db[col][jid]; if (!j) return 0; let n = 0;
   const F = j.woFull ? { ...j.woFull, lines: [...(j.woFull.lines || [])] } : { lines: [] }, src = new Set([...(j.woInv || []), ...(F.fromInv || [])]), add = [];   // woInv: the invoices taken in (kept when the list is deleted)
   delete F.fromInv;
   if (dropInv) { const was = F.lines.length; F.lines = F.lines.filter(x => x.inv !== dropInv); n = was - F.lines.length; [...src].forEach(k => { if (k === dropInv || k.startsWith(dropInv + ':')) src.delete(k); });
     if (j.woDraft && Array.isArray(j.woDraft.full)) j.woDraft.full = j.woDraft.full.filter(x => x.inv !== dropInv); }
-  for (const [iid, inv] of Object.entries(db.invoices || {})) { if (!inv.income || invJobId(inv) !== jid) continue;
+  for (const [iid, inv] of Object.entries(db.invoices || {})) { if (!inv.income || invTarget(inv) !== col + '|' + jid) continue;
     const pk = ln => ln.part ? iid + ':' + ln.part : iid;   // each waybill (part) of the invoice is taken once
     const newParts = new Set((inv.income.lines || []).map(pk).filter(k => !src.has(k))); if (!newParts.size) continue; newParts.forEach(k => src.add(k));
     for (const ln of (inv.income.lines || [])) { const q = Number(ln.qty); if (!newParts.has(pk(ln)) || !(q > 0) || !ln.name) continue;
@@ -274,7 +275,7 @@ function woFullInvSync(jid, user, dropInv){
   F.lines.push(...add); delete j.woReady;
   if (j.woDraft && Array.isArray(j.woDraft.full)) j.woDraft.full.push(...add.map(x => ({ ...x, qty: String(x.qty), per: '' })));
   if (F.lines.length) j.woFull = { ...F, at: F.at || new Date().toISOString(), by: F.by || user.id }; else delete j.woFull;
-  if (j.writeoff && j.writeoff.applied) woApply('jobs', jid, j.woMap || {}, user);
+  if (j.writeoff && j.writeoff.applied) woApply(col, jid, j.woMap || {}, user);
   return n + add.length;
 }
 function postIncome(lines, label, ref, user, opt = {}){
@@ -2700,10 +2701,10 @@ async function apiInner(req, res, url) {
   }
   /* the write-off list «на весь объём» of an order (production): the materials for the whole volume instead of the products */
   // «Добавить из оприходованных счетов»: the posted invoices of the work not taken into the list yet
-  if (p[1] === 'jobs' && p[3] === 'wofull-inv' && m === 'POST') {
+  if ((p[1] === 'jobs' || p[1] === 'orders') && p[3] === 'wofull-inv' && m === 'POST') {
     if (!canEdit(user)) return fail(res, 403, 'Список для списания ведёт администратор или руководитель');
-    if (!db.jobs[p[2]]) return fail(res, 404, 'Работа не найдена');
-    const n = woFullInvSync(p[2], user); if (n) saveDb(); return send(res, 200, { ok: true, added: n, rev: db.rev });
+    if (!db[p[1]][p[2]]) return fail(res, 404, p[1] === 'jobs' ? 'Работа не найдена' : 'Заказ не найден');
+    const n = woFullInvSync(p[2], user, null, p[1]); if (n) saveDb(); return send(res, 200, { ok: true, added: n, rev: db.rev });
   }
   if ((p[1] === 'orders' || p[1] === 'jobs') && p[3] === 'wofull' && (m === 'PUT' || m === 'DELETE')) {
     if (!canEdit(user)) return fail(res, 403, 'Список для списания ведёт администратор или руководитель');
@@ -2854,7 +2855,7 @@ async function apiInner(req, res, url) {
       inv.income.got = got; inv.income.partial = !edo && total > 0 && got < total - 0.009;
       if (!inv.income.partial) { if (!prev) inv.items = r.out.map(({ moveId, ...x }) => x); delete inv.income.partial; }
       fillOrderSuppliers(inv);
-      { const jid = invJobId(inv); if (jid) woFullInvSync(jid, user); }   // the lines go to «Список на весь объём работы»
+      { const t = invTarget(inv); if (t) { const [c, id] = t.split('|'); woFullInvSync(id, user, null, c); } }   // the lines go to «Список на весь объём» of the work or of the order
       saveDb();
       return send(res, 200, { ok: true, lines: r.out.length, created: r.created, partial: !!inv.income.partial, got: inv.income.got, total: r2(total), rev: db.rev });
     }
@@ -2863,7 +2864,7 @@ async function apiInner(req, res, url) {
       if (!inv.income) return fail(res, 409, 'Приход не оприходован');
       const err = rollbackIncome(inv.income.lines, user); if (err) return fail(res, 409, err);
       delete inv.income; inv.updatedAt = new Date().toISOString(); inv.updatedBy = user.id;
-      for (const jid of Object.keys(db.jobs)) if ((db.jobs[jid].woInv || []).some(k => k === p[2] || k.startsWith(p[2] + ':')) || (db.jobs[jid].woDraft?.full || []).some(x => x.inv === p[2])) woFullInvSync(jid, user, p[2]);
+      for (const c of ['jobs', 'orders']) for (const jid of Object.keys(db[c] || {})) if ((db[c][jid].woInv || []).some(k => k === p[2] || k.startsWith(p[2] + ':')) || (db[c][jid].woDraft?.full || []).some(x => x.inv === p[2])) woFullInvSync(jid, user, p[2], c);
       saveDb();
       return send(res, 200, { ok: true, rev: db.rev });
     }
