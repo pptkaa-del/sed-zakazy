@@ -3923,7 +3923,8 @@ const m15Next = () => Math.max(0, ...(M15 || []).map(x => x.no || 0)) + 1;
 const m15PtOf = pl => pl.ptype || (pl.dtNo && (DT?.points || []).find(p => p.no === pl.dtNo)?.ptype) || '';
 function m15Eq(cpId, jobId, exceptId){
   const pts = S.jobs.filter(j => !jobId || j.id === jobId).flatMap(j => (j.places || []).filter(pl => pl.cpAssignee === cpId));
-  if (!jobId) { const inJobs = new Set(S.jobs.flatMap(j => (j.places || []).map(pl => pl.dtNo).filter(Boolean))); (DT?.points || []).forEach(p => { if (p.cpAssignee === cpId && !inJobs.has(p.no)) pts.push(p); }); }
+  if (!jobId) { const seen = new Set(); for (let i = pts.length - 1; i >= 0; i--) { const pl = pts[i]; if (!pl.dtNo || pl.doneAt) continue; if (seen.has(pl.dtNo)) pts.splice(i, 1); else seen.add(pl.dtNo); }   // one point in two works — once
+    const inJobs = new Set(S.jobs.flatMap(j => (j.places || []).map(pl => pl.dtNo).filter(Boolean))); (DT?.points || []).forEach(p => { if (p.cpAssignee === cpId && !inJobs.has(p.no)) pts.push(p); }); }
   const m = new Map(), get = t => { if (!m.has(t)) m.set(t, { t, pts: 0, issued: 0 }); return m.get(t); };
   pts.forEach(pl => get(m15PtOf(pl) || 'Оборудование точки').pts++);
   m15Of(cpId, jobId).filter(x => x.id !== exceptId).forEach(x => (x.lines || []).forEach(l => { const t = m15LT(l, m); if (t) get(t).issued += Number(l.qty) || 0; }));
@@ -4150,6 +4151,9 @@ function vEtJobs(){
       for (const u of (doer ? [doer] : [pl.cpAssignee ? 'cp:' + pl.cpAssignee : null, ...plWho(pl)].filter(Boolean))) { const r = row(u), x = r.jobs.get(j.id) || { j, pts: [] }; x.pts.push(pl); r.jobs.set(j.id, x); } });
     (j.workers || []).forEach(u => { const r = row(u); if (!r.jobs.has(j.id)) r.jobs.set(j.id, { j, pts: [] }); });
   });
+  // an open point of «Карты объектов» counts once per executor: if it stayed with him in two works (moved from one work to another), only in the newest
+  rows.forEach(r => { const seen = new Map(); [...r.jobs.values()].sort((a, b) => (b.j.createdAt || '').localeCompare(a.j.createdAt || '')).forEach(x => { x.pts = x.pts.filter(pl => { if (pl.doneAt || !pl.dtNo) return true; if (seen.has(pl.dtNo)) return false; seen.set(pl.dtNo, 1); return true; }); });
+    r.jobs.forEach((x, id) => { if (!x.pts.length && !(x.j.workers || []).includes(r.uid)) r.jobs.delete(id); }); });
   const inJobs = new Set(S.jobs.flatMap(j => (j.places || []).map(pl => pl.dtNo).filter(Boolean)));
   (DT?.points || []).forEach(p => { if (inJobs.has(p.no)) return; if (p.assignee) row(p.assignee).map++; if (p.cpAssignee) row('cp:' + p.cpAssignee).map++; });
   if (M15 == null && !ui.m15Ask) { ui.m15Ask = true; m15Load(); }
@@ -10266,7 +10270,7 @@ async function onSubmit(e){
     if (kind === 'dtAssign') {
       const r = f.querySelector('[name=dta-who]:checked'); if (!r) return fail('Выберите исполнителя.');
       const one = d.ctx?.nos, nos = one ? [...one] : [...dtSel], to = r.value || null, more = [...f.querySelectorAll('[name=dta-more]:checked')].map(x => x.value).filter(v => v !== to);
-      const res = await api('PATCH', '/api/dt/assign', { nos, assignee: to, more });
+      const res = await api('PATCH', '/api/dt/assign', { nos, assignee: to, more, jobId: ui.dtJob && ui.dtJob !== '_free' ? ui.dtJob : null });
       if (!one) { dtSel.clear(); ui.dtOnlySel = false; } closeDrawer(); await loadDt();
       await refresh();
       toast((to ? `Назначено ${res.count} точек: ${String(to).startsWith('cp:') ? '🏢 ' + cpName(String(to).slice(3)) : who(to)}` : `Назначение снято с ${res.count} точек`) + (res.inJobs ? ` (в работах обновлено мест: ${res.inJobs})` : ''));

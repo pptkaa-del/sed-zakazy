@@ -2362,9 +2362,16 @@ async function apiInner(req, res, url) {
         put(x); if (who || cp) Object.assign(x, { assignedAt: at, assignedBy: user.id }); else { delete x.assignedAt; delete x.assignedBy; }
         n++;
       }
-      // the same points already written into works get the same executor
+      // the same points already written into works get the same executor. Clearing — in every work; assigning — only in the work chosen
+      // on the map (jobId), otherwise in the newest open work with that point: a point that moved to another work must not stay
+      // with the executor in the old one too (it was counted twice in «Назначенных работах»)
+      const jid = b.jobId && db.jobs[String(b.jobId)] ? String(b.jobId) : null, JS = Object.entries(db.jobs);
+      const owner = new Map();
+      if (who || cp) for (const [id, j] of JS) { if (jid ? id !== jid : j.status === 'done') continue;
+        for (const pl of j.places || []) if (pl.dtNo && nos.has(pl.dtNo) && !pl.doneAt) { const o = owner.get(pl.dtNo); if (!o || (db.jobs[o].createdAt || '') <= (j.createdAt || '')) owner.set(pl.dtNo, id); } }
       let inJobs = 0;
-      for (const j of Object.values(db.jobs)) for (const pl of j.places || []) if (pl.dtNo && nos.has(pl.dtNo)) {
+      for (const [id, j] of JS) for (const pl of j.places || []) if (pl.dtNo && nos.has(pl.dtNo)) {
+        if (who || cp) { if (pl.doneAt) continue; if (owner.get(pl.dtNo) !== id) { if (!jid && j.status !== 'done' && (pl.cpAssignee || pl.assignee || (pl.coAssignees || []).length)) { delete pl.cpAssignee; delete pl.assignee; delete pl.coAssignees; } continue; } }
         put(pl); for (const u of [who, ...more.map(id => orgUsers().find(x => x.id === id))].filter(Boolean)) if (!(j.workers || []).includes(u.id) && FIELD(u)) j.workers = [...(j.workers || []), u.id];
         inJobs++;
       }
