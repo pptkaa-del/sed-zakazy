@@ -2738,14 +2738,16 @@ function suggShow(inp){
   if (!L.length) { box.hidden = true; SUG = null; return; }
   const r = inp.getBoundingClientRect(), w = Math.min(Math.max(r.width, 380), innerWidth - 16), down = innerHeight - r.bottom, up = r.top, below = down > 240 || down >= up;
   Object.assign(box.style, { left: Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px', width: w + 'px', maxHeight: Math.max(150, Math.min(380, (below ? down : up) - 14)) + 'px', top: below ? (r.bottom + 4) + 'px' : '', bottom: below ? '' : (innerHeight - r.top + 4) + 'px' });
-  box.innerHTML = L.map((it, i) => `<div class="sg ${i === 0 ? 'on' : ''}" role="option" data-sgi="${i}"><b>${esc(it.name)}</b><small>бух ${fmtQty((Number(it.acctQty) || 0) + (took[it.id] || 0))} ${esc(it.unit || 'шт')}${it.location ? ' · ' + esc(it.location) : ''}</small></div>`).join('');
-  box.scrollTop = 0; box.hidden = false; SUG = { inp, L, i: 0 };
+  // the lines of an invoice / a receipt: nothing is chosen beforehand — Enter keeps the typed name (a position is chosen by a click or by ↓ / ↑ and Enter)
+  const free = !!inp.dataset.ln, i0 = free ? -1 : 0;
+  box.innerHTML = L.map((it, i) => `<div class="sg ${i === i0 ? 'on' : ''}" role="option" data-sgi="${i}"><b>${esc(it.name)}</b><small>бух ${fmtQty((Number(it.acctQty) || 0) + (took[it.id] || 0))} ${esc(it.unit || 'шт')}${it.location ? ' · ' + esc(it.location) : ''}</small></div>`).join('');
+  box.scrollTop = 0; box.hidden = false; SUG = { inp, L, i: i0 };
 }
 function suggPick(i){
   const { inp, L } = SUG, it = L[i]; suggHide(); if (!it) return;
   inp.value = it.name; SUG_QUIET = true; try { inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); } finally { SUG_QUIET = false; } suggHide();
 }
-function suggMove(d){ const box = $('sugg'); if (!SUG || !box) return; SUG.i = Math.max(0, Math.min(SUG.L.length - 1, SUG.i + d)); box.querySelectorAll('.sg').forEach((x, k) => x.classList.toggle('on', k === SUG.i)); box.querySelector('.sg.on')?.scrollIntoView({ block: 'nearest' }); }
+function suggMove(d){ const box = $('sugg'); if (!SUG || !box) return; SUG.i = Math.max(0, Math.min(SUG.L.length - 1, SUG.i < 0 ? (d > 0 ? 0 : SUG.L.length - 1) : SUG.i + d)); box.querySelectorAll('.sg').forEach((x, k) => x.classList.toggle('on', k === SUG.i)); box.querySelector('.sg.on')?.scrollIntoView({ block: 'nearest' }); }
 /* the list «на весь объём»: Enter in «Количество» adds a new line (or goes to the next one) and puts the cursor into its name;
    Enter in the name (when no suggestion is open) goes to the quantity of the same line */
 document.addEventListener('keydown', e => {
@@ -2762,7 +2764,7 @@ document.addEventListener('input', e => { if (e.target?.dataset?.sugg && !SUG_QU
 document.addEventListener('focusout', e => { if (e.target?.dataset?.sugg) setTimeout(() => { if (SUG && document.activeElement !== SUG.inp) suggHide(); }, 120); });
 document.addEventListener('keydown', e => { if (!SUG || e.target !== SUG.inp) return;
   if (e.key === 'ArrowDown') { e.preventDefault(); suggMove(1); } else if (e.key === 'ArrowUp') { e.preventDefault(); suggMove(-1); }
-  else if (e.key === 'Enter') { e.preventDefault(); suggPick(SUG.i); } else if (e.key === 'Escape') { e.stopPropagation(); suggHide(); } }, true);
+  else if (e.key === 'Enter') { e.preventDefault(); if (SUG.i < 0) suggHide(); else suggPick(SUG.i); } else if (e.key === 'Escape') { e.stopPropagation(); suggHide(); } }, true);
 window.addEventListener('scroll', e => { if (SUG && e.target !== $('sugg')) suggHide(); }, true);
 window.addEventListener('resize', () => SUG && suggHide());
 // every word of the query occurs in the (normalized) text
