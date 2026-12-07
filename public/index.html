@@ -2550,7 +2550,10 @@ const wbView = w => w ? `<dt>Накладная</dt><dd>№ ${esc(w.number || '�
 /* ===== Goods lines of an invoice and the receipt to the warehouse ===== */
 // editable table: ui[key] holds the lines; inputs write straight into it, so a re-render keeps what was typed
 const LN_OPTS = { invItems: { price:true }, incLines: { price:true, match:true } };
-const incMatch = l => (l.stockId && S.stock.find(x => x.id === l.stockId)) || (l.sku && S.stock.find(x => x.sku && normName(x.sku) === normName(l.sku))) || stockByName(l.name);
+// a position found by the article (or tied before) is taken only when the names have common words: the code of another supplier may coincide with a different good
+const nameWords = s => [...new Set(normName(s).split(/[^a-zа-я0-9]+/).filter(w => w.length >= 3 && !/^\d+$/.test(w)))];
+const namesAlike = (a, b) => { const A = nameWords(a), B = new Set(nameWords(b)); if (!A.length || !B.size) return true; const c = A.filter(w => B.has(w)).length; return c >= Math.min(2, A.length, B.size); };
+const incMatch = l => (l.stockId && S.stock.find(x => x.id === l.stockId && namesAlike(x.name, l.name))) || (l.sku && S.stock.find(x => x.sku && normName(x.sku) === normName(l.sku) && namesAlike(x.name, l.name))) || stockByName(l.name);
 const matchCell = l => { if (!String(l.name || '').trim()) return ''; const it = incMatch(l); return it ? `<span class="ok-t">→ ${esc(it.name)}</span><small class="dim">сейчас ${fmtQty(it.qty)} ${esc(it.unit || 'шт')}</small>` : '<span class="warn-t">нет на складе — будет новая позиция</span>'; };
 // a line whose name is not among the warehouse positions (by position, article or name) — highlighted
 const lnMissing = x => !!String(x.name || '').trim() && !incMatch(x);
@@ -2770,7 +2773,7 @@ window.addEventListener('resize', () => SUG && suggHide());
 // every word of the query occurs in the (normalized) text
 const pickHit = (text, q) => normName(q).split(' ').filter(Boolean).every(w => text.includes(w));
 function acctMatch(row){
-  return (row.sku && S.stock.find(x => x.sku && normName(x.sku) === normName(row.sku))) || stockByName(row.name);
+  return (row.sku && S.stock.find(x => x.sku && normName(x.sku) === normName(row.sku) && namesAlike(x.name, row.name))) || stockByName(row.name);
 }
 
 /* ===== Warehouse ===== */
