@@ -960,6 +960,7 @@ body:has(#w98bar:not([hidden])) #dtView.dtfull{bottom:30px}   /* the taskbar of 
 .wjr.wsub .wl-name::before{content:'';position:absolute;left:6px;top:-8px;bottom:0;border-left:2px solid var(--rule-2)}.wjr.wsub-last .wl-name::before{bottom:50%}
 .wtr-sub{color:var(--ink-2)}.wtr-tag{font-size:11px;padding:0 6px;border-radius:8px;background:color-mix(in srgb,var(--ink) 8%,transparent)}.wtr-tag.main{background:color-mix(in srgb,#2b6cb0 16%,transparent)}
 .wtr-n{color:var(--accent,#2b6cb0);font-weight:500}
+.wjr.wtree-head{background:color-mix(in srgb,#2b6cb0 7%,transparent)}.wjr.wtree-head .wl-name b{font-size:15px}
 .jsubs{margin:0 0 6px;padding-left:18px}.jsubs li{margin:2px 0}
 .dthint{position:absolute;z-index:500;left:60px;top:10px;right:12px;max-width:520px;padding:8px 12px;border-radius:8px;background:var(--stamp);color:#fff;font-size:13px;box-shadow:0 4px 14px rgba(0,0,0,.2);pointer-events:none}
 @media (max-width:900px){.dthint{right:auto;left:56px;max-width:calc(100% - 70px)}}
@@ -3405,7 +3406,15 @@ function wlTree(list, L){
   const ids = new Set(L.map(j => j.id)), kids = new Map(); ui.wlTree = ui.wlTree || new Set();
   L.forEach(j => { if (j.parentId && ids.has(j.parentId)) (kids.get(j.parentId) || kids.set(j.parentId, []).get(j.parentId)).push(j); });
   return list.filter(j => !(j.parentId && ids.has(j.parentId))).map(j => { const K = kids.get(j.id) || []; if (!K.length) return wlRow(j);
-    const open = ui.wlTree.has(j.id); return wlRow(j, { kids: K.length, open }) + (open ? K.map((k, i) => wlRow(k, { sub: true, last: i === K.length - 1 })).join('') : ''); }).join('');
+    const open = ui.wlTree.has(j.id); if (!open) return wlRow(j, { kids: K.length });
+    // opened: the name of the work, then «основная задача» (the work itself) and its additional tasks
+    return wlTreeHead(j, K) + wlRow(j, { sub: true, main: true }) + K.map((k, i) => wlRow(k, { sub: true, last: i === K.length - 1 })).join(''); }).join('');
+}
+function wlTreeHead(j, K){
+  const cp = cpOf(j.customerId), all = [j, ...K], open = all.filter(x => x.status !== 'done').length, dues = all.map(x => x.due).filter(Boolean).sort();
+  return `<div class="wjr wtree wtree-open wtree-head" data-act="wlTree" data-id="${j.id}" role="button" tabindex="0" aria-expanded="true" title="Свернуть">
+    <div class="wl-name ${jobPrio(j) ? 'isprio' : ''}"><span class="wtr-arr" aria-hidden="true">▾</span>${prioMark(j)}<b>${esc(j.title)}</b><small>${cp ? esc(cp.name) : 'контрагент не указан'} · основная и ${K.length} ${plural(K.length, 'дополнительная задача', 'дополнительные задачи', 'дополнительных задач')}${open !== all.length ? ` · не выполнено ${open} из ${all.length}` : ''}</small></div>
+    <div></div><div></div><div></div><div class="wl-dates" data-l="Сроки">${dues.length ? `<b>до ${fmtD(dues[dues.length - 1])}</b><small>последний срок</small>` : ''}</div><div></div><div></div></div>`;
 }
 function wlRows(L){
   if (!JGROUPS.length || ui.wlByGroup === false) return wlTree(L, L);
@@ -4371,7 +4380,7 @@ function wlRow(j, t){
   // a click opens the card of the work as a window over the list — everything is seen and changed there
   const tree = t?.kids ? `data-act="wlTree" data-id="${j.id}" role="button" tabindex="0" aria-expanded="${!!t.open}" title="${t.open ? 'Свернуть' : 'Раскрыть'} дополнительные задачи"` : '';
   return `<div class="wjr click ${t?.sub ? 'wsub' + (t.last ? ' wsub-last' : '') : ''} ${t?.kids ? 'wtree' + (t.open ? ' wtree-open' : '') : ''}" data-act="openJob" data-id="${j.id}" role="button" tabindex="0" title="Открыть работу">
-    <div class="wl-name ${jobPrio(j) ? 'isprio' : ''}" ${tree}>${t?.kids ? `<span class="wtr-arr" aria-hidden="true">${t.open ? '▾' : '▸'}</span>` : ''}${t?.sub ? '<span class="wtr-sub" aria-hidden="true">↳</span>' : ''}${prioMark(j)}<span class="chip ${WORK_CHIP[j.kind || 'mount']}">${esc(WORK_KIND[j.kind || 'mount'])}</span><b>${esc(j.title)}${j.kind === 'prod' && j.qty ? ` <span class="wlqty">· ${fmtQty(j.qty)} шт</span>` : ''}</b><small>${t?.sub ? '<span class="wtr-tag">дополнительная задача</span> · ' : t?.open ? '<span class="wtr-tag main">основная задача</span> · ' : ''}${cp ? esc(cp.name) : 'контрагент не указан'}${jgOf(j.groupId) && ui.wlByGroup === false ? ` · 📁 ${esc(jgOf(j.groupId).name)}` : ''}${t?.kids && !t.open ? ` · <span class="wtr-n">＋ ${t.kids} ${plural(t.kids, 'дополнительная задача', 'дополнительные задачи', 'дополнительных задач')}</span>` : ''}${par && !t?.sub ? ` · ↳ доп. задача к «${esc(par.title)}»` : ''}</small></div>
+    <div class="wl-name ${jobPrio(j) ? 'isprio' : ''}" ${tree}>${t?.kids ? `<span class="wtr-arr" aria-hidden="true">${t.open ? '▾' : '▸'}</span>` : ''}${t?.sub ? '<span class="wtr-sub" aria-hidden="true">↳</span>' : ''}${prioMark(j)}<span class="chip ${WORK_CHIP[j.kind || 'mount']}">${esc(WORK_KIND[j.kind || 'mount'])}</span><b>${t?.main ? 'Основная задача' : esc(j.title)}${j.kind === 'prod' && j.qty ? ` <span class="wlqty">· ${fmtQty(j.qty)} шт</span>` : ''}</b><small>${t?.main ? '' : t?.sub ? '<span class="wtr-tag">дополнительная задача</span> · ' : ''}${t?.main ? '' : cp ? esc(cp.name) : 'контрагент не указан'}${jgOf(j.groupId) && ui.wlByGroup === false && !t?.main ? ` · 📁 ${esc(jgOf(j.groupId).name)}` : ''}${t?.kids && !t.open ? ` · <span class="wtr-n">＋ ${t.kids} ${plural(t.kids, 'дополнительная задача', 'дополнительные задачи', 'дополнительных задач')}</span>` : ''}${par && !t?.sub ? ` · ↳ доп. задача к «${esc(par.title)}»` : ''}</small></div>
     <div class="wl-happen wl-ed" data-l="Что происходит" data-act="wlCell" ${canEdit() ? edAttr('jobs', j.id, 'happening', true) : ''}>${j.happening ? esc(j.happening) : '<span class="dim">—</span>'}</div>
     <div class="wl-list wl-ed" data-l="Сделать" data-act="wlCell" ${mayEditJob(j) || onJob(j) ? `data-wlist="${j.id}|todo" title="Дважды щёлкните, чтобы изменить или добавить пункт"` : ''}>${wlBrief(j.todo, 'сделано')}</div>
     <div class="wl-list wl-ed" data-l="Купить" data-act="wlCell" ${mayEditJob(j) || onJob(j) ? `data-wlist="${j.id}|buy" title="Дважды щёлкните, чтобы изменить или добавить пункт"` : ''}>${wlBrief(j.buy, 'куплено')}</div>
