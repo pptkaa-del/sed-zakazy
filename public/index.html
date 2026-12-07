@@ -2110,9 +2110,10 @@ function loadPdfJs(){
 async function pdfText(file){
   const lib = await loadPdfJs();
   const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported:false }).promise;
-  let out = '';
+  let out = ''; pdfText.pos = [];
   for (let n = 1; n <= Math.min(doc.numPages, 3); n++) {
     const items = (await (await doc.getPage(n)).getTextContent()).items.filter(it => it.str !== undefined);
+    pdfText.pos.push(items.filter(it => it.str.trim()).map(it => ({ x: it.transform[4], y: it.transform[5], w: it.width || 0, s: it.str })));
     // lines by baseline, top to bottom, left to right
     const lines = [];
     items.forEach(it => { const y = it.transform[5], x = it.transform[4]; let L = lines.find(l => Math.abs(l.y - y) < 3); if (!L) lines.push(L = { y, parts: [] }); L.parts.push({ x, s: it.str }); });
@@ -2214,7 +2215,7 @@ async function docText(file, onProgress){
   if (/^text\//.test(file.type) || /\.(txt|csv)$/i.test(file.name)) return { text: await file.text(), ocr: false };
   if (isPdf) {
     const text = await pdfText(file);
-    if (text.replace(/\s/g, '').length > 40) return { text, ocr: false };
+    if (text.replace(/\s/g, '').length > 40) return { text, ocr: false, pos: pdfText.pos };
     onProgress && onProgress('В PDF нет текста — это скан, распознаём…');
     return { text: await ocrCanvases(await pdfCanvases(file), onProgress), ocr: true };
   }
@@ -2234,7 +2235,7 @@ function docNameClean(x){
   if (m) { const T = m[1].trim().split(/\s+/); if (T[T.length - 1].length <= 4) n = n.slice(m[0].length); }
   x.name = n.trim() || x.name; return x;
 }
-function parseInvoiceText(raw){
+function parseInvoiceText(raw, pos){
   const t = String(raw || '').replace(/ /g, ' ').replace(/[ \t]+/g, ' ');
   const r = {};
   const NUM = '(\\d{1,3}(?:[ \\u00a0]?\\d{3})*[.,]\\d{2})(?!\\d)';
@@ -2281,8 +2282,52 @@ function parseInvoiceText(raw){
   if (supOrg) r.supplier = supOrg.name;
   else if (supInn) { const near = orgsFound.find(x => Math.abs(x.i - supInn.i) <= 2 && !buyerNames.has(normName(x.name))); if (near) r.supplier = near.name; }
   if (supInn) r.inn = supInn.inn;
-  r.items = parseInvoiceItems(raw); r.items.forEach(docNameClean);
+  r.items = parseInvoiceItems(raw);
+  const tb = pos ? pdfTableItems(pos) : [];   // the table read by the columns of the PDF: wrapped names and the column «Код / Артикул» are taken right
+  if (tb.length && tb.length >= r.items.length && tb.every(x => x.ok)) r.items = tb.map(({ ok, ...x }) => x);
+  r.items.forEach(docNameClean);
   return r;
+}
+/* the goods table of a PDF by the positions of the words: the columns come from the header row («№ Код Товары … Кол-во Ед. Цена Сумма»),
+   a row is a line with the quantity and the sum; its name is the words of the name column around that line (a name wraps onto
+   several lines above and below the numbers), the words of the column «Код» / «Артикул» go to the article, the other columns (status, terms) are left out */
+function pdfTableItems(pages){
+  const out = []; let cols = null;
+  for (const items of pages || []) {
+    const W = [];   // words with their estimated x
+    items.forEach(it => { const str = it.s, L = str.length || 1, re = /\S+/g; let m; while ((m = re.exec(str))) W.push({ s: m[0], y: it.y, x0: it.x + it.w * m.index / L, x1: it.x + it.w * (m.index + m[0].length) / L }); });
+    const lines = []; W.forEach(w => { let l = lines.find(l => Math.abs(l.y - w.y) < 2.5); if (!l) lines.push(l = { y: w.y, w: [] }); l.w.push(w); });
+    lines.sort((a, b) => b.y - a.y); lines.forEach(l => { l.w.sort((a, b) => a.x0 - b.x0); l.t = l.w.map(w => w.s).join(' '); });
+    const hi = lines.findIndex(l => /(товар|наименован)/i.test(l.t) && /кол/i.test(l.t) && /(цена|сумм)/i.test(l.t));
+    let start = 0;
+    if (hi >= 0) {
+      const H = lines[hi].w, cells = [];   // the header words grouped into cells
+      H.forEach(w => { const c = cells[cells.length - 1], gap = c ? w.x0 - c.x1 : 1e9, ch = (w.x1 - w.x0) / Math.max(1, w.s.length); if (c && gap < ch * 1.6) { c.t += ' ' + w.s; c.x1 = w.x1; } else cells.push({ t: w.s, x0: w.x0, x1: w.x1 }); });
+      const k = re => cells.findIndex(c => re.test(c.t)), ni = k(/товар|наименован/i), qi = k(/^кол/i), ui = k(/^ед/i), pi = k(/^цена/i), si = cells.findLastIndex ? cells.findLastIndex(c => /^сумм/i.test(c.t)) : k(/^сумм/i);
+      if (ni < 0 || qi < 0 || si < 0) continue;
+      const reg = i => [i > 0 ? (cells[i - 1].x1 + cells[i].x0) / 2 : -1e9, i < cells.length - 1 ? (cells[i].x1 + cells[i + 1].x0) / 2 : 1e9];
+      cols = { name: [ni > 0 ? cells[ni - 1].x1 : -1e9, ni < cells.length - 1 ? cells[ni + 1].x0 : 1e9], sku: ni > 0 && /код|артикул/i.test(cells[ni - 1].t) ? reg(ni - 1) : null,
+        qty: reg(qi), unit: ui >= 0 ? reg(ui) : null, price: pi >= 0 ? reg(pi) : null, sum: reg(si), hy: lines[hi].y };
+      start = hi + 1;
+    } else if (!cols) continue;
+    const inC = (w, c) => { const m = (w.x0 + w.x1) / 2; return c && m >= c[0] && m < c[1]; }, txt = (l, c) => l.w.filter(w => inC(w, c)).map(w => w.s).join(' ');
+    // a number of a column: the rightmost numeric words (other columns without a header of their own, like «Срок поставки», may stand in the region)
+    const nTxt = (l, c) => { const N = l.w.filter(w => inC(w, c)).map(w => w.s); let k = N.length; while (k > 0 && /^\d[\d.,]*$/.test(N[k - 1])) k--; let T = N.slice(k);
+      while (T.length > 1 && !(/^\d{1,3}$/.test(T[0]) && T.slice(1).every((t, i) => /^\d{3}(?:[.,]\d+)?$/.test(t) && (i === T.length - 2 || /^\d{3}$/.test(t))))) T = T.slice(1);
+      return T.join(' '); };
+    const L = lines.slice(start); let end = L.findIndex(l => /^(итого|всего|в том числе|без налога|сумма ндс)/i.test(l.t)); if (end < 0) end = L.length;
+    const body = L.slice(0, end), A = body.filter(l => num(nTxt(l, cols.qty)) > 0 && num(nTxt(l, cols.sum)) > 0);
+    A.forEach((a, i) => {
+      const top = i ? (A[i - 1].y + a.y) / 2 : hi >= 0 ? cols.hy : a.y + 1e3, bot = i < A.length - 1 ? (a.y + A[i + 1].y) / 2 : a.y - Math.min(top - a.y, 60);
+      const band = body.filter(l => l.y < top && l.y >= bot - 0.01);
+      const name = band.map(l => txt(l, cols.name)).filter(Boolean).join(' ').replace(/\s+/g, ' ').replace(/\s+([,.)])/g, '$1').replace(/\(\s+/g, '(').trim();
+      const sku = cols.sku ? band.map(l => txt(l, cols.sku)).filter(Boolean).join(' ').trim() : '';
+      const qty = num(nTxt(a, cols.qty)), price = cols.price ? num(nTxt(a, cols.price)) : 0, sum = num(nTxt(a, cols.sum)), unit = (cols.unit ? txt(a, cols.unit).split(' ').pop() : '').replace(/\.$/, '') || 'шт';
+      if (!/[A-Za-zА-Яа-яЁё]/.test(name)) return;
+      out.push({ name, ...(sku ? { sku } : {}), qty, unit, price: price || Math.round(sum / qty * 100) / 100, sum, ok: !price || Math.abs(qty * price - sum) <= Math.max(1, sum * 0.01) });
+    });
+  }
+  return out;
 }
 // table rows of an invoice: «№ Наименование Кол-во Ед. Цена Сумма» (Ед. and Кол-во may swap, a VAT column may sit between);
 // a long name wraps onto several lines, the numbers then stand on the first or the last of them
@@ -2349,7 +2394,7 @@ async function invReparse(iid, file){
     const f = file || (I.file ? await fileOf(I.file) : null); if (!f) return show('К счёту не приложен файл — загрузите его кнопкой «📎 Загрузить и распознать».', true);
     const d = await docText(f, m => show(esc(m))); if (!d) return show('Строки читаются из PDF, изображений (JPG, PNG) и Excel (XLSX, XLS). Этот файл прочитать нельзя.', true);
     if (!d.text.replace(/\s/g, '').length) return show('Текст в файле не найден.', true);
-    const rr = parseInvoiceText(d.text); if (!rr.items.length) return show('Строки товаров в файле не распознаны — строки счёта не изменены.' + (d.ocr ? OCR_NOTE : ''), true);
+    const rr = parseInvoiceText(d.text, d.pos); if (!rr.items.length) return show('Строки товаров в файле не распознаны — строки счёта не изменены.' + (d.ocr ? OCR_NOTE : ''), true);
     const old = (I.items || []).length;
     if (old && !(await askDel(`Заменить строки счёта (${old}) на распознанные из файла «${f.name}» (${rr.items.length})?`, 'Заменить'))) return show('Строки счёта не изменены.');
     const patch = { items: rr.items.map(x => ({ id: uid(), ...x })) };
@@ -2363,12 +2408,12 @@ async function parseInvoiceFile(file, force){
   const box = $('f-parse'); if (!box || !file) return;
   const show = (html, warn) => { box.hidden = false; box.className = 'wide parsed' + (warn ? ' warn' : ''); box.innerHTML = html; };
   show('Читаем счёт…');
-  let text = '', ocr = false;
-  try { const r = await docText(file, msg => show(esc(msg))); if (!r) return show('Номер и сумма читаются автоматически из PDF, изображений (JPG, PNG) и Excel (XLSX, XLS). Для этого файла введите их вручную.', true); text = r.text; ocr = r.ocr; }
+  let text = '', ocr = false, pos = null;
+  try { const r = await docText(file, msg => show(esc(msg))); if (!r) return show('Номер и сумма читаются автоматически из PDF, изображений (JPG, PNG) и Excel (XLSX, XLS). Для этого файла введите их вручную.', true); text = r.text; ocr = r.ocr; pos = r.pos; }
   catch(e) { return show('Не удалось прочитать файл: ' + esc(e.message || 'ошибка') + '. Введите номер и сумму вручную.', true); }
   if (!force && $('f-file')?.files[0] !== file) return;   // another file was chosen meanwhile
   if (!text.replace(/\s/g, '').length) return show('Текст в файле не найден. Введите номер и сумму вручную.', true);
-  const r = parseInvoiceText(text);
+  const r = parseInvoiceText(text, pos);
   const got = [];
   if (r.number) { $('f-num').value = r.number; got.push('№ ' + esc(r.number)); }
   if (r.amount) { $('f-amt').value = r.amount.toLocaleString('ru-RU', { minimumFractionDigits:2, maximumFractionDigits:2 }); got.push('сумма ' + esc(money(r.amount))); }
