@@ -2399,7 +2399,7 @@ async function invReparse(iid, file){
     if (old && !(await askDel(`Заменить строки счёта (${old}) на распознанные из файла «${f.name}» (${rr.items.length})?`, 'Заменить'))) return show('Строки счёта не изменены.');
     const patch = { items: rr.items.map(x => ({ id: uid(), ...x })) };
     if (file) { show('Загружаем файл…'); patch.file = await upload(file); }
-    await upd('invoices', iid, patch); renderDrawer();
+    await upd('invoices', iid, patch); fdDropFor('invoiceForm', iid); renderDrawer();
     toast(`Строки распознаны заново: ${rr.items.length}` + (old ? ` (было ${old})` : '') + (file ? '. Файл счёта заменён' : '') + '. Проверьте их');
     if (d.ocr) show('✓ Строки распознаны со скана — проверьте их особенно внимательно.' + OCR_NOTE, true);
   } catch(e) { show('Не удалось прочитать файл: ' + esc(errText(e)), true); }
@@ -2623,7 +2623,7 @@ document.addEventListener('dblclick', e => { const td = e.target.closest('[data-
   const finish = async save => { if (done) return; done = true; const v = ta.value.replace(/\s+/g, ' ').trim(); ta.blur();
     if (save && !v) { toast('Наименование не может быть пустым'); return renderDrawer(); }
     if (!save || v === x.name) return renderDrawer();
-    try { await upd('invoices', iid, { items: (I.items || []).map(y => y.id === lid ? { ...y, name: v } : y) }); toast('Наименование изменено'); } catch(err) { toast(errText(err)); }
+    try { await upd('invoices', iid, { items: (I.items || []).map(y => y.id === lid ? { ...y, name: v } : y) }); fdDropFor('invoiceForm', iid); toast('Наименование изменено'); } catch(err) { toast(errText(err)); }
     renderDrawer(); };
   ta.addEventListener('keydown', ev => { if (ev.key === 'Escape') { ev.preventDefault(); finish(false); } else if (ev.key === 'Enter') { ev.preventDefault(); finish(true); } });
   td.querySelector('[data-ilsave]').addEventListener('mousedown', ev => ev.preventDefault());
@@ -10309,7 +10309,11 @@ const FD_SKIP = new Set(['acctImport', 'addrImport', 'dtAssign', 'dtCopy', 'wdo'
 const FD_UI = { m15: ['m15Lines', 'm15Vat'], jobToCp: ['m15Lines'], receipt: ['incLines'], invoiceForm: ['invItems', 'invSplits'] };
 async function fdLoad(){ try { FD = (await api('GET', '/api/drafts')).drafts || {}; } catch(e) { FD = {}; } }
 const fdKeyOf = dr => dr ? [dr.kind, dr.id ?? '', dr.ctx == null ? '' : typeof dr.ctx === 'string' ? dr.ctx : JSON.stringify(dr.ctx)].join(':') : '';
-function fdOpen(){ const dr = ui.drawer; ui.fdKey = dr && !FD_SKIP.has(dr.kind) ? fdKeyOf(dr) : ''; const x = ui.fdKey && !ui.fdSubmitting && FD?.[ui.fdKey];
+// the record a draft edits: a draft saved before the record was changed elsewhere (e.g. the names of the lines in the card) is stale — it is dropped, not restored
+const fdRec = dr => dr?.id ? (dr.kind === 'invoiceForm' ? inv(dr.id) : dr.kind === 'm15' ? (M15 || []).find(e => e.id === dr.id) : dr.kind === 'jobToCp' ? jobOf(dr.id) : null) : null;
+const fdDropFor = (kind, id) => Object.keys(FD || {}).filter(k => k.startsWith(kind + ':' + id + ':')).forEach(k => fdDrop(k));
+function fdOpen(){ const dr = ui.drawer; ui.fdKey = dr && !FD_SKIP.has(dr.kind) ? fdKeyOf(dr) : ''; let x = ui.fdKey && !ui.fdSubmitting && FD?.[ui.fdKey];
+  const rec = x && fdRec(dr); if (rec?.updatedAt && x.at && rec.updatedAt > x.at) { fdDrop(ui.fdKey); x = null; }
   if (x?.data?.ui) for (const [k, v] of Object.entries(x.data.ui)) if ((FD_UI[dr.kind] || []).includes(k)) ui[k] = JSON.parse(JSON.stringify(v)); }
 const fdForm = () => $('drawer')?.querySelector('form[data-form]');
 function fdCollect(f){ const v = {}; for (const el of f.elements) { if (!el.id && !(el.type === 'radio' && el.name)) continue; if (['file', 'password', 'submit', 'button', 'hidden'].includes(el.type)) continue;

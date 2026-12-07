@@ -3534,7 +3534,11 @@ async function apiInner(req, res, url) {
     SEEN_FIELDS.forEach(f => delete patch[f]);   // set only by the server when the accountant downloads
     if (col === 'invoices') { delete patch.income; delete patch.supplierId; if ('items' in patch) { if (db.invoices[id].income) {   // after the income only the names of the lines are changed (the quantities and the prices stay)
           const nm = new Map((Array.isArray(patch.items) ? patch.items : []).filter(x => x && x.id).map(x => [String(x.id), String(x.name || '').replace(/\s+/g, ' ').trim().slice(0, 300)]));
-          patch.items = (db.invoices[id].items || []).map(x => nm.get(x.id) ? { ...x, name: nm.get(x.id) } : x); } else patch.items = cleanItems(patch.items); } if ('splits' in patch) { if (db.invoices[id].income) delete patch.splits; else patch.splits = cleanSplits(patch.splits); } }
+          const I = db.invoices[id], ren = new Map((I.items || []).filter(x => nm.get(x.id) && nm.get(x.id) !== x.name).map(x => [normName(x.name), nm.get(x.id)]));
+          patch.items = (I.items || []).map(x => nm.get(x.id) ? { ...x, name: nm.get(x.id) } : x);
+          // the same names in the lines of the income of the invoice (and of its parts) follow
+          const fix = L => (Array.isArray(L) ? L : []).forEach(l => { const v = l && ren.get(normName(l.name)); if (v) l.name = v; });
+          if (ren.size) { fix(I.income.lines); (I.income.parts || []).forEach(pt => fix(pt.lines)); } } else patch.items = cleanItems(patch.items); } if ('splits' in patch) { if (db.invoices[id].income) delete patch.splits; else patch.splits = cleanSplits(patch.splits); } }
     const keys = Object.keys(patch);
     /* tasks: everyone except «Просмотр» may tick «Выполнено»; other changes need a manager or admin */
     if (col === 'tasks' && keys.length && keys.every(k => k === 'done')) {
