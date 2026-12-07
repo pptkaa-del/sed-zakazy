@@ -2231,6 +2231,8 @@ function docNameClean(x){
   if (!x || typeof x.name !== 'string') return x;
   let n = x.name.replace(/Страница\s+\d+\s+из\s+\d+/gi, ' ').replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, ' ')
     .replace(/\b\d{8}\/\d{6}\/\d{7}\b/g, ' ').replace(/(^|\s)\d{4}\/\d{6,8}(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
+  // a nomenclature code at the start («00-01055244 1 Коммутатор…», «1 ЦУ-00000053 Болт…») with the number of the row — to the article
+  const mc = /^(?:\d{1,3}\s+)?((?:[A-Za-zА-Яа-яЁё0-9]{1,4}-)?\d{5,})\s+(?:\d{1,3}\s+)?(?=\S*[A-Za-zА-Яа-яЁё])/.exec(n); if (mc) { if (!x.sku) x.sku = mc[1]; n = n.slice(mc[0].length); }
   const m = /^((?:\d+\s+){2,})(?=\D)/.exec(n);
   if (m) { const T = m[1].trim().split(/\s+/); if (T[T.length - 1].length <= 4) n = n.slice(m[0].length); }
   x.name = n.trim() || x.name; return x;
@@ -2788,7 +2790,7 @@ function vStock(){
   const head = `<div class="toolbar">
     <span data-keep style="display:contents"><input class="in" id="sq" type="search" value="${esc(ui.sq)}" style="flex:1 1 220px;min-width:0;max-width:360px" aria-label="Поиск по складу"></span>
     <button class="btn ${ui.sDiff ? 'primary' : ''}" data-act="sDiff" aria-pressed="${!!ui.sDiff}" title="Позиции, у которых фактический и бухгалтерский остатки различаются">${ui.sDiff ? '✓ ' : ''}Показать разницу <span class="${ui.sDiff ? '' : 'dim'}">${nDiff}</span></button>
-    ${isAdmin() && S.stock.some(it => /Страница\s+\d+\s+из\s+\d+|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-|(^|\s)\d{4}\/\d{6,8}(\s|$)|^(\d+\s+){2,}\D/i.test(it.name)) ? '<button class="btn" data-act="stockCleanNames" title="Убрать из наименований код товара, № п/п, номер декларации и колонтитул страницы, попавшие из накладных; одинаковые позиции объединятся">🧹 Очистить наименования</button>' : ''}
+    ${isAdmin() && S.stock.some(it => /Страница\s+\d+\s+из\s+\d+|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-|(^|\s)\d{4}\/\d{6,8}(\s|$)|^(\d+\s+){2,}\D|^(?:\d{1,3}\s+)?(?:[A-Za-zА-Яа-яЁё0-9]{1,4}-)?\d{5,}\s+(?:\d{1,3}\s+)?\S*[A-Za-zА-Яа-яЁё]/i.test(it.name)) ? '<button class="btn" data-act="stockCleanNames" title="Убрать из наименований код товара, № п/п, номер декларации и колонтитул страницы, попавшие из накладных; одинаковые позиции объединятся">🧹 Очистить наименования</button>' : ''}
     ${canEdit() ? `<button class="btn" data-act="stockPrices" title="Поставить цену за единицу позициям без цены — по накладным, счетам и чекам, оприходованным раньше (средняя по количеству)">₽ Цены из накладных${S.stock.filter(it => it.price == null || it.price === '').length ? ` <span class="dim">без цены: ${S.stock.filter(it => it.price == null || it.price === '').length}</span>` : ''}</button>` : ''}
     ${canEdit() ? '<button class="btn primary" data-act="newStock">+ Позиция</button>' : ''}
   </div>`;
@@ -10631,6 +10633,8 @@ async function onSubmit(e){
       if (!waybill && !edo) return fail('Загрузите накладную или нажмите «Документы в ЭДО» — тогда приход делается на основании счёта.');
       L.forEach(x => { const it = incMatch(x); x.stockId = it ? it.id : null; });
       fail('Оприходуем…');
+      const r = await api('POST', `/api/invoices/${d.id}/income`, edo ? { lines:L, edo:true } : { lines:L, waybill });
+      await refresh(); renderDrawer(); render();
       toast(`Оприходовано строк: ${r.lines}${r.created ? `, новых позиций склада: ${r.created}` : ''}${r.partial ? ` · сумма меньше счёта (${money(r.got)} из ${money(r.total)}) — ждём накладную на остаток` : ''}`);
     }
     if (kind === 'receipt') {
