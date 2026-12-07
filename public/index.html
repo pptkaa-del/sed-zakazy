@@ -4955,6 +4955,7 @@ function renderDt(){
   const side1 = `
     ${P.length ? '<button class="btn" data-act="dtExport">Скачать Excel</button>' : ''}
     ${P.length && canLead() ? '<button class="btn primary" data-act="dtSave">Добавить точки к работе</button>' : ''}
+    ${JW && (JW.places || []).length && canLead() ? `<button class="btn" data-act="dtCopy" title="Скопировать точки работы «${esc(JW.title)}» (выделенные или все) в другую работу">📋 Копировать в другую работу${dtSel.size ? ` (${[...dtSel].filter(no => (JW.places || []).some(x => x.dtNo === no)).length})` : ''}</button>` : ''}
     ${canCheckDt() ? `<button class="btn ${ui.dtAdding ? 'primary' : ''}" data-act="dtAdd">${ui.dtAdding ? 'Отменить добавление' : '+ Точка'}</button><button class="btn" data-act="dtAddCoords">+ По координатам</button>` : ''}
     ${ui.dtAdding ? '<span class="maphint" style="color:var(--stamp);font-weight:500">Нажмите на карту там, где стоит объект</span>' : ''}
     ${JW && !(JW.places || []).length ? `<div class="dtwait">🗺 У работы «${esc(JW.title)}» пока нет точек — карта ждёт их добавления. ${canCheckDt() ? '«+ Точка» (щелчок по карте) или «+ По координатам» — новая точка сразу добавится к этой работе. ' : ''}${P.length && canLead() ? 'Или выберите «Все точки», выделите нужные и нажмите «Добавить точки к работе».' : ''}</div>` : ''}
@@ -9684,6 +9685,23 @@ function renderDrawer(){
       <div class="err" id="ferr"></div>
       <div class="row-g"><button class="btn primary" type="submit">${ep ? 'Сохранить' : 'Добавить точку'}</button><button class="btn" type="button" data-act="close">Отмена</button></div></form>`;
   }
+  if (d.kind === 'dtCopy') {
+    const J0 = jobOf(d.id); if (!J0) return closeDrawer();
+    const PL = J0.places || [], sel = PL.filter(x => x.dtNo && dtSel.has(x.dtNo)), q = (ui.dtcQ || '').toLowerCase(), which = sel.length ? ui.dtcWhich || 'selected' : 'all';
+    const J = S.jobs.filter(j => j.id !== J0.id && isMount(j) && mayEditJob(j) && (!q || j.title.toLowerCase().includes(q))).sort((a, b) => (a.status === 'done') - (b.status === 'done') || (b.createdAt || '').localeCompare(a.createdAt || ''));
+    D.innerHTML = dh('Копировать точки в другую работу') + `<form class="d-body" data-form="dtCopy">
+      <p style="margin:0">Из работы <b>${esc(J0.title)}</b></p>
+      <div class="box"><h4>Какие точки</h4>
+        ${sel.length ? `<label class="chk" style="flex-direction:row;display:flex;gap:8px"><input type="radio" name="dtcw" value="selected" ${which === 'selected' ? 'checked' : ''}> Выделенные на карте <b class="mono">${sel.length}</b></label>` : ''}
+        <label class="chk" style="flex-direction:row;display:flex;gap:8px"><input type="radio" name="dtcw" value="all" ${which === 'all' ? 'checked' : ''}> Все точки работы <b class="mono">${PL.length}</b></label></div>
+      <div class="box"><h4>В какую работу</h4>
+        <span data-keep style="display:contents"><input class="in" id="dtc-q" type="search" placeholder="Поиск работы" aria-label="Поиск работы" value="${esc(ui.dtcQ || '')}"></span>
+        ${J.length ? `<ul class="dtjobs">${J.map(j => `<li><label class="chk" style="flex-direction:row;display:flex;gap:8px;align-items:flex-start"><input type="radio" name="dtcj" value="${j.id}" ${ui.dtcTo === j.id ? 'checked' : ''}><span><b style="font-weight:500">${esc(j.title)}</b><small class="dim">${esc(WORK_KIND[j.kind || 'mount'])} · ${esc(cpOf(j.customerId)?.name || 'контрагент не указан')} · ${esc(JOB_ST[j.status])} · точек: ${(j.places || []).length}</small></span></label></li>`).join('')}</ul>` : `<p class="dim" style="margin:0">${q ? 'Не найдено.' : 'Других работ с монтажом нет.'}</p>`}</div>
+      <label class="chk" style="flex-direction:row;display:flex;gap:8px"><input type="checkbox" id="dtc-asg" ${ui.dtcAsg ? 'checked' : ''}> Скопировать и исполнителей точек</label>
+      <p class="hint" style="margin:0">Копируются номер объекта, координаты, адрес, отметка, дорога, тип точки и пометка. Отметки о выполнении, фото и комментарии остаются в исходной работе. Точки, которые уже есть в выбранной работе, не повторяются. Исходная работа не меняется.</p>
+      <div class="err" id="ferr"></div>
+      <div class="row-g"><button class="btn primary" type="submit">Копировать</button><button class="btn" type="button" data-act="close">Отмена</button></div></form>`;
+  }
   if (d.kind === 'dtSave') {
     const P = DT.points, vis = P.filter(dtMatch), flag = P.filter(dtFlagged), chk = P.filter(p => (p.cats || []).includes('check'));
     const which = ui.dtWhich || 'visible', q = (ui.dtJq || '').toLowerCase();
@@ -10123,7 +10141,7 @@ function parsePaste(text){
    what is typed into a form of the drawer is saved on the server at once (as the write-off list) and comes back when the form
    is opened again: a banner «✎ Черновик» and «Вернуть как было»; «Сохранить» (a successful submit) drops the draft */
 let FD = null, fdT = null;
-const FD_SKIP = new Set(['acctImport', 'addrImport', 'dtAssign', 'wdo', 'staffMark']);
+const FD_SKIP = new Set(['acctImport', 'addrImport', 'dtAssign', 'dtCopy', 'wdo', 'staffMark']);
 const FD_UI = { m15: ['m15Lines', 'm15Vat'], jobToCp: ['m15Lines'], receipt: ['incLines'], invoiceForm: ['invItems', 'invSplits'] };
 async function fdLoad(){ try { FD = (await api('GET', '/api/drafts')).drafts || {}; } catch(e) { FD = {}; } }
 const fdKeyOf = dr => dr ? [dr.kind, dr.id ?? '', dr.ctx == null ? '' : typeof dr.ctx === 'string' ? dr.ctx : JSON.stringify(dr.ctx)].join(':') : '';
@@ -10321,6 +10339,23 @@ async function onSubmit(e){
       closeDrawer(); await loadDt();
       const k = r.i, pt = DT.points[k]; if (pt && dtMap) { dtMap.once('moveend', () => dtMarks.get(pt.no + '|' + k)?.openPopup()); dtMap.flyTo([pt.lat, pt.lng], Math.max(dtMap.getZoom(), 16), { duration:.5 }); }
       toast(`Точка ${no} добавлена${toJob}`);
+    }
+    if (kind === 'dtCopy') {
+      const J0 = jobOf(d.id), to = f.querySelector('[name=dtcj]:checked')?.value, J1 = to && jobOf(to); if (!J0) return fail('Работа не найдена — обновите страницу.');
+      if (!J1) return fail('Выберите работу, в которую копировать.');
+      const which = f.querySelector('[name=dtcw]:checked')?.value || 'all', asg = $('dtc-asg').checked;
+      const src = (J0.places || []).filter(x => which === 'all' || (x.dtNo && dtSel.has(x.dtNo)));
+      if (!src.length) return fail('Нет точек для копирования.');
+      const key = x => x.dtNo || (Number(x.lat).toFixed(6) + ',' + Number(x.lng).toFixed(6)), has = new Set((J1.places || []).map(key));
+      const add = src.filter(x => !has.has(key(x))).map(x => ({ id: uid(), lat: x.lat, lng: x.lng, label: x.label || '', ...(x.dtNo ? { dtNo: x.dtNo } : {}), cats: (x.cats || []).slice(), road: x.road || '',
+        ...(x.ptype ? { ptype: x.ptype } : {}), ...(x.need ? { need: x.need } : {}), ...(x.addr ? { addr: x.addr } : {}),
+        ...(asg && x.cpAssignee ? { cpAssignee: x.cpAssignee } : {}), ...(asg && x.assignee ? { assignee: x.assignee } : {}), ...(asg && (x.coAssignees || []).length ? { coAssignees: x.coAssignees.slice() } : {}) }));
+      if (!add.length) return fail(`Все эти точки (${src.length}) уже есть в работе «${J1.title}».`);
+      fail('Копируем…');
+      await api('PATCH', `/api/jobs/${J1.id}`, { places: [...(J1.places || []), ...add] });
+      await refresh(); closeDrawer();
+      toast(`Скопировано точек: ${add.length} — в работу «${J1.title}»${src.length > add.length ? ` (уже были: ${src.length - add.length})` : ''}`);
+      return;
     }
     if (kind === 'dtSave') {
       const which = f.querySelector('[name=dtw]:checked')?.value || 'visible', mode = f.querySelector('[name=dtm]:checked')?.value || 'add';
@@ -10695,6 +10730,8 @@ async function act(el){
     case 'dtAssignOne': dtMap?.closePopup(); return openDrawer('dtAssign', null, { nos: [id] });
     case 'dtAddCoords': ui.dtAdding = false; return openDrawer('dtAdd', null, null);
     case 'dtReanswer': { ui.dtOtherFor = null; const i = Number(id); const prev = ui.dtEdit; ui.dtEdit = i >= 0 ? i : null; const k = i >= 0 ? i : prev; const p = DT.points[k]; const m = p && dtMarks.get(p.no + '|' + k); if (m) m.setPopupContent(dtPopup(p, k)); return; }
+    case 'dtCopy': { const JW = ui.dtJob && ui.dtJob !== '_free' && jobOf(ui.dtJob); if (!JW) return toast('Выберите на карте работу, точки которой нужно скопировать');
+      const inJob = [...dtSel].filter(no => (JW.places || []).some(x => x.dtNo === no)); ui.dtcWhich = inJob.length ? 'selected' : 'all'; ui.dtcTo = ''; ui.dtcQ = ''; ui.dtcAsg = false; return openDrawer('dtCopy', JW.id); }
     case 'dtSave': ui.dtWhich = dtSel.size ? 'selected' : 'visible'; ui.dtJobs = ui.dtJob && ui.dtJob !== '_free' ? [ui.dtJob] : []; ui.dtJq = ''; ui.dtNewOpen = false; return openDrawer('dtSave');
     case 'dtExport': return dtExport().catch(e => toast(errText(e)));
     case 'dtClassify': { el.disabled = true; el.closest('details')?.removeAttribute('open'); try { await dtClassifyAndSave(); } catch(e) { toast(errText(e)); } finally { el.disabled = false; } return; }
@@ -11528,6 +11565,7 @@ document.addEventListener('input', e => {
     const tr = t.closest('tr'), miss = lnMissing(L); if (tr) { tr.classList.toggle('ln-miss', miss); if (miss) tr.title = MISS_TITLE; else tr.removeAttribute('title'); } const mn = $('lnmiss-' + k); if (mn) mn.innerHTML = lnMissNote(k); } return; }
   if (t.id === 'feat-new') ui.drafts['feat:' + t.dataset.o] = t.value;
   if (t.id === 'feat-new' || t.dataset.feat) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; if (t.id === 'feat-new') return; }
+  if (t.id === 'dtc-q') { ui.dtcQ = t.value; ui.dtcTo = document.querySelector('[name=dtcj]:checked')?.value || ui.dtcTo; ui.dtcWhich = document.querySelector('[name=dtcw]:checked')?.value; ui.dtcAsg = $('dtc-asg')?.checked; const pos = t.selectionStart; renderDrawer(); const n = $('dtc-q'); n.focus(); try { n.setSelectionRange(pos, pos); } catch(e){} return; }
   if (t.id === 'dt-jq') { ui.dtJq = t.value; ui.dtJobs = [...document.querySelectorAll('[name=dtj]:checked')].map(x => x.value); ui.dtWhich = document.querySelector('[name=dtw]:checked')?.value; ui.dtNewOpen = document.querySelector('.dtnew')?.open; ui.dtNewTitle = $('dtn-title')?.value; const pos = t.selectionStart; renderDrawer(); const n = $('dt-jq'); n.focus(); try { n.setSelectionRange(pos, pos); } catch(e){} return; }
   if (t.id === 'dtq') { ui.dtQ = t.value; const pos = t.selectionStart; renderDt(); const n = $('dtq'); n.focus(); try { n.setSelectionRange(pos, pos); } catch(e){} return; }
   if (t.id === 'pick-q') { ui.pickQ = t.value; document.querySelectorAll('.pick li').forEach(li => li.hidden = !pickHit(li.dataset.q, t.value)); return; }
@@ -11671,6 +11709,7 @@ document.addEventListener('change', async e => {
   if (t.id === 'dtOne') { ui.dtOne = { ...(ui.dtOne || {}), [dtMode()]: t.value }; return renderDt(); }
   if (t.id === 'etjDone') { ui.etjDone = t.checked; return render(); }
   if (t.id === 'dtOnlySel') { ui.dtOnlySel = t.checked; return renderDt(); }
+  if (t.name === 'dtcj') { ui.dtcTo = t.value; return; }
   if (t.name === 'dtj') { ui.dtJobs = [...document.querySelectorAll('[name=dtj]:checked')].map(x => x.value); return; }
   if (t.name === 'dtw') { ui.dtWhich = t.value; return; }
   if (t.dataset.dtshow) {
