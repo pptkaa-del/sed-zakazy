@@ -1663,8 +1663,12 @@ async function apiInner(req, res, url) {
   if (p[1] === 'offmod') {
     if (orgType(user) === 'requests' || !sees(user, 'refs:mods')) return fail(res, 403, 'Этот раздел для вас закрыт');
     const L = db.offmod = Array.isArray(db.offmod) ? db.offmod : [], now = new Date().toISOString(), txt = (v, n) => String(v ?? '').trim().slice(0, n);
+    // «Ping», «Данные в систему», «Подключение»: «да» (true), «нет» (false) or not marked (null)
+    const yn = v => v === true || v === 'yes' ? true : v === false || v === 'no' ? false : null;
+    // the rows of before had one tick: an empty one meant nothing for sure — it becomes «не отмечено», not «нет»
+    if (L.some(x => !x.tri)) { L.forEach(x => { if (x.tri) return; for (const k of ['ping', 'data', 'conn']) x[k] = x[k] ? true : null; x.tri = 1; }); saveDb(); }
     const clean = (b, o = {}) => ({ point: txt(b.point ?? o.point, 80), sn: txt(b.sn ?? o.sn, 80).replace(/\s+/g, ''), ip: txt(b.ip ?? o.ip, 60).replace(/\s+/g, ''),
-      ping: b.ping !== undefined ? !!b.ping : !!o.ping, data: b.data !== undefined ? !!b.data : !!o.data, conn: b.conn !== undefined ? !!b.conn : !!o.conn, comment: txt(b.comment ?? o.comment, 2000),
+      ping: b.ping !== undefined ? yn(b.ping) : yn(o.ping), data: b.data !== undefined ? yn(b.data) : yn(o.data), conn: b.conn !== undefined ? yn(b.conn) : yn(o.conn), tri: 1, comment: txt(b.comment ?? o.comment, 2000),
       dt: ['RTMS', 'WT'].includes(String(b.dt ?? o.dt ?? '').toUpperCase()) ? String(b.dt ?? o.dt).toUpperCase() : '' });
     // the IP address (and the type, when its firmware is WT or RTMS) of the modem from «Этикетки для модемов» by its SN
     const fromLabels = c => { if (!c.sn) return c; const z = (Array.isArray(db.snmap) ? db.snmap : []).find(e => String(e.sn || '').toUpperCase() === c.sn.toUpperCase()); if (!z) return c;
