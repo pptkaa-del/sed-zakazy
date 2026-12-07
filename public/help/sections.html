@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Схема разделов и переходов</title>
+<style>
+/* VOICE work: a technical block diagram for colleagues
+   IDEA an engineering block diagram, like the person's sketch, with zones of the system
+   PICTURE the whole system: blocks in five zones, solid arrows = data links, dashed = transitions by buttons
+   COLOUR white ground, black ink, zone tints, safety yellow for the chosen block
+   TYPE Hanken Grotesk throughout
+   LAYOUT laptop: diagram left, details of the chosen block right; phone: diagram scrolls sideways, details below */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#161615);--ink:light-dark(#141414,#ececea);--mut:light-dark(#62625e,#a3a39e);--line:light-dark(#d8d8d4,#3a3a37);--card:light-dark(#ffffff,#1f1f1d);
+--z1:light-dark(#e8eefc,#1c2540);--z1i:light-dark(#1f47c9,#8eaaff);--z2:light-dark(#fdeee3,#3a2416);--z2i:light-dark(#c2410c,#ffa06b);--z3:light-dark(#e6f4ea,#16301e);--z3i:light-dark(#1d7a3a,#7dd69a);--z4:light-dark(#efeafd,#2a2142);--z4i:light-dark(#6234d6,#b9a2ff);--z5:light-dark(#efefec,#2a2a27);--z5i:light-dark(#4a4a46,#c4c4bf);--sel:#ffe600;--selink:#141414}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;margin:0;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0 0 8px;font-weight:700}
+.lead{margin:0 0 18px;color:var(--mut);max-width:70ch}
+.bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin-bottom:14px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{font:inherit;font-size:14px;border:0;background:transparent;color:var(--ink);padding:8px 14px;cursor:pointer;min-height:40px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.key{display:flex;gap:16px;flex-wrap:wrap;font-size:14px;color:var(--mut)}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+#dia{position:relative;width:max-content;padding:18px}
+#grid{position:relative;display:grid;grid-template-columns:repeat(5,150px);grid-auto-rows:92px;gap:52px 38px;z-index:1}
+#edges{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+.n{position:relative;font:inherit;text-align:left;border:1.5px solid currentColor;border-radius:8px;background:var(--card);color:var(--ink);padding:9px 11px;cursor:pointer;display:flex;flex-direction:column;justify-content:center;gap:2px;transition:opacity .15s}
+.n b{font-size:15px;line-height:1.2;font-weight:700;color:var(--ink)}
+.n small{font-size:13px;line-height:1.25;color:var(--mut)}
+.n:hover{outline:2px solid currentColor;outline-offset:1px}
+.n:focus-visible{outline:3px solid var(--z1i);outline-offset:2px}
+.n.sel{background:var(--sel);border-color:var(--selink)}
+.n.sel b,.n.sel small{color:var(--selink)}
+.n.dim{opacity:.28}
+.n.big b{font-size:18px}
+.z1{color:var(--z1i)}.z2{color:var(--z2i)}.z3{color:var(--z3i)}.z4{color:var(--z4i)}.z5{color:var(--z5i)}
+#edges path{fill:none;stroke-width:1.6;transition:opacity .15s}
+#edges path.d{stroke:var(--ink)}
+#edges path.nv{stroke:var(--z2i);stroke-dasharray:6 5}
+#edges path.dim{opacity:.08}
+#edges path.hi{stroke-width:2.4}
+aside{position:sticky;top:12px;border:1px solid var(--line);border-radius:12px;padding:18px;background:var(--card)}
+aside h2{font-size:24px;line-height:1.1;letter-spacing:-.01em;margin:0 0 4px}
+.where{font-size:14px;color:var(--mut);margin:0 0 10px}
+.desc{margin:0 0 14px;font-size:15px}
+aside h3{font-size:14px;margin:14px 0 6px;font-weight:700}
+aside ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+aside li{font-size:14px;line-height:1.35;display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:start}
+.go{font:inherit;font-size:14px;font-weight:700;background:none;border:0;padding:0;color:var(--z1i);cursor:pointer;text-align:left;text-decoration:underline;text-underline-offset:3px}
+.ar{font-size:13px;color:var(--mut);white-space:nowrap;padding-top:1px}
+.lbl{color:var(--mut);display:block}
+.none{font-size:14px;color:var(--mut)}
+h2.sec{font-size:26px;letter-spacing:-.01em;margin:0 0 12px}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--mut);font-weight:500}
+td.k{white-space:nowrap}
+.tag{display:inline-block;font-size:12px;padding:1px 7px;border-radius:10px;border:1px solid currentColor;white-space:nowrap}
+.note{font-size:14px;color:var(--mut);margin-top:12px}
+@media(max-width:1180px){.wrap{grid-template-columns:minmax(0,1fr)}aside{position:static}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{border:0;display:flex;justify-content:space-between;gap:12px}.stack td::before{content:attr(data-l);color:var(--mut);font-size:12px}}
+@media(prefers-reduced-motion:reduce){.n,#edges path{transition:none}}
+</style>
+</head>
+<body>
+
+<div class="band">
+  <h1>Схема системы «Управление предприятием»</h1>
+  <p class="lead">Что с чем связано и откуда куда можно перейти. Щёлкните блок: справа появятся его связи и кнопки перехода, а на схеме останутся только его стрелки.</p>
+  <div class="bar">
+    <div class="seg" role="group" aria-label="Какие стрелки показывать">
+      <button type="button" id="f-all" data-f="all" aria-pressed="true">Всё</button>
+      <button type="button" id="f-d" data-f="d" aria-pressed="false">Связи данных</button>
+      <button type="button" id="f-n" data-f="n" aria-pressed="false">Переходы</button>
+    </div>
+    <div class="key">
+      <span><svg width="38" height="10" aria-hidden="true"><path d="M1 5H30" stroke="currentColor" stroke-width="1.6"/><path d="M28 1l7 4-7 4z" fill="currentColor"/></svg>данные идут сюда</span>
+      <span style="color:var(--z2i)"><svg width="38" height="10" aria-hidden="true"><path d="M1 5H30" stroke="currentColor" stroke-width="1.6" stroke-dasharray="6 5"/><path d="M28 1l7 4-7 4z" fill="currentColor"/></svg><span style="color:var(--mut)">переход кнопкой или ссылкой</span></span>
+    </div>
+  </div>
+  <div class="wrap">
+    <div class="scroll"><div id="dia"><svg id="edges" aria-hidden="true"></svg><div id="grid"></div></div></div>
+    <aside id="info" aria-live="polite"></aside>
+  </div>
+</div>
+
+<div class="band" style="padding-top:0">
+  <h2 class="sec">Все переходы списком</h2>
+  <div class="tbl"><table class="stack"><thead><tr><th>Откуда</th><th>Куда</th><th>Кнопка или место</th></tr></thead><tbody id="navt"></tbody></table></div>
+  <p class="note">Схема составлена по коду программы на 7 декабря 2026 года. Набор разделов, который видит пользователь, зависит от его роли и от вкладок, открытых организации.</p>
+</div>
+
+<script>
+{
+const Z = { z1: 'Снабжение и учёт', z2: 'Работы и производство', z3: 'Исполнение на объектах', z4: 'Планирование', z5: 'Участники' };
+// id, name, short, zone, col, row, where in the menu, what it is
+const N = [
+  ['cp', 'Контрагенты', 'заказчики, поставщики, подрядчики', 'z5', 1, 1, 'Учётка → Контрагенты', 'Карточки организаций: роли (заказчик, поставщик, подрядчик), договоры, контакты. Договор можно привязать к работе.'],
+  ['inv', 'Счёт', '«Закупка для»: работа, заказ, склад', 'z1', 2, 1, 'Учётка → Счета', 'Счёт поставщика. В «Закупка для» указывают работу, производство, склад, другие закупки или расходные материалы; позиции можно разбить на несколько работ (номера через запятую и «-»). Статусы оплаты, «К оплате».'],
+  ['inc', 'Приход по накладной', 'полный или частичный', 'z1', 3, 1, 'Учётка → Приходы', 'Оприходование счёта по накладной. Если сумма накладной меньше счёта — статус «Ожидает накладную на остаток» и кнопка «Оприходовать остаток».'],
+  ['stock', 'Склад', 'остатки материалов', 'z1', 4, 1, 'Учётка → Склад', 'Остатки и цены материалов: приходы добавляют, списания уменьшают бухгалтерские остатки.'],
+  ['m15', 'Накладная М-15', 'материалы подрядчику', 'z1', 5, 1, 'Задачи сотрудникам → Назначенные работы', 'Накладная на отпуск материалов подрядчику по работе; считает, сколько оборудования выдано по типам точек.'],
+  ['prods', 'Изделия', 'что выпускает цех', 'z2', 1, 2, 'Учётка → Изделия', 'Справочник изделий с компонентами; изделия добавляются в заказ на производство.'],
+  ['order', 'Производство', 'заказ: изделия, закупка', 'z2', 2, 2, 'Работы → работа типа «Производство»', 'Окно производства: данные заказа, изделия, строки для закупки, счета, документы. Статус заказа совпадает со статусом работы.'],
+  ['wofull', 'Список для списания', 'на весь объём работы', 'z1', 3, 2, 'Карточка работы или производства', 'Единственный список списания работы или производства. Строки оприходованных накладных добавляются сами, их можно править. Кнопка «Готов к выгрузке».'],
+  ['wo', 'Списание материалов', 'бухгалтер, выгрузка в 1С', 'z1', 4, 2, 'Учётка → Списание материалов', 'Бухгалтер видит только списки с отметкой «Готов к выгрузке» и скачивает их для 1С. Списание уменьшает остатки склада.'],
+  ['prodscr', 'Экран производства', 'загрузка цеха по дням', 'z2', 1, 3, 'Экран производства', 'Работы цеха по сотрудникам и дням, переход в производство и в работу.'],
+  ['job', 'Работа', 'монтаж, производство, эксплуатация', 'z2', 2, 3, 'Работы', 'Центр системы. Тип, заказчик, ответственный, сроки, что сделать и купить, документы, точки, счета, список для списания, планирование.'],
+  ['jplan', 'Планирование работ', 'люди, подрядчики, время по дням', 'z4', 3, 3, 'Карточка работы → «План работ»', 'План работы по дням: сотрудники, подрядчики, техника, время. Каждому сотруднику сама создаётся задача; закрывает их ответственный одной кнопкой.'],
+  ['plan', 'План-график', 'задачи и дни планов', 'z4', 4, 3, 'Планирование и аналитика → План-график', 'Общий график работ: задачи план-графика, дни из «Планирования работ», люди и транспорт в день. Рядом — «По проектам» и «Сотрудники».'],
+  ['transport', 'Транспорт', 'машины, чеки, путевые листы', 'z5', 5, 3, 'Транспорт; Учётка → Чеки, Путевые листы', 'Машины и запчасти; транспорт выбирается в задачах план-графика.'],
+  ['staff', 'Пользователи', 'роли и доступы', 'z5', 1, 4, 'Администрирование', 'Сотрудники и их роли, вкладки, которые видит каждый. Из них выбирают ответственного, участников и исполнителей.'],
+  ['dt', 'Карта объектов', 'точки, типы, пометки', 'z3', 2, 4, 'Карта объектов', 'Точки из файла или по координатам: МКАД, ТТК, эстакады, тип точки, пометки. «Сохранить точки в БД» записывает их в работу.'],
+  ['asg', 'Назначение исполнителя', 'сотрудник или подрядчик', 'z3', 3, 4, 'Карта объектов → «Назначить исполнителя»', 'Выделенным точкам назначается сотрудник, подрядчик и дополнительные исполнители — и в той работе, где точки записаны.'],
+  ['et', 'Задачи сотрудникам', 'назначенные работы, задачи', 'z3', 4, 4, 'Задачи сотрудникам', 'Вкладки «Не назначены», «Назначены», «Назначенные работы» (точки по исполнителям и типам точек), выполненные.'],
+  ['emp', 'Сотрудник на объекте', 'Мои задачи, В работе', 'z3', 5, 4, 'Мои задачи · В работе · Выполненные', 'Сотрудник видит свои задачи и точки, отмечает выполнение, прикладывает фото и отчёт.'],
+  ['d2', 'Отчёты из Д2', 'закрытие точек по отчёту', 'z3', 2, 5, 'Справочники и инструменты → модули', 'Загрузка таблицы Д2: точки со статусом «Работы приняты» отмечаются выполненными.'],
+];
+// from, to, kind (d — data, n — transition), what
+const E = [
+  ['cp', 'job', 'd', 'Заказчик работы'], ['cp', 'inv', 'd', 'Поставщик в счёте'], ['cp', 'asg', 'd', 'Подрядчик — исполнитель точек'], ['cp', 'm15', 'd', 'Подрядчик — получатель материалов', -60],
+  ['prods', 'order', 'd', 'Изделия заказа'], ['job', 'order', 'd', 'У работы с производством — заказ'], ['order', 'prodscr', 'd', 'Работы цеха на экране'],
+  ['inv', 'job', 'd', '«Закупка для» — работа, в том числе по позициям', 40], ['inv', 'order', 'd', '«Закупка для» — производство'], ['inv', 'inc', 'd', 'Приход по накладной к счёту'],
+  ['inc', 'stock', 'd', 'Материалы — в остатки'], ['inc', 'wofull', 'd', 'Строки накладной сами попадают в список'],
+  ['job', 'wofull', 'd', 'Список на весь объём работы'], ['order', 'wofull', 'd', 'Список производства'], ['wofull', 'wo', 'd', 'После «Готов к выгрузке» — бухгалтеру и в 1С'], ['wo', 'stock', 'd', 'Списание уменьшает остатки'],
+  ['stock', 'm15', 'd', 'Материалы со склада по М-15'],
+  ['job', 'dt', 'd', 'Точки работы; «Сохранить точки в БД» добавляет их в работу'], ['dt', 'asg', 'd', 'Выделенные точки'], ['asg', 'et', 'd', 'Точки по исполнителям в «Назначенных работах»'],
+  ['job', 'jplan', 'd', 'План работы по дням'], ['jplan', 'et', 'd', 'Задача каждому сотруднику плана'], ['jplan', 'plan', 'd', 'Дни плана в план-графике'], ['job', 'plan', 'd', 'Задачи план-графика', -40],
+  ['et', 'emp', 'd', 'Задачи и точки сотрудника'], ['emp', 'job', 'd', 'Отметки точек, фото, отчёт — прогресс работы', 90], ['d2', 'dt', 'd', 'Точки закрываются по отчётам'],
+  ['staff', 'job', 'd', 'Ответственный и участники'], ['staff', 'et', 'd', 'Исполнители задач', 70], ['transport', 'plan', 'd', 'Транспорт в задачах'],
+  ['job', 'dt', 'n', 'Кнопка «🗺 Карта · N точек»'], ['job', 'order', 'n', '«Открыть производство», вкладка «🏭 Производство»'], ['order', 'job', 'n', '«← Назад в работу», вкладка «🛠 Работа»'],
+  ['job', 'inv', 'n', 'Блок «Счета»: открыть счёт, «+ Счёт»'], ['inv', 'job', 'n', 'Строка «Работа» в карточке счёта'], ['inv', 'cp', 'n', 'Строка «Контрагент»'], ['job', 'cp', 'n', 'Строка «Контрагент» в карточке'],
+  ['cp', 'job', 'n', 'Работы контрагента в его карточке'], ['cp', 'order', 'n', 'Заказы контрагента'],
+  ['job', 'wofull', 'n', 'Кнопка «Список для списания»'], ['order', 'wofull', 'n', 'Кнопка «Список для списания»'], ['wofull', 'job', 'n', '«← Назад в работу / в производство»'],
+  ['job', 'jplan', 'n', 'Кнопка «План работ»'], ['job', 'plan', 'n', 'Задачи работы в план-графике'], ['plan', 'job', 'n', 'Щелчок по работе в графике'], ['plan', 'jplan', 'n', 'Строки плана 📋 открывают планирование'],
+  ['et', 'job', 'n', 'Название работы в «Назначенных работах»'], ['et', 'dt', 'n', '«🗺 на карте, не в работе»'], ['et', 'm15', 'n', '«📄 Накладная М-15» у подрядчика'],
+  ['wo', 'job', 'n', 'Открыть работу из списка'], ['prodscr', 'order', 'n', 'Открыть производство'], ['prodscr', 'job', 'n', 'Открыть работу'],
+];
+const byId = Object.fromEntries(N.map(n => [n.id = n[0], n]));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const grid = document.getElementById('grid'), svg = document.getElementById('edges'), dia = document.getElementById('dia'), info = document.getElementById('info');
+let sel = 'job', filt = 'all';
+try { const h = location.hash.slice(1); if (byId[h]) sel = h; } catch (e) {}
+grid.innerHTML = N.map(([id, name, sh, z, c, r]) => `<button type="button" class="n ${z} ${id === 'job' ? 'big' : ''}" id="n-${id}" data-id="${id}" style="grid-column:${c};grid-row:${r}" aria-label="${esc(name)}: ${esc(sh)}"><b>${esc(name)}</b><small>${esc(sh)}</small></button>`).join('');
+
+function clip(r, cx, cy, tx, ty) { // point where the line from the centre toward (tx,ty) leaves the box
+  const dx = tx - cx, dy = ty - cy, hw = r.w / 2 + 3, hh = r.h / 2 + 3; const k = Math.min(dx ? hw / Math.abs(dx) : 1e9, dy ? hh / Math.abs(dy) : 1e9); return [cx + dx * k, cy + dy * k];
+}
+function draw() {
+  const D = dia.getBoundingClientRect(), R = {};
+  N.forEach(n => { const b = document.getElementById('n-' + n.id).getBoundingClientRect(); R[n.id] = { x: b.left - D.left, y: b.top - D.top, w: b.width, h: b.height }; });
+  svg.setAttribute('viewBox', `0 0 ${D.width} ${D.height}`);
+  const pair = new Set(E.map(e => e[0] + '>' + e[1] + e[2]));
+  let out = '<defs>' + ['d', 'nv'].map(k => `<marker id="m-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${k === 'd' ? 'var(--ink)' : 'var(--z2i)'}"/></marker>`).join('') + '</defs>';
+  const zs = {}; N.forEach(n => { const r = R[n.id], z = n[3]; (zs[z] = zs[z] || []).push(r); });
+  E.forEach((e, i) => {
+    const [f, t, k, , bend0] = e; if (filt !== 'all' && filt !== k) return;
+    const a = R[f], b = R[t], ax = a.x + a.w / 2, ay = a.y + a.h / 2, bx = b.x + b.w / 2, by = b.y + b.h / 2;
+    // a link and a transition between the same blocks, or links both ways, are drawn apart
+    let bend = bend0 || 0; if (filt === 'all' && k === 'n' && pair.has(f + '>' + t + 'd')) bend += 26; if (pair.has(t + '>' + f + k)) bend += 14;
+    const mx = (ax + bx) / 2, my = (ay + by) / 2, L = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / L, ny = (bx - ax) / L, cx = mx + nx * bend, cy = my + ny * bend;
+    const [sx, sy] = clip(a, ax, ay, cx, cy), [ex, ey] = clip(b, bx, by, cx, cy);
+    const on = !sel || f === sel || t === sel;
+    out += `<path class="${k === 'd' ? 'd' : 'nv'} ${sel ? (on ? 'hi' : 'dim') : ''}" d="M${sx.toFixed(1)} ${sy.toFixed(1)} Q${cx.toFixed(1)} ${cy.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}" marker-end="url(#m-${k === 'd' ? 'd' : 'nv'})"/>`;
+  });
+  svg.innerHTML = out;
+}
+function list(arr, dir) {
+  if (!arr.length) return '<p class="none">Нет</p>';
+  return '<ul>' + arr.map(e => { const o = dir === 'out' ? e[1] : e[0]; return `<li><span class="ar">${dir === 'out' ? '→' : '←'}</span><span><button type="button" class="go" data-id="${o}">${esc(byId[o][1])}</button><span class="lbl">${esc(e[3])}</span></span></li>`; }).join('') + '</ul>';
+}
+function show() {
+  const n = byId[sel];
+  N.forEach(x => { const el = document.getElementById('n-' + x.id), lk = E.some(e => (filt === 'all' || filt === e[2]) && ((e[0] === sel && e[1] === x.id) || (e[1] === sel && e[0] === x.id))); el.classList.toggle('sel', x.id === sel); el.classList.toggle('dim', x.id !== sel && !lk); el.setAttribute('aria-pressed', x.id === sel); });
+  const D = E.filter(e => e[2] === 'd'), V = E.filter(e => e[2] === 'n');
+  info.innerHTML = `<h2>${esc(n[1])}</h2><p class="where">Где: ${esc(n[6])} · <span class="tag ${n[3]}">${esc(Z[n[3]])}</span></p><p class="desc">${esc(n[7])}</p>
+    <h3>Откуда приходят данные</h3>${list(D.filter(e => e[1] === sel), 'in')}
+    <h3>Куда уходят данные</h3>${list(D.filter(e => e[0] === sel), 'out')}
+    <h3>Куда можно перейти отсюда</h3>${list(V.filter(e => e[0] === sel), 'out')}
+    <h3>Откуда можно попасть сюда</h3>${list(V.filter(e => e[1] === sel), 'in')}`;
+  draw();
+}
+grid.addEventListener('click', e => { const b = e.target.closest('.n'); if (!b) return; sel = b.dataset.id; try { history.replaceState(null, '', '#' + sel); } catch (x) {} show(); });
+info.addEventListener('click', e => { const b = e.target.closest('.go'); if (!b) return; sel = b.dataset.id; try { history.replaceState(null, '', '#' + sel); } catch (x) {} show(); document.getElementById('n-' + sel).scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); });
+document.querySelectorAll('[data-f]').forEach(b => b.addEventListener('click', () => { filt = b.dataset.f; document.querySelectorAll('[data-f]').forEach(x => x.setAttribute('aria-pressed', x === b)); show(); }));
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1); if (byId[h] && h !== sel) { sel = h; show(); } });
+const ro = new ResizeObserver(draw); ro.observe(dia);
+document.getElementById('navt').innerHTML = E.filter(e => e[2] === 'n').sort((a, b) => byId[a[0]][1].localeCompare(byId[b[0]][1], 'ru')).map(e => `<tr><td class="k" data-l="Откуда"><b>${esc(byId[e[0]][1])}</b></td><td class="k" data-l="Куда">${esc(byId[e[1]][1])}</td><td data-l="Как">${esc(e[3])}</td></tr>`).join('');
+show();
+}
+</script>
+
+</body>
+</html>
