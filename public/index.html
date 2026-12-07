@@ -2309,6 +2309,9 @@ function parseInvoiceItems(raw){
     return best;
   };
   const hdr = lines.findIndex(l => /(товар|наименован|работ)/i.test(l) && /(кол|цена|сумма)/i.test(l));
+  // a column «Артикул» before the name: the first word of a row (one word with a digit) is the article — it goes to «sku», the name is without it
+  const H = hdr >= 0 ? lines[hdr] : '', hk = H.search(/артикул/i), hn = H.search(/товар|наименован|работ/i), skuFirst = hk >= 0 && hn >= 0 && hk < hn;
+  const takeSku = r => { if (!skuFirst || r.sku) return; const m = /^(\S*\d\S*)\s+(?=\S)/.exec(r.name); if (m && /[A-Za-zА-Яа-яЁё]/.test(r.name.slice(m[0].length))) { r.sku = m[1]; r.name = r.name.slice(m[0].length).trim(); } };
   const out = [];
   let prev = null, pend = '';
   for (const l of lines.slice(hdr + 1)) {
@@ -2320,7 +2323,7 @@ function parseInvoiceItems(raw){
       else if (pend && !r.idx) r.name = (pend + ' ' + name).trim();
       else r.name = name;
       if (!r.name) continue;
-      delete r.ok; delete r.idx; out.push(r); prev = r; pend = '';
+      takeSku(r); delete r.ok; delete r.idx; out.push(r); prev = r; pend = '';
       continue;
     }
     if (hdr < 0 || /\d[.,]\d{2}\b/.test(l) || l.length > 200) continue;
