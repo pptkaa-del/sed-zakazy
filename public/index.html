@@ -2338,14 +2338,35 @@ function parseInvoiceItems(raw){
   }
   return out;
 }
-async function parseInvoiceFile(file){
+// an attached file (already on the server) as a File — to read it once more
+async function fileOf(f){ const res = await fetch(fileUrl(f), { headers: { 'X-Sed': '1' }, credentials: 'same-origin' }); if (!res.ok) throw new Error('файл не скачался'); const b = await res.blob(); return new File([b], f.name || 'file', { type: b.type || '' }); }
+/* «Загрузить и распознать ещё раз» in the card of an invoice: the lines are read from the attached file (or a newly chosen one) and replace the lines of the invoice */
+async function invReparse(iid, file){
+  const I = inv(iid); if (!I || I.income) return;
+  const box = $('inv-rp'), show = (html, warn) => { if (!box) return; box.hidden = false; box.className = 'parsed' + (warn ? ' warn' : ''); box.innerHTML = html; };
+  try {
+    show('Читаем счёт…');
+    const f = file || (I.file ? await fileOf(I.file) : null); if (!f) return show('К счёту не приложен файл — загрузите его кнопкой «📎 Загрузить и распознать».', true);
+    const d = await docText(f, m => show(esc(m))); if (!d) return show('Строки читаются из PDF, изображений (JPG, PNG) и Excel (XLSX, XLS). Этот файл прочитать нельзя.', true);
+    if (!d.text.replace(/\s/g, '').length) return show('Текст в файле не найден.', true);
+    const rr = parseInvoiceText(d.text); if (!rr.items.length) return show('Строки товаров в файле не распознаны — строки счёта не изменены.' + (d.ocr ? OCR_NOTE : ''), true);
+    const old = (I.items || []).length;
+    if (old && !(await askDel(`Заменить строки счёта (${old}) на распознанные из файла «${f.name}» (${rr.items.length})?`, 'Заменить'))) return show('Строки счёта не изменены.');
+    const patch = { items: rr.items.map(x => ({ id: uid(), ...x })) };
+    if (file) { show('Загружаем файл…'); patch.file = await upload(file); }
+    await upd('invoices', iid, patch); renderDrawer();
+    toast(`Строки распознаны заново: ${rr.items.length}` + (old ? ` (было ${old})` : '') + (file ? '. Файл счёта заменён' : '') + '. Проверьте их');
+    if (d.ocr) show('✓ Строки распознаны со скана — проверьте их особенно внимательно.' + OCR_NOTE, true);
+  } catch(e) { show('Не удалось прочитать файл: ' + esc(errText(e)), true); }
+}
+async function parseInvoiceFile(file, force){
   const box = $('f-parse'); if (!box || !file) return;
   const show = (html, warn) => { box.hidden = false; box.className = 'wide parsed' + (warn ? ' warn' : ''); box.innerHTML = html; };
   show('Читаем счёт…');
   let text = '', ocr = false;
   try { const r = await docText(file, msg => show(esc(msg))); if (!r) return show('Номер и сумма читаются автоматически из PDF, изображений (JPG, PNG) и Excel (XLSX, XLS). Для этого файла введите их вручную.', true); text = r.text; ocr = r.ocr; }
   catch(e) { return show('Не удалось прочитать файл: ' + esc(e.message || 'ошибка') + '. Введите номер и сумму вручную.', true); }
-  if ($('f-file')?.files[0] !== file) return;   // another file was chosen meanwhile
+  if (!force && $('f-file')?.files[0] !== file) return;   // another file was chosen meanwhile
   if (!text.replace(/\s/g, '').length) return show('Текст в файле не найден. Введите номер и сумму вручную.', true);
   const r = parseInvoiceText(text);
   const got = [];
@@ -2357,10 +2378,10 @@ async function parseInvoiceFile(file){
     $('f-sup').value = cp ? cp.name : r.supplier; ui.invInn = r.inn || ''; ui.supAuto = $('f-sup').value;
     got.push('поставщик ' + esc($('f-sup').value) + (cp ? '' : ' (новый — добавится в контрагенты)')); supMark('f-sup', ui.invInn);
   }
-  if (r.items.length && !ui.invItems.some(x => x.name)) {
+  if (r.items.length && $('ln-invItems') && (force || !ui.invItems.some(x => x.name))) {
     ui.invItems = r.items.map(x => ({ id:uid(), ...x })); drawLines('invItems');
     got.push('строк товаров: ' + r.items.length);
-  }
+  } else if (force && !r.items.length) got.push('строки товаров не распознаны');
   if (!r.number || !r.amount) return show((got.length ? 'Нашли в файле: ' + got.join(', ') + '. ' : '') + `Не нашли ${!r.number && !r.amount ? 'номер и сумму' : !r.number ? 'номер' : 'сумму'} — введите вручную.` + (ocr ? OCR_NOTE : ''), true);
   show('✓ Из файла подставлены: ' + got.join(', ') + '. Проверьте перед сохранением.' + (ocr ? OCR_NOTE : ''), ocr);
 }
@@ -2449,7 +2470,8 @@ function parseWaybillItems(raw){
 function wbBox(withSup, invId){
   const w = ui.incWb || {};
   return `<div class="box wbbox"><h4>Накладная</h4>${invId ? `<div class="row-g"><button type="button" class="btn sm" data-act="incEdo" data-id="1" title="Накладная приходит через ЭДО — оприходовать по строкам счёта">Документы в ЭДО</button><small class="dim">накладной нет на руках — приход по счёту</small></div>` : ''}
-    ${w.file ? `<p style="margin:0">📄 <a href="${esc(fileUrl(w.file))}" target="_blank" rel="noopener">${esc(w.file.name)}</a> <label class="linkish" style="cursor:pointer">заменить<input type="file" data-up="waybill" accept=".pdf,application/pdf,image/*,.xlsx,.xls,.ods" hidden></label></p>`
+    ${w.file ? `<p style="margin:0">📄 <a href="${esc(fileUrl(w.file))}" target="_blank" rel="noopener">${esc(w.file.name)}</a> <label class="linkish" style="cursor:pointer">заменить<input type="file" data-up="waybill" accept=".pdf,application/pdf,image/*,.xlsx,.xls,.ods" hidden></label></p>
+      <div class="row-g"><button type="button" class="btn sm" data-act="wbReparse">🔄 Распознать строки ещё раз</button><label class="btn sm">📎 Загрузить и распознать…<input type="file" data-up="waybill" accept=".pdf,application/pdf,image/*,.xlsx,.xls,.ods" hidden></label><small class="dim">строки прихода заменятся распознанными</small></div>`
       : `<label class="btn primary" style="align-self:flex-start">Загрузить накладную<input type="file" data-up="waybill" accept=".pdf,application/pdf,image/*,.xlsx,.xls,.ods" hidden></label>
         <small class="dim">PDF из 1С (ТОРГ-12, УПД), скан или фото — номер, дата, поставщик и строки товаров подставятся сами. Распознанное с изображения проверьте особенно внимательно.</small>`}
     <div id="wb-parse" class="parsed ${w.warn ? 'warn' : ''}" ${w.msg ? '' : 'hidden'}>${w.msg || ''}</div>
@@ -2457,9 +2479,9 @@ function wbBox(withSup, invId){
       <label>Дата<input class="in" type="date" id="wb-date" value="${esc(w.date || '')}"></label>
       ${withSup ? `<label class="wide">Поставщик<input class="in" id="wb-sup" value="${esc(w.supplier || '')}" maxlength="300" list="cp-names-wb"></label><datalist id="cp-names-wb">${S.counterparties.map(c => `<option value="${esc(c.name)}"></option>`).join('')}</datalist>` : ''}</div></div>`;
 }
-async function waybillFile(file){
-  ui.incWb = { ...(ui.incWb || {}), msg: 'Загружаем накладную…', warn: false }; renderDrawer();
-  try { const u = await upload(file); ui.incWb.file = { id: u.id, name: u.name }; }
+async function waybillFile(file, again){
+  ui.incWb = { ...(ui.incWb || {}), msg: again ? 'Распознаём накладную ещё раз…' : 'Загружаем накладную…', warn: false }; renderDrawer();
+  if (!again) try { const u = await upload(file); ui.incWb.file = { id: u.id, name: u.name }; }
   catch(e) { ui.incWb.msg = 'Не удалось загрузить файл: ' + esc(errText(e)); ui.incWb.warn = true; return renderDrawer(); }
   const done = (msg, warn) => { ui.incWb.msg = msg; ui.incWb.warn = !!warn; renderDrawer(); };
   const wb = ui.incWb, step = msg => { if (ui.incWb !== wb) return; const box = $('wb-parse'); ui.incWb.msg = esc(msg); if (box) { box.hidden = false; box.innerHTML = esc(msg); } };
@@ -2537,13 +2559,15 @@ function vIncomes(q){
 /* the lines of an invoice in its card: the names are edited by a double click (Enter or «Сохранить» — save, Esc — cancel) */
 const invLnEd = i => canEdit() || ownInv(i);
 function invItemsBox(i){
-  const L = i.items || []; if (!L.length) return '';
-  const ed = invLnEd(i);
+  const L = i.items || [], ed = invLnEd(i), rp = ed && !i.income;
+  if (!L.length && !rp) return '';
+  const btns = rp ? `<div class="row-g" style="margin-top:8px"><button type="button" class="btn sm" data-act="invReparse" data-id="${i.id}" ${i.file ? '' : 'disabled title="К счёту не приложен файл"'}>🔄 Распознать строки ещё раз</button><label class="btn sm">📎 Загрузить и распознать…<input type="file" data-up="invReparse" data-id="${i.id}" accept="${ACCEPT}" hidden></label><small class="dim">строки счёта заменятся распознанными</small></div><div id="inv-rp" class="parsed" hidden></div>` : '';
+  if (!L.length) return `<div class="box invln"><b>Строки счёта</b> <span class="dim">— строк нет</span>${btns}</div>`;
   return `<details class="box invln" ${ui.invLnOpen === false ? '' : 'open'}><summary style="cursor:pointer"><b>Строки счёта · ${L.length}</b>${ed ? ' <small class="dim">— дважды щёлкните по наименованию, чтобы изменить</small>' : ''}</summary>
     <div class="tscroll"><table class="lines"><colgroup><col style="width:30px"><col><col style="width:72px"><col style="width:44px"><col style="width:96px"></colgroup>
     <thead><tr><th>№</th><th>Наименование</th><th class="r">Кол-во</th><th>Ед.</th><th class="r">Цена</th></tr></thead><tbody>
     ${L.map((x, k) => `<tr><td>${k + 1}</td><td ${ed ? `data-invln="${i.id}|${esc(x.id)}" class="invln-n" title="Дважды щёлкните, чтобы изменить наименование"` : ''}>${esc(x.name)}${x.sku ? ` <small class="dim mono">${esc(x.sku)}</small>` : ''}</td><td class="r mono">${fmtQty(x.qty)}</td><td>${esc(x.unit || '')}</td><td class="r mono">${x.price ? money(x.price) : ''}</td></tr>`).join('')}
-    </tbody></table></div>${i.income ? '<p class="dim" style="margin:6px 0 0;font-size:13px">Приход уже оприходован: меняются только наименования в счёте, количество, цены и остатки на складе остаются прежними.</p>' : ''}</details>`;
+    </tbody></table></div>${i.income ? '<p class="dim" style="margin:6px 0 0;font-size:13px">Приход уже оприходован: меняются только наименования в счёте, количество, цены и остатки на складе остаются прежними.</p>' : ''}${btns}</details>`;
 }
 document.addEventListener('dblclick', e => { const td = e.target.closest('[data-invln]'); if (!td || td.querySelector('textarea')) return;
   e.preventDefault(); window.getSelection()?.removeAllRanges();
@@ -9703,6 +9727,7 @@ function renderDrawer(){
     D.innerHTML = dh(i ? 'Изменить счёт' : 'Новый счёт на оплату') + `<form class="d-body" data-form="invoice"><div class="form">
       <label class="wide">Файл счёта${i?.file?` (сейчас: ${esc(i.file.name)})`:''}<input class="in" type="file" id="f-file" accept="${ACCEPT}">
         <small class="dim" style="font-size:12px">Из счёта в PDF, на картинке или в Excel номер, сумма, дата, поставщик и строки подставятся сами — проверьте их.</small></label>
+      <div class="wide row-g" style="margin-top:-6px"><button type="button" class="btn sm" data-act="invFormReparse" data-id="${i?.id || ''}">🔄 Распознать ещё раз</button><small class="dim">из выбранного файла${i?.file ? ' или уже приложенного' : ''} — строки${i?.income ? '' : ' счёта'} заменятся распознанными${i?.income ? ' (кроме оприходованного счёта: его строки не меняются)' : ''}</small></div>
       <div class="wide" id="f-parse" hidden></div>
       <label class="wide">Закупка для<select class="in" id="f-ord" required>${invTargetOpts(i, d.ctx)}</select></label>
       <div class="wide" id="f-splits">${i?.income ? invSplitsRo(i) : invSplitsHtml()}</div>
@@ -11392,6 +11417,11 @@ async function act(el){
       try { await reqApi('PATCH', '/api/requests/' + rid, { action, ...(action === 'take' ? {} : { note }) }); ui.rqNote = action === 'take' ? note : ''; renderDrawer(); render(); toast({ take: 'Вы приступили к выполнению заявки', done: 'Заявка выполнена', reopen: 'Заявка возвращена в работу', cancel: 'Заявка отменена' }[action] || 'Готово'); }
       catch(e) { const fe = $('ferr'); if (fe) fe.textContent = errText(e); else toast(errText(e)); } return; }
     case 'reqDel': try { await api('DELETE', '/api/requests/' + id); REQS = REQS.filter(x => x.id !== id); closeDrawer(); render(); refresh().catch(() => {}); toast('Заявка удалена'); } catch(e) { toast(errText(e)); } return;
+    case 'invReparse': return invReparse(id);
+    case 'invFormReparse': { const I = id && inv(id), f = $('f-file')?.files[0]; if (!f && !I?.file) return toast('Выберите файл счёта');
+      try { parseInvoiceFile(f || await fileOf(I.file), true); } catch(e) { toast(errText(e)); } return; }
+    case 'wbReparse': { const w = ui.incWb; if (!w?.file) return toast('Накладная не загружена');
+      try { await waybillFile(await fileOf(w.file), true); } catch(e) { toast('Не удалось прочитать накладную: ' + errText(e)); } return; }
     case 'incEdo': { const i = inv(ui.drawer?.id); if (!i) return; ui.incEdo = !!id;
       if (ui.incEdo) { ui.incLines = (i.items || []).map(x => ({ ...x })); if (!ui.incLines.length) ui.incLines = [{ id:uid(), name:'', qty:'', unit:'шт', price:'' }]; }
       return renderDrawer(); }
@@ -11921,6 +11951,7 @@ document.addEventListener('change', async e => {
     try { await uploadMany(files, 'rqDoneFiles'); } catch(e) { toast(errText(e)); } renderDrawer(); return; }
   if (t.dataset.up === 'reqAddPh') { const files = [...t.files]; t.value = ''; if (!files.length) return; const rid = t.dataset.id;
     try { ui.rqAdd = []; await uploadMany(files, 'rqAdd'); await reqApi('PATCH', '/api/requests/' + rid, { action: 'photos', files: ui.rqAdd }); ui.rqAdd = []; renderDrawer(); toast('Фото добавлены'); } catch(e) { toast(errText(e)); } return; }
+  if (t.dataset.up === 'invReparse') { const fl = t.files[0], id = t.dataset.id; t.value = ''; if (fl) await invReparse(id, fl); return; }
   if (t.dataset.up === 'waybill') { const fl = t.files[0]; t.value = ''; if (fl) await waybillFile(fl); return; }
   if (t.dataset.up === 'jobDoc') {
     const files = [...t.files]; if (!files.length) return; const j = jobOf(t.dataset.id); t.value = '';
