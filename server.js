@@ -4048,6 +4048,7 @@ const name1c = (it, fallback) => (it && (it.name1c || it.name)) || fallback || '
 function docNameCleanS(s){
   let n = String(s || '').replace(/Страница\s+\d+\s+из\s+\d+/gi, ' ').replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, ' ')
     .replace(/\b\d{8}\/\d{6}\/\d{7}\b/g, ' ').replace(/(^|\s)\d{4}\/\d{6,8}(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
+  const mc = /^(?:\d{1,3}\s+)?((?:[A-Za-zА-Яа-яЁё0-9]{1,4}-)?\d{5,})\s+(?:\d{1,3}\s+)?(?=\S*[A-Za-zА-Яа-яЁё])/.exec(n); if (mc) n = n.slice(mc[0].length);   // a nomenclature code at the start with the number of the row
   const m = /^((?:\d+\s+){2,})(?=\D)/.exec(n); if (m) { const T = m[1].trim().split(/\s+/); if (T[T.length - 1].length <= 4) n = n.slice(m[0].length); }
   return n.trim();
 }
