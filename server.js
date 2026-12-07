@@ -1664,13 +1664,16 @@ async function apiInner(req, res, url) {
     if (orgType(user) === 'requests' || !sees(user, 'refs:mods')) return fail(res, 403, 'Этот раздел для вас закрыт');
     const L = db.offmod = Array.isArray(db.offmod) ? db.offmod : [], now = new Date().toISOString(), txt = (v, n) => String(v ?? '').trim().slice(0, n);
     const clean = (b, o = {}) => ({ point: txt(b.point ?? o.point, 80), sn: txt(b.sn ?? o.sn, 80).replace(/\s+/g, ''), ip: txt(b.ip ?? o.ip, 60).replace(/\s+/g, ''),
-      ping: b.ping !== undefined ? !!b.ping : !!o.ping, data: b.data !== undefined ? !!b.data : !!o.data, comment: txt(b.comment ?? o.comment, 2000),
+      ping: b.ping !== undefined ? !!b.ping : !!o.ping, data: b.data !== undefined ? !!b.data : !!o.data, conn: b.conn !== undefined ? !!b.conn : !!o.conn, comment: txt(b.comment ?? o.comment, 2000),
       dt: ['RTMS', 'WT'].includes(String(b.dt ?? o.dt ?? '').toUpperCase()) ? String(b.dt ?? o.dt).toUpperCase() : '' });
     // the IP address (and the type, when its firmware is WT or RTMS) of the modem from «Этикетки для модемов» by its SN
     const fromLabels = c => { if (!c.sn) return c; const z = (Array.isArray(db.snmap) ? db.snmap : []).find(e => String(e.sn || '').toUpperCase() === c.sn.toUpperCase()); if (!z) return c;
       if (!c.ip && z.ip) c.ip = z.ip; if (!c.dt && ['RTMS', 'WT'].includes(String(z.fw || '').toUpperCase())) c.dt = String(z.fw).toUpperCase(); return c; };
     if (m === 'GET' && !p[2]) return send(res, 200, { list: L.slice(-10000) });
     if (m === 'POST' && !p[2]) { const c = fromLabels(clean(await readJsonBody(req) || {})); if (!c.point && !c.sn && !c.ip) return fail(res, 400, 'Укажите номер точки, SN модема или IP-адрес');
+      // a new row must not repeat a point, an SN or an IP address already in the table
+      const nk = v => String(v || '').trim().toUpperCase(), F = [['point', 'номер точки'], ['sn', 'SN'], ['ip', 'IP-адрес']];
+      for (let i = 0; i < L.length; i++) { const hit = F.find(([k]) => c[k] && nk(c[k]) === nk(L[i][k])); if (hit) return fail(res, 409, `Совпадение со строкой № ${i + 1}: ${hit[1]} ${L[i][hit[0]]} уже есть в таблице`); }
       const x = { id: newId(), ...c, at: now, by: user.id }; L.push(x); saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
     const x = p[2] && L.find(e => e.id === p[2]); if (!x) return fail(res, 404, 'Строка не найдена');
     if (m === 'PATCH') { const b = await readJsonBody(req) || {}, c = clean(b, x);
