@@ -1626,7 +1626,8 @@ function jobPlanNew(kind, j, card){
       <div class="wide" id="jp-kind-w" ${kind === 'both' ? '' : 'hidden'}><span style="font-size:13px;color:var(--ink-2)">Задача в графике</span><div class="seg kindseg" style="margin-top:6px">${Object.entries(PLAN_KIND).map(([k, n]) => { const c = (t?.kind || 'mount') === k; return `<label class="${c ? 'on' : ''}"><input type="radio" name="jp-kind" value="${k}" ${c ? 'checked' : ''}> ${n}</label>`; }).join('')}</div></div>
       <label>Начало<input class="in" type="date" id="jp-start" value="${esc(st)}"></label>
       <label>Окончание<input class="in" type="date" id="jp-end" value="${esc(t?.end || (j?.due && j.due >= st ? j.due : dstr(dnum(st) + 7)))}" ${t ? 'data-touched="1"' : ''}>${t ? '' : '<small class="dim" style="font-size:12px">По умолчанию — срок окончания работ</small>'}</label>
-      <div class="wide"><span style="font-size:13px;color:var(--ink-2)">Задействованы сотрудники</span><div class="tstaff">${STAFF.slice().sort((a, b) => a.name.localeCompare(b.name, 'ru')).map(u => `<label class="chk"><input type="checkbox" name="jp-staff" value="${u.id}" ${(t?.staff || []).includes(u.id) ? 'checked' : ''}> ${esc(u.name)} <small class="dim">${esc(ROLE_NAMES[u.role] || '')}</small></label>`).join('') || '<span class="dim">Сотрудников нет</span>'}</div></div>
+      <div class="wide"><span style="font-size:13px;color:var(--ink-2)">Участвуют в выполнении работ — сотрудники</span><div class="tstaff">${STAFF.slice().sort((a, b) => a.name.localeCompare(b.name, 'ru')).map(u => `<label class="chk"><input type="checkbox" name="jp-staff" value="${u.id}" ${(t?.staff || []).includes(u.id) ? 'checked' : ''}> ${esc(u.name)} <small class="dim">${esc(ROLE_NAMES[u.role] || '')}</small></label>`).join('') || '<span class="dim">Сотрудников нет</span>'}</div></div>
+      <div class="wide"><span style="font-size:13px;color:var(--ink-2)">Участвуют в выполнении работ — подрядчики</span>${cpContractors().length ? `<div class="tstaff">${cpContractors().map(c => `<label class="chk"><input type="checkbox" name="jp-cp" value="${c.id}" ${(t?.cps || []).includes(c.id) ? 'checked' : ''}> 🤝 ${esc(c.name)} <small class="dim">подрядчик</small></label>`).join('')}</div>` : '<div class="dim" style="margin-top:6px">Подрядчиков нет — отметьте роль «Подрядчик» у контрагента в разделе «Контрагенты»</div>'}</div>
       <div class="wide"><span style="font-size:13px;color:var(--ink-2)">Задействован транспорт</span>${VEH_BRIEF.length ? `<div class="tstaff">${VEH_BRIEF.map(v => `<label class="chk"><input type="checkbox" name="jp-veh" value="${v.id}" ${(t?.vehicles || []).includes(v.id) ? 'checked' : ''}> ${esc(v.name)}${v.plate ? ` <small class="dim">${esc(v.plate)}</small>` : ''}</label>`).join('')}</div>` : '<div class="dim" style="margin-top:6px">Транспорта нет</div>'}</div>
       <label class="wide chk"><input type="checkbox" id="jp-we" ${t && taskWe(t) ? 'checked' : ''}> В том числе выходные дни <small class="dim">— без отметки выходные и праздники в графике не заполняются</small></label>
       ${card ? `<div class="wide row-g"><button class="btn primary sm" data-act="jpCardSave" data-id="${j.id}">${T.length ? 'Сохранить в план-графике' : 'Внести в план-график'}</button></div>` : ''}
@@ -1636,7 +1637,7 @@ function jobPlanNew(kind, j, card){
 function jpRead(root, kindV){
   const g = id => (root.querySelector('#' + id)?.value || '').trim();
   const jp = { task: g('jp-task'), start: g('jp-start'), end: g('jp-end'), kind: kindV === 'both' ? (root.querySelector('[name=jp-kind]:checked')?.value || 'mount') : kindV,
-    staff: [...root.querySelectorAll('input[name=jp-staff]:checked')].map(x => x.value), vehicles: [...root.querySelectorAll('input[name=jp-veh]:checked')].map(x => x.value), weekends: !!root.querySelector('#jp-we')?.checked };
+    staff: [...root.querySelectorAll('input[name=jp-staff]:checked')].map(x => x.value), vehicles: [...root.querySelectorAll('input[name=jp-veh]:checked')].map(x => x.value), cps: [...root.querySelectorAll('input[name=jp-cp]:checked')].map(x => x.value), weekends: !!root.querySelector('#jp-we')?.checked };
   if (!jp.start || !jp.end) return 'Укажите даты начала и окончания в блоке «План-график».';
   if (jp.end < jp.start) return 'План-график: окончание не может быть раньше начала.';
   return jp;
@@ -1648,6 +1649,7 @@ function jpFill(tid){
   $('jp-start').value = st; e.value = t?.end || dstr(dnum(st) + 7); if (t) e.dataset.touched = '1'; else delete e.dataset.touched;
   f.querySelectorAll('[name=jp-staff]').forEach(x => x.checked = !!t && (t.staff || []).includes(x.value));
   f.querySelectorAll('[name=jp-veh]').forEach(x => x.checked = !!t && (t.vehicles || []).includes(x.value));
+  f.querySelectorAll('[name=jp-cp]').forEach(x => x.checked = !!t && (t.cps || []).includes(x.value));
   $('jp-we').checked = !!t && taskWe(t);
   f.querySelectorAll('[name=jp-kind]').forEach(x => { x.checked = x.value === (t?.kind || 'mount'); x.closest('label').classList.toggle('on', x.checked); });
 }
@@ -1655,8 +1657,9 @@ function jpFill(tid){
 async function jpApply(jobId, jp, title, now){
   let tid = jp.task && jp.task !== 'new' ? jp.task : '';
   const old = tid && S.tasks.find(t => t.id === tid);
-  if (old) await upd('tasks', tid, { kind: jp.kind, staff: jp.staff, vehicles: jp.vehicles, start: jp.start, end: jp.end, weekends: jp.weekends, people: [...jp.staff].sort().join() !== [...(old.staff || [])].sort().join() ? jp.staff.length || Number(old.people) || 0 : Number(old.people) || 0 });   // «своих людей» follows the employees only when they are changed
-  else { tid = await add('tasks', { jobId, kind: jp.kind, staff: jp.staff, vehicles: jp.vehicles, resp: '', title, start: jp.start, end: jp.end, done: false, weekends: jp.weekends, people: jp.staff.length, brigades: 0, contractors: false, contractorsNote: '', createdAt: now }); }
+  if (old) await upd('tasks', tid, { kind: jp.kind, staff: jp.staff, vehicles: jp.vehicles, start: jp.start, end: jp.end, weekends: jp.weekends, people: [...jp.staff].sort().join() !== [...(old.staff || [])].sort().join() ? jp.staff.length || Number(old.people) || 0 : Number(old.people) || 0,
+    cps: jp.cps, ...([...jp.cps].sort().join() !== [...(old.cps || [])].sort().join() ? { brigades: jp.cps.length, contractors: jp.cps.length > 0 } : {}) });   // «подрядчиков» follows the chosen contractors only when they are changed   // «своих людей» follows the employees only when they are changed
+  else { tid = await add('tasks', { jobId, kind: jp.kind, staff: jp.staff, vehicles: jp.vehicles, resp: '', title, start: jp.start, end: jp.end, done: false, weekends: jp.weekends, people: jp.staff.length, cps: jp.cps, brigades: jp.cps.length, contractors: jp.cps.length > 0, contractorsNote: '', createdAt: now }); }
   const busy = jp.vehicles.flatMap(vid => S.tasks.filter(o => o.id !== tid && !o.done && (o.vehicles || []).includes(vid) && o.start <= jp.end && o.end >= jp.start).map(o => `«${vehLabel(vid)}» — «${o.title}»`));
   return (old ? `, задача план-графика изменена (${fmtD(jp.start)} – ${fmtD(jp.end)})` : `, внесена в план-график (${fmtD(jp.start)} – ${fmtD(jp.end)})`) + (busy.length ? '. Внимание, транспорт уже занят в эти дни: ' + busy.slice(0, 3).join('; ') : '');
 }
@@ -2904,13 +2907,14 @@ function jgDlg(){
   d.addEventListener('close', () => d.remove()); draw(); d.showModal(); d.querySelector('#jg-new').focus();
 }
 // the employees taking part: those marked in the tasks of the plan of the work (and the executors of its requests)
+const jobCpIds = j => [...new Set(S.tasks.filter(t => t.jobId === j.id).flatMap(t => t.cps || []))].filter(id => cpOf(id));
 const jobStaffIds = j => [...new Set([...S.tasks.filter(t => t.jobId === j.id).flatMap(t => t.staff || []), ...(j.reqs || []).map(x => x.assignee)].filter(id => id && STAFF.some(u => u.id === id)))];
 const jobTabs = (j, cur) => { const n = jobStaffIds(j).length;
   return `<div class="seg jtabs" role="tablist" aria-label="Разделы работы"><button role="tab" data-act="jobTabWork" data-id="${j.id}" class="${cur === 'work' ? 'on' : ''}" aria-selected="${cur === 'work'}">🛠 ${isOps(j) ? 'Эксплуатация' : j.kind === 'prod' ? 'Работа' : 'Монтаж'}</button><button role="tab" data-act="jobTabStaff" data-id="${j.id}" class="${cur === 'staff' ? 'on' : ''}" aria-selected="${cur === 'staff'}">👷 Сотрудники${n ? ` <span class="dim">${n}</span>` : ''}</button>${j.kind === 'both' ? `<button role="tab" data-act="jobTabProd" data-id="${j.id}" class="${cur === 'prod' ? 'on' : ''}" aria-selected="${cur === 'prod'}">🏭 Производство</button>` : ''}</div>`; };
 // the tab «Сотрудники» of a work: the minimum of points a day, the employees and the vehicles in the plan, what to take, the points without an executor
 function jobStaffTab(j){
   const ed = mayEditJob(j), ppl = jobStaffIds(j).sort((a, b) => who(a).localeCompare(who(b), 'ru'));
-  return `<div class="box"><h4>Задействованные сотрудники${ppl.length ? ' · ' + ppl.length : ''}</h4>${ppl.length ? ppl.map(id => `<span class="wchip">${esc(who(id))}</span>`).join(' ') : '<span class="dim">Никто не задействован — отметьте сотрудников в блоке «Сотрудники, транспорт и даты в план-графике» ниже.</span>'}</div>
+  return `<div class="box"><h4>Задействованные сотрудники${ppl.length ? ' · ' + ppl.length : ''}</h4>${ppl.length ? ppl.map(id => `<span class="wchip">${esc(who(id))}</span>`).join(' ') : '<span class="dim">Никто не задействован — отметьте сотрудников в блоке «Сотрудники, транспорт и даты в план-графике» ниже.</span>'}${jobCpIds(j).length ? `<h4 style="margin-top:10px">Подрядчики · ${jobCpIds(j).length}</h4>${jobCpIds(j).map(id => `<a class="wchip" href="#cps" data-act="gotoCp" data-id="${id}">🤝 ${esc(cpOf(id).name)}</a>`).join(' ')}` : ''}</div>
     ${isMount(j) ? jobMinBox(j) : ''}
     ${jobPlanBox(j)}
     ${ed ? `<div class="jpcard">${jobPlanNew(j.kind || 'mount', j, true)}</div>` : ''}
@@ -4412,7 +4416,7 @@ function wlPanel(j){
         ${j.description ? `<div><h5>Описание</h5><p class="wp-desc">${esc(j.description)}</p></div>` : ''}
         ${!P.length && canEdit() ? `<div><h5>Процент выполнения <span class="chip c-mute">вручную</span></h5><div class="row-g"><input class="in mono" type="number" min="0" max="100" step="5" data-wlpct="${j.id}" value="${esc(j.progress ?? '')}" style="width:90px" aria-label="Процент выполнения"> %<small class="dim">Точек нет — процент задаётся вручную.</small></div></div>` : ''}
         ${j.respId ? `<div><h5>Ответственный</h5><span class="wchip">${esc(who(j.respId))}</span></div>` : ''}
-        <div><h5>Участники</h5>${jobPeople(j).length ? jobPeople(j).map(id => `<span class="wchip">${esc(who(id))}${id === j.leaderId ? ' (рук.)' : id === j.respId ? ' (отв.)' : ''}</span>`).join(' ') : '<span class="dim">никто не назначен</span>'}</div>
+        <div><h5>Участники</h5>${jobPeople(j).length || jobCpIds(j).length ? jobPeople(j).map(id => `<span class="wchip">${esc(who(id))}${id === j.leaderId ? ' (рук.)' : id === j.respId ? ' (отв.)' : ''}</span>`).join(' ') + ' ' + jobCpIds(j).map(id => `<span class="wchip">🤝 ${esc(cpOf(id).name)} (подр.)</span>`).join(' ') : '<span class="dim">никто не назначен</span>'}</div>
         ${T.length ? `<div><h5>План-график</h5><ul class="wl-ul">${T.slice(0, 4).map(t => `<li>${esc(t.title)} <small class="dim">${fmtD(t.start)} – ${fmtD(t.end)}</small></li>`).join('')}${T.length > 4 ? `<li class="dim">ещё ${T.length - 4}</li>` : ''}</ul></div>` : ''}
         ${isMount(j) && P.length ? `<div><h5>Точки по исполнителям</h5><ul class="wl-ul">${Object.entries(byP).map(([k, v]) => `<li>${k ? esc(who(k)) : '<span class="dim">не назначены</span>'} — ${v.c} из ${v.t}</li>`).join('')}</ul></div>` : ''}
         <div><h5>Документы</h5>${(j.docs || []).length ? `${j.docs.length} · ${j.docs.slice(0, 3).map(f => `<a href="${esc(fileUrl(f))}" target="_blank" rel="noopener">${esc(f.name)}</a>`).join(', ')}${j.docs.length > 3 ? ' …' : ''}` : '<span class="dim">нет</span>'}</div>
@@ -10145,7 +10149,8 @@ function renderDrawer(){
       <div class="wide"><span style="font-size:13px;color:var(--ink-2)">Тип</span><div class="seg kindseg" role="radiogroup" style="margin-top:6px">${Object.entries(kinds).map(([k, n]) => `<label class="${k === ksel ? 'on' : ''}"><input type="radio" name="t-kind" value="${k}" ${k === ksel ? 'checked' : ''}> ${n}</label>`).join('')}</div>
         ${J && (J.kind || 'mount') !== 'both' ? `<small class="dim" style="font-size:12px">Работа «${esc(WORK_KIND[J.kind || 'mount'])}» — доступен только этот тип.</small>` : ''}</div>
       <label>Ответственный<input class="in" id="t-resp" value="${v(t,'resp')}"></label>
-      <div class="wide"><span style="font-size:13px;color:var(--ink-2)">Задействованы сотрудники</span><div class="tstaff">${STAFF.slice().sort((a, b) => a.name.localeCompare(b.name, 'ru')).map(u => `<label class="chk"><input type="checkbox" name="t-staff" value="${u.id}" ${(t?.staff || []).includes(u.id) ? 'checked' : ''}> ${esc(u.name)} <small class="dim">${esc(ROLE_NAMES[u.role] || '')}</small></label>`).join('') || '<span class="dim">Пользователей нет</span>'}</div></div>
+      <div class="wide"><span style="font-size:13px;color:var(--ink-2)">Участвуют в выполнении работ — сотрудники</span><div class="tstaff">${STAFF.slice().sort((a, b) => a.name.localeCompare(b.name, 'ru')).map(u => `<label class="chk"><input type="checkbox" name="t-staff" value="${u.id}" ${(t?.staff || []).includes(u.id) ? 'checked' : ''}> ${esc(u.name)} <small class="dim">${esc(ROLE_NAMES[u.role] || '')}</small></label>`).join('') || '<span class="dim">Пользователей нет</span>'}</div></div>
+      <div class="wide"><span style="font-size:13px;color:var(--ink-2)">Участвуют в выполнении работ — подрядчики</span>${cpContractors().length ? `<div class="tstaff">${cpContractors().map(c => `<label class="chk"><input type="checkbox" name="t-cp" value="${c.id}" ${(t?.cps || []).includes(c.id) ? 'checked' : ''}> 🤝 ${esc(c.name)} <small class="dim">подрядчик</small></label>`).join('')}</div>` : '<div class="dim" style="margin-top:6px">Подрядчиков нет — отметьте роль «Подрядчик» у контрагента в разделе «Контрагенты»</div>'}</div>
       <div class="wide"><span style="font-size:13px;color:var(--ink-2)">Задействован транспорт</span>${VEH_BRIEF.length ? `<div class="tstaff">${VEH_BRIEF.map(v => `<label class="chk"><input type="checkbox" name="t-veh" value="${v.id}" ${(t?.vehicles || []).includes(v.id) ? 'checked' : ''}> ${esc(v.name)}${v.plate ? ` <small class="dim">${esc(v.plate)}</small>` : ''}</label>`).join('')}</div>` : '<small class="dim" style="display:block;margin-top:4px">Транспорт ещё не добавлен — его заводят во вкладке «Транспорт».</small>'}</div>
       <label class="wide">Название<input class="in" id="t-title" value="${v(t,'title')}" required></label>
       <label>Начало<input class="in" type="date" id="t-start" value="${esc(st)}" required></label>
@@ -10579,11 +10584,11 @@ async function onSubmit(e){
       const s = val('t-start'), en = val('t-end');
       if (!s || !en) return fail('Укажите даты начала и окончания.');
       if (en < s) return fail('Окончание не может быть раньше начала.');
-      const brigades = val('t-brig') === '' ? 0 : Math.round(num(val('t-brig')));
+      const cps = [...document.querySelectorAll('input[name=t-cp]:checked')].map(x => x.value), brigades = Math.max(cps.length, val('t-brig') === '' ? 0 : Math.round(num(val('t-brig'))));   // not fewer than the contractors marked
       if (brigades < 0 || brigades > 99) return fail('Подрядчиков — от 0 до 99.');
       const vehicles = [...document.querySelectorAll('input[name=t-veh]:checked')].map(x => x.value);
       const data = { jobId, kind:tk, staff:[...document.querySelectorAll('input[name=t-staff]:checked')].map(x => x.value), vehicles, resp:val('t-resp'), title:val('t-title'), start:s, end:en, done:$('t-done').checked, weekends:$('t-we').checked,
-        people, brigades, contractors: brigades > 0, contractorsNote: '' };
+        people, cps, brigades, contractors: brigades > 0, contractorsNote: '' };
       if (d.id) await upd('tasks', d.id, data); else await add('tasks', { ...data, createdAt:now });
       ui.tJob = undefined; ui.tKind = undefined;
       // the same vehicle in another task on the same days — said at once (the task is saved anyway)
