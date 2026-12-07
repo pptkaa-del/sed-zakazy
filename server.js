@@ -143,6 +143,8 @@ function cleanJob(d){
   // «Производство»: how many products the work makes
   if ('qty' in d) out.qty = d.qty === null || d.qty === '' || !(Number(d.qty) > 0) ? null : Math.min(1e7, Math.round(Number(d.qty) * 1000) / 1000);
   // the group of a work («Группы» in «Работы»)
+  // «Дополнительная задача»: a work of its own, shown under its main work in «Работы»; one level only (the main work is not an additional one)
+  if ('parentId' in d) out.parentId = d.parentId && db.jobs[String(d.parentId)] && !db.jobs[String(d.parentId)].parentId ? String(d.parentId) : null;
   if ('groupId' in d) out.groupId = d.groupId && (db.jobGroups || []).some(g => g.id === d.groupId) ? String(d.groupId) : null;
   if ('customerId' in d) out.customerId = d.customerId && db.counterparties[d.customerId] ? d.customerId : null;
   if ('docs' in d) out.docs = (Array.isArray(d.docs) ? d.docs : []).filter(f => f && db.files[f.id]).slice(0, 200)
@@ -3463,7 +3465,8 @@ async function apiInner(req, res, url) {
     let data = clean(await readJsonBody(req));
     if (col === 'jobs') {
       const wantSt = data.status;
-      data = cleanJob({ ...data, status: undefined, report: undefined }); data._st = wantSt;
+      const wantPar = data.parentId; data = cleanJob({ ...data, status: undefined, report: undefined }); data._st = wantSt;
+      if (wantPar && !data.parentId) return fail(res, 400, 'Основная работа не найдена или сама является дополнительной задачей');
       if (!data.title) return fail(res, 400, 'Укажите название проекта');
       data.kind = data.kind || 'mount'; data.workers = data.workers || []; data.docs = data.docs || [];
       data.status = ['new', 'wait', 'work'].includes(data._st) ? data._st : 'new'; delete data._st; data.report = ''; data.places = data.places || [];
@@ -3533,6 +3536,8 @@ async function apiInner(req, res, url) {
     }
     if (col === 'jobs') {
       const j = db.jobs[id], c = cleanJob(patch), ck = Object.keys(c);
+      if (patch.parentId && !c.parentId) return fail(res, 400, 'Основная работа не найдена или сама является дополнительной задачей');
+      if (c.parentId && (c.parentId === id || Object.values(db.jobs).some(x => x.parentId === id))) return fail(res, 400, c.parentId === id ? 'Работа не может быть дополнительной задачей к самой себе' : 'У этой работы есть свои дополнительные задачи — она не может стать дополнительной');
       // photos of a point taken for a list item that was renamed or removed become extra photos
       if (c.photoSpec) { const keep = new Set(c.photoSpec); for (const pl of (c.places || j.places || [])) { const src = (j.places || []).find(x => x.id === pl.id) || pl; const ph = src.photos; if (!ph) continue; for (const k of Object.keys(ph)) if (k !== '_extra' && !keep.has(k)) { ph._extra = [...(ph._extra || []), { ...ph[k], name: k + ' — ' + (ph[k].name || 'фото') }].slice(-20); delete ph[k]; } } }
       if (c.places) { const old = new Map((j.places || []).map(x => [x.id, x])); c.places.forEach(x => { const o = old.get(x.id); if (o) { ['photos', 'comment', 'reportAt', 'reportBy', 'doneAt', 'doneBy', 'notWorking', 'editedAt', 'editedBy', 'orig', 'moves', 'movedAt', 'movedBy', 'moveNote', 'doneByCp', 'adminMark'].forEach(k => { if (o[k] !== undefined) x[k] = o[k]; }); if (x.ptype === undefined && o.ptype) x.ptype = o.ptype; if (x.addr === undefined && o.addr) x.addr = o.addr; } if (x.addr === '') delete x.addr; }); }
@@ -3636,6 +3641,7 @@ async function apiInner(req, res, url) {
     // a deleted order of a work is not made again automatically
     if (col === 'orders') for (const j of Object.values(db.jobs || {})) if (j.orderId === id) { j.orderId = null; j.noOrder = true; }
     if (col === 'jobs' && d.orderId && db.orders[d.orderId] && db.orders[d.orderId].jobId === id) delete db.orders[d.orderId].jobId;
+    if (col === 'jobs') for (const x of Object.values(db.jobs)) if (x.parentId === id) x.parentId = null;   // its additional tasks become works of their own
     if (col === 'tasks' && db.jobs[d.jobId]) jobLog(db.jobs[d.jobId], user, { t: 'task', act: 'del', title: d.title, kind: d.kind, start: d.start, end: d.end });
     delete db[col][id]; saveDb();
     return send(res, 200, { ok: true, rev: db.rev });

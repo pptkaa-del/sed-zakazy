@@ -953,6 +953,14 @@ body:has(#w98bar:not([hidden])) #dtView.dtfull{bottom:30px}   /* the taskbar of 
 .dtpad button{width:36px;height:36px;border:0;border-radius:50%;background:#fff;color:#222;font-size:15px;line-height:1;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.3);touch-action:none;user-select:none;padding:0}
 .dtpad button:hover{background:#eef3ff}.dtpad button:active{background:#d9e4ff}
 .dtpad-up{grid-area:1/2}.dtpad-left{grid-area:2/1}.dtpad-right{grid-area:2/3}.dtpad-down{grid-area:3/2}.dtpad-c{grid-area:2/2;display:grid;place-items:center;color:#888;font-size:16px}
+.wjr.wtree .wl-name{cursor:pointer;position:relative;padding-left:20px}.wjr.wtree .wl-name:hover b{text-decoration:underline}
+.wtr-arr{position:absolute;left:0;top:2px;width:16px;font-size:14px;line-height:1.4;color:var(--ink-2)}
+.wjr.wsub{background:color-mix(in srgb,var(--ink) 3%,transparent)}.wjr.wsub .wl-name{padding-left:44px;position:relative}
+.wtr-sub{position:absolute;left:22px;top:2px;font-size:15px;line-height:1.4}
+.wjr.wsub .wl-name::before{content:'';position:absolute;left:6px;top:-8px;bottom:0;border-left:2px solid var(--rule-2)}.wjr.wsub-last .wl-name::before{bottom:50%}
+.wtr-sub{color:var(--ink-2)}.wtr-tag{font-size:11px;padding:0 6px;border-radius:8px;background:color-mix(in srgb,var(--ink) 8%,transparent)}.wtr-tag.main{background:color-mix(in srgb,#2b6cb0 16%,transparent)}
+.wtr-n{color:var(--accent,#2b6cb0);font-weight:500}
+.jsubs{margin:0 0 6px;padding-left:18px}.jsubs li{margin:2px 0}
 .dthint{position:absolute;z-index:500;left:60px;top:10px;right:12px;max-width:520px;padding:8px 12px;border-radius:8px;background:var(--stamp);color:#fff;font-size:13px;box-shadow:0 4px 14px rgba(0,0,0,.2);pointer-events:none}
 @media (max-width:900px){.dthint{right:auto;left:56px;max-width:calc(100% - 70px)}}
 #dtlist .pitem.sel{background:color-mix(in srgb,var(--stamp) 12%,var(--sheet));box-shadow:inset 3px 0 0 var(--stamp)}
@@ -3319,6 +3327,8 @@ async function exportJobReport(j, day){
   const ws2 = X.utils.aoa_to_sheet(b); ws2['!cols'] = [12, ...R.ids.map(() => ({ wch: 16 })), 8].map(w => typeof w === 'number' ? { wch: w } : w); X.utils.book_append_sheet(wb, ws2, 'По дням');
   X.writeFile(wb, `Отчёт — ${String(j.title||'работа').replace(/[\\/:*?"<>|]/g,' ')} — ${today()}.xlsx`);
 }
+// «Дополнительные задачи» of a work: separate works with parentId — under the main work in «Работы»
+const jobKids = id => S.jobs.filter(x => x.parentId === id).sort(jobSort);
 function vWorkList(){
   const q = (ui.wlq || '').trim().toLowerCase(), K = ui.wlKind || 'all', St = ui.wlSt || 'active';
   const hay = j => [j.title, cpOf(j.customerId)?.name, j.description, '№' + j.no].join(' ').toLowerCase();
@@ -3390,13 +3400,21 @@ document.addEventListener('click', e => { if (!ui.wlExp.size) return; const c = 
 // the rows of the works table: by groups (a group header can be folded) or as one list
 const jgOf = id => JGROUPS.find(g => g.id === id) || null;
 const jgSorted = () => JGROUPS.slice().sort((a, b) => a.name.localeCompare(b.name, 'ru', { numeric: true }));
+// the additional tasks of a work go under it (a tree opened by a click on the name of the main work); a task whose main work is not in the list stays in it alone
+function wlTree(list, L){
+  const ids = new Set(L.map(j => j.id)), kids = new Map(); ui.wlTree = ui.wlTree || new Set();
+  L.forEach(j => { if (j.parentId && ids.has(j.parentId)) (kids.get(j.parentId) || kids.set(j.parentId, []).get(j.parentId)).push(j); });
+  return list.filter(j => !(j.parentId && ids.has(j.parentId))).map(j => { const K = kids.get(j.id) || []; if (!K.length) return wlRow(j);
+    const open = ui.wlTree.has(j.id); return wlRow(j, { kids: K.length, open }) + (open ? K.map((k, i) => wlRow(k, { sub: true, last: i === K.length - 1 })).join('') : ''); }).join('');
+}
 function wlRows(L){
-  if (!JGROUPS.length || ui.wlByGroup === false) return L.map(wlRow).join('');
+  if (!JGROUPS.length || ui.wlByGroup === false) return wlTree(L, L);
   ui.wlGrpShut = ui.wlGrpShut || new Set();
   const head = (id, name, list) => { const shut = ui.wlGrpShut.has(id), open = list.filter(j => j.status !== 'done').length, pr = list.filter(jobPrio).length;
-    return `<div class="wjgrp ${shut ? 'shut' : ''}" data-act="wlGrpFold" data-id="${esc(id)}" role="button" tabindex="0" aria-expanded="${!shut}"><span class="wjg-arr">${shut ? '▸' : '▾'}</span><b>📁 ${esc(name)}</b><span class="dim">${list.length} ${plural(list.length, 'работа', 'работы', 'работ')}${open !== list.length ? ` · в работе и в планах ${open}` : ''}</span>${pr ? `<span class="prio" title="Приоритетных: ${pr}">❗${pr > 1 ? pr : ''}</span>` : ''}</div>${shut ? '' : list.map(wlRow).join('')}`; };
-  const out = jgSorted().map(g => { const list = L.filter(j => j.groupId === g.id); return list.length ? head(g.id, g.name, list) : ''; }).join('');
-  const rest = L.filter(j => !jgOf(j.groupId));
+    return `<div class="wjgrp ${shut ? 'shut' : ''}" data-act="wlGrpFold" data-id="${esc(id)}" role="button" tabindex="0" aria-expanded="${!shut}"><span class="wjg-arr">${shut ? '▸' : '▾'}</span><b>📁 ${esc(name)}</b><span class="dim">${list.length} ${plural(list.length, 'работа', 'работы', 'работ')}${open !== list.length ? ` · в работе и в планах ${open}` : ''}</span>${pr ? `<span class="prio" title="Приоритетных: ${pr}">❗${pr > 1 ? pr : ''}</span>` : ''}</div>${shut ? '' : wlTree(list, L)}`; };
+  const inL = new Set(L.map(j => j.id)), gOf = j => (j.parentId && inL.has(j.parentId) ? jobOf(j.parentId) : j).groupId;
+  const out = jgSorted().map(g => { const list = L.filter(j => gOf(j) === g.id); return list.length ? head(g.id, g.name, list) : ''; }).join('');
+  const rest = L.filter(j => !jgOf(gOf(j)));
   return (rest.length ? head('_', 'Без группы', rest) : '') + out;   // the works without a group — first
 }
 /* ===== «Производство»: all the productions in work as a table — the products (positions and pieces), the dates; a click shows the composition and the files of the products ===== */
@@ -4347,12 +4365,13 @@ function psDetail(j, o){
         ${C.length ? `<table class="comp"><thead><tr><th>№</th><th>Компонент</th><th class="r">На 1 ${esc(p.unit || 'шт')}</th><th>Ед.</th><th class="r">Всего на ${fmtQty(k)}</th></tr></thead><tbody>${C.map((c, i) => `<tr><td class="n">${i + 1}</td><td>${esc(c.name)}</td><td class="r mono">${fmtQty(c.qty)}</td><td>${esc(c.unit || 'шт')}</td><td class="r mono">${fmtQty((Number(c.qty) || 0) * k)}</td></tr>`).join('')}</tbody></table>` : '<p class="dim" style="margin:0">Состав не указан.</p>'}
         <div class="psf"><b>Файлы изделия${F.length ? ' · ' + F.length : ''}</b> ${F.length ? `<ul class="files">${F.map(f => `<li><a href="${esc(fileUrl(f))}" target="_blank" rel="noopener">${esc(f.name)}</a><small>${fmtSize(f.size)}</small></li>`).join('')}</ul>` : '<span class="dim">нет</span>'}</div></div>`; }).join('') : '<p class="dim">Изделий в заказе нет.</p>'}</div>`;
 }
-function wlRow(j){
-  const P = j.places || [], c = P.filter(x => x.doneAt).length, cp = cpOf(j.customerId), od = overdue(j);
+function wlRow(j, t){
+  const P = j.places || [], c = P.filter(x => x.doneAt).length, cp = cpOf(j.customerId), od = overdue(j), par = j.parentId && jobOf(j.parentId);
   const left = j.due && j.status !== 'done' ? Math.round((Date.parse(j.due) - Date.parse(today())) / 864e5) : null;
   // a click opens the card of the work as a window over the list — everything is seen and changed there
-  return `<div class="wjr click" data-act="openJob" data-id="${j.id}" role="button" tabindex="0" title="Открыть работу">
-    <div class="wl-name ${jobPrio(j) ? 'isprio' : ''}">${prioMark(j)}<span class="chip ${WORK_CHIP[j.kind || 'mount']}">${esc(WORK_KIND[j.kind || 'mount'])}</span><b>${esc(j.title)}${j.kind === 'prod' && j.qty ? ` <span class="wlqty">· ${fmtQty(j.qty)} шт</span>` : ''}</b><small>${cp ? esc(cp.name) : 'контрагент не указан'}${jgOf(j.groupId) && ui.wlByGroup === false ? ` · 📁 ${esc(jgOf(j.groupId).name)}` : ''}</small></div>
+  const tree = t?.kids ? `data-act="wlTree" data-id="${j.id}" role="button" tabindex="0" aria-expanded="${!!t.open}" title="${t.open ? 'Свернуть' : 'Раскрыть'} дополнительные задачи"` : '';
+  return `<div class="wjr click ${t?.sub ? 'wsub' + (t.last ? ' wsub-last' : '') : ''} ${t?.kids ? 'wtree' + (t.open ? ' wtree-open' : '') : ''}" data-act="openJob" data-id="${j.id}" role="button" tabindex="0" title="Открыть работу">
+    <div class="wl-name ${jobPrio(j) ? 'isprio' : ''}" ${tree}>${t?.kids ? `<span class="wtr-arr" aria-hidden="true">${t.open ? '▾' : '▸'}</span>` : ''}${t?.sub ? '<span class="wtr-sub" aria-hidden="true">↳</span>' : ''}${prioMark(j)}<span class="chip ${WORK_CHIP[j.kind || 'mount']}">${esc(WORK_KIND[j.kind || 'mount'])}</span><b>${esc(j.title)}${j.kind === 'prod' && j.qty ? ` <span class="wlqty">· ${fmtQty(j.qty)} шт</span>` : ''}</b><small>${t?.sub ? '<span class="wtr-tag">дополнительная задача</span> · ' : t?.open ? '<span class="wtr-tag main">основная задача</span> · ' : ''}${cp ? esc(cp.name) : 'контрагент не указан'}${jgOf(j.groupId) && ui.wlByGroup === false ? ` · 📁 ${esc(jgOf(j.groupId).name)}` : ''}${t?.kids && !t.open ? ` · <span class="wtr-n">＋ ${t.kids} ${plural(t.kids, 'дополнительная задача', 'дополнительные задачи', 'дополнительных задач')}</span>` : ''}${par && !t?.sub ? ` · ↳ доп. задача к «${esc(par.title)}»` : ''}</small></div>
     <div class="wl-happen wl-ed" data-l="Что происходит" data-act="wlCell" ${canEdit() ? edAttr('jobs', j.id, 'happening', true) : ''}>${j.happening ? esc(j.happening) : '<span class="dim">—</span>'}</div>
     <div class="wl-list wl-ed" data-l="Сделать" data-act="wlCell" ${mayEditJob(j) || onJob(j) ? `data-wlist="${j.id}|todo" title="Дважды щёлкните, чтобы изменить или добавить пункт"` : ''}>${wlBrief(j.todo, 'сделано')}</div>
     <div class="wl-list wl-ed" data-l="Купить" data-act="wlCell" ${mayEditJob(j) || onJob(j) ? `data-wlist="${j.id}|buy" title="Дважды щёлкните, чтобы изменить или добавить пункт"` : ''}>${wlBrief(j.buy, 'куплено')}</div>
@@ -9935,6 +9954,9 @@ function renderDrawer(){
         ${ed ? `<dt>Тип работы</dt><dd ${edAttr('jobs', j.id, 'kind', 'sel')}>${esc(WORK_KIND[j.kind || 'mount'])}</dd>
         <dt>Статус</dt><dd ${j.status === 'done' ? '' : edAttr('jobs', j.id, 'status', 'sel')}>${esc(JOB_ST[j.status] || '')}${j.status === 'done' ? ' <small class="dim">— «Вернуть в работу» внизу</small>' : ''}</dd>` : ''}
         ${ed || jgOf(j.groupId) ? `<dt>Группа</dt><dd ${ed ? edAttr('jobs', j.id, 'groupId', 'sel') : ''}>${jgOf(j.groupId) ? '📁 ' + esc(jgOf(j.groupId).name) : `<span class="dim">без группы${ed && !JGROUPS.length ? ' — создайте группы кнопкой «📁 Группы» над списком работ' : ''}</span>`}</dd>` : ''}
+        ${(() => { const par = j.parentId && jobOf(j.parentId), K = jobKids(j.id);
+          if (par) return `<dt>Основная работа</dt><dd>↳ дополнительная задача к работе <button class="linkish" data-act="openJob" data-id="${par.id}">${esc(par.title)}</button></dd>`;
+          return K.length || (ed && canEdit()) ? `<dt>Дополнительные задачи</dt><dd>${K.length ? `<ul class="jsubs">${K.map(k => `<li><button class="linkish" data-act="openJob" data-id="${k.id}">${esc(k.title)}</button> <span class="chip ${JOB_CHIP[k.status]}">${JOB_ST[k.status]}</span>${k.due ? ` <small class="dim">до ${fmtD(k.due)}</small>` : ''}</li>`).join('')}</ul>` : '<span class="dim">нет</span> '}${ed && canEdit() ? `<button class="btn sm" data-act="jobSub" data-id="${j.id}" title="Отдельная работа, которая в списке «Работ» раскрывается деревом под этой">+ Дополнительная задача</button>` : ''}</dd>` : ''; })()}
         <dt>Контрагент</dt><dd ${ed ? edAttr('jobs', j.id, 'customerId', 'cp') : ''}>${cp ? `<a href="#cps" data-act="gotoCp" data-id="${cp.id}">${esc(cp.name)}</a>` : '<span class="dim">не указан</span>'}</dd>
         <dt>Ответственный</dt><dd>${ed ? `<select class="in" data-jresp="${j.id}" style="max-width:320px"><option value="">— не назначен —</option>${respOpts(j.respId || '')}</select>` : j.respId ? esc(who(j.respId)) : '<span class="dim">не назначен</span>'}</dd>
         <dt>Срок окончания</dt><dd ${ed ? edAttr('jobs', j.id, 'due', 'date') : ''}>${j.due ? fmtD(j.due) : '<span class="dim">не указан</span>'}</dd>
@@ -9975,8 +9997,9 @@ function renderDrawer(){
     </div>`;
   }
   if (d.kind === 'jobForm') {
-    const j = d.id && jobOf(d.id), kind = ui.jfKind || j?.kind || 'mount', cp = j && cpOf(j.customerId);
-    D.innerHTML = dh(j ? 'Изменить работу' : 'Новая работа') + `<form class="d-body" data-form="job"><div class="form">
+    const j = d.id && jobOf(d.id), par0 = !j && d.ctx?.parentId ? jobOf(d.ctx.parentId) : null, kind = ui.jfKind || j?.kind || par0?.kind || 'mount', cp = j ? cpOf(j.customerId) : par0 && cpOf(par0.customerId);
+    const parSel = j ? j.parentId || '' : par0?.id || '', mayPar = canEdit() && !(j && jobKids(j.id).length), PJ = S.jobs.filter(x => !x.parentId && (!j || x.id !== j.id) && (x.status !== 'done' || x.id === parSel)).sort((a, b) => a.title.localeCompare(b.title, 'ru'));
+    D.innerHTML = dh(j ? 'Изменить работу' : par0 ? 'Новая дополнительная задача' : 'Новая работа') + `<form class="d-body" data-form="job">${par0 ? `<p class="hint" style="margin:0">↳ Дополнительная задача к работе <b>${esc(par0.title)}</b>: это отдельная работа, в списке «Работ» она раскрывается деревом под основной.</p>` : ''}<div class="form">
       <div class="wide"><span style="font-size:13px;color:var(--ink-2)">Тип работы</span><div class="seg kindseg" style="margin-top:6px">${Object.entries(WORK_KIND).map(([k, l]) => `<label class="${kind === k ? 'on' : ''}"><input type="radio" name="jf-kind" value="${k}" ${kind === k ? 'checked' : ''}> ${l}</label>`).join('')}</div></div>
       <label class="wide">Название проекта<input class="in" id="j-title" value="${v(j,'title')}" required></label>
       <label class="wide">Контрагент<input class="in" id="j-cust" list="j-cust-list" autocomplete="off" value="${esc(cp ? cp.name : '')}"><datalist id="j-cust-list">${cpsSorted().map(c => `<option value="${esc(c.name)}"></option>`).join('')}</datalist><small class="dim" style="font-size:12px">Выберите из списка или впишите нового — он добавится в контрагенты.</small></label>
@@ -9984,7 +10007,8 @@ function renderDrawer(){
       <label class="wide">Что происходит<textarea class="in" id="j-happen" rows="2" maxlength="2000" placeholder="Текущее состояние: что сейчас делается, чего ждём">${esc(j?.happening || '')}</textarea></label>
       ${j && (j.places || []).length ? '' : `<label>Процент выполнения, % <small class="dim" style="font-size:12px">вручную — пока нет точек</small><input class="in mono" type="number" min="0" max="100" step="1" id="j-prog" value="${esc(j?.progress ?? '')}"></label>`}
       <label id="j-qty-w" ${kind === 'prod' ? '' : 'hidden'}>Количество продукции, шт<input class="in mono" type="number" min="0" step="1" id="j-qty" value="${esc(j?.qty ?? '')}" placeholder="например 10"></label>
-      <label>Ответственный<select class="in" id="j-resp"><option value="">— не назначен —</option>${respOpts(j?.respId || '')}</select></label>
+      ${mayPar && (par0 || PJ.length) ? `<label class="wide">Дополнительная задача к работе<select class="in" id="j-parent"><option value="">— нет, самостоятельная работа —</option>${PJ.map(x => `<option value="${x.id}" ${x.id === parSel ? 'selected' : ''}>${esc(x.title)}</option>`).join('')}</select><small class="dim" style="font-size:12px">Дополнительная задача — отдельная работа; в списке «Работ» она видна деревом под основной (щелчок по названию основной работы).</small></label>` : ''}
+      <label>Ответственный<select class="in" id="j-resp"><option value="">— не назначен —</option>${respOpts(j?.respId || par0?.respId || '')}</select></label>
       <label>Срок окончания работ<input class="in" type="date" id="j-due" value="${v(j,'due')}"></label>
       ${JGROUPS.length ? `<label>Группа<select class="in" id="j-group"><option value="">— без группы —</option>${jgSorted().map(g => `<option value="${g.id}" ${(j?.groupId || ui.jfGroup || '') === g.id ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label>` : ''}
       <label class="wide chk"><input type="checkbox" id="j-prio" ${j?.priority ? 'checked' : ''}> ❗ Приоритетная работа <small class="dim">— в начале списка работ, отмечена восклицательным знаком</small></label>
@@ -10438,12 +10462,12 @@ async function onSubmit(e){
       const data = { kind:kindV, title:val('j-title'), customerId, due:val('j-due'), description:($('j-desc').value || '').trim(), docs,
         minPerDay: $('j-min') && $('j-min').value.trim() !== '' ? Math.round(Number($('j-min').value)) : null,
         respId: $('j-resp')?.value || null, features:($('j-feat').value || '').trim(), happening:($('j-happen').value || '').trim(), ...(prog !== undefined ? { progress: prog === '' ? null : Math.round(Number(prog)) } : {}), ...(!old || old.status !== $('j-status').value ? { status: $('j-status').value } : {}),
-        priority: !!$('j-prio')?.checked, ...(kindV === 'prod' && $('j-qty') ? { qty: $('j-qty').value.trim() === '' ? null : Number($('j-qty').value) } : {}), ...($('j-group') ? { groupId: $('j-group').value || null } : {}),
+        priority: !!$('j-prio')?.checked, ...(kindV === 'prod' && $('j-qty') ? { qty: $('j-qty').value.trim() === '' ? null : Number($('j-qty').value) } : {}), ...($('j-group') ? { groupId: $('j-group').value || null } : {}), ...($('j-parent') ? { parentId: $('j-parent').value || null } : {}),
         photoSpec: ['prod', 'ops'].includes(kindV) ? (old?.photoSpec || []) : ($('j-photos').value || '').split('\n').map(x => x.trim()).filter(Boolean) };
       ui.jfKind = null;
       if (d.id) { const was = old?.status; const ur = await upd('jobs', d.id, data); if (ur?.planMoved) { await refresh(); setTimeout(() => toast(`План-график сдвинут под новый срок: задач ${ur.planMoved}`), 2900); } const planMsg = jp ? (fail('Вносим в план-график…'), await jpApply(d.id, jp, data.title, now)) : '';
         if (data.status === 'done' && was !== 'done') { openDrawer('warranty', d.id); toast('Работа выполнена — установите гарантийный срок' + planMsg); } else { openDrawer('job', d.id); toast('Работа сохранена' + planMsg); } }
-      else { const id = await add('jobs', data);
+      else { const id = await add('jobs', data); if (data.parentId) { ui.wlTree = ui.wlTree || new Set(); ui.wlTree.add(data.parentId); }
         let planMsg = '';
         if (jp) { fail('Вносим в план-график…'); planMsg = await jpApply(id, { ...jp, task: '' }, data.title, now); }
         ui.jpSave = null; openDrawer('job', id); const o = ord(jobOf(id)?.orderId); toast((o ? `Работа создана, заказ на производство ${o.number} создан` : 'Работа создана') + planMsg + (kindV === 'prod' || /транспорт уже занят/.test(planMsg) ? '' : ' — добавьте к ней точки на вкладке «Карта объектов»')); }
@@ -10774,6 +10798,8 @@ async function act(el){
     case 'jSpan': ui.jSpan = Number(id); return render();
     case 'jShift': ui.jFrom = Number(id) ? (ui.jFrom ?? monday(dnum(today()))) + Number(id) : monday(dnum(today())); return render();
     case 'newJob': ui.jfKind = null; return openDrawer('jobForm');
+    case 'jobSub': { const par = jobOf(id); if (!par) return; ui.jfKind = null; ui.jfGroup = par.groupId || ''; return openDrawer('jobForm', null, { parentId: par.id }); }
+    case 'wlTree': { ui.wlTree = ui.wlTree || new Set(); if (ui.wlTree.has(id)) ui.wlTree.delete(id); else ui.wlTree.add(id); return render(); }
     case 'wlKind': ui.wlKind = id; return render();
     case 'jobReport': ui.repDay = today(); return openDrawer('jobReport', id);
     case 'repDay': ui.repDay = id; return renderDrawer();
