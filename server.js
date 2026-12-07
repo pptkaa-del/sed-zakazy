@@ -291,14 +291,17 @@ function woFullInvSync(jid, user, dropInv, col = 'jobs'){
   if (j.writeoff && j.writeoff.applied) woApply(col, jid, j.woMap || {}, user);
   return n + add.length;
 }
+// a position found by the article (or tied before) is taken only when the names have common words: the code of another supplier may coincide with a different good
+const nameWords = s => [...new Set(normName(s).split(/[^a-zа-я0-9]+/).filter(w => w.length >= 3 && !/^\d+$/.test(w)))];
+const namesAlike = (a, b) => { const A = nameWords(a), B = new Set(nameWords(b)); if (!A.length || !B.size) return true; const c = A.filter(w => B.has(w)).length; return c >= Math.min(2, A.length, B.size); };
 function postIncome(lines, label, ref, user, opt = {}){
   const at = new Date().toISOString(), out = [];
   let created = 0;
   for (const ln of lines) {
-    let it = ln.stockId && db.stock[ln.stockId];
+    let it = ln.stockId && db.stock[ln.stockId] && namesAlike(db.stock[ln.stockId].name, ln.name) ? db.stock[ln.stockId] : null;
     if (!it) {
       const all = listOf('stock');
-      const f = (ln.sku && all.find(x => x.sku && normName(x.sku) === normName(ln.sku))) || all.find(x => normName(x.name) === normName(ln.name));
+      const f = (ln.sku && all.find(x => x.sku && normName(x.sku) === normName(ln.sku) && namesAlike(x.name, ln.name))) || all.find(x => normName(x.name) === normName(ln.name));
       if (f) it = db.stock[f.id];
     }
     let sid;
