@@ -965,6 +965,8 @@ body:has(#w98bar:not([hidden])) #dtView.dtfull{bottom:30px}   /* the taskbar of 
 .offt td.offyn{white-space:nowrap}.offt td.offyn label{display:inline-flex;align-items:center;gap:3px;margin:0 4px;font-size:13px;cursor:pointer}
 .offt td.offyn .offn input{accent-color:#d92d20}.offt td.offyn.offno-red .offn{color:#d92d20;font-weight:600}
 .offt td.offyn .offn input:checked{outline:2px solid #d92d20;outline-offset:1px}
+.offt td.offyn .offy input{accent-color:#1e8e3e}.offt td.offyn.offyes .offy{color:#1e8e3e;font-weight:600}
+.offt td.offyn .offy input:checked{outline:2px solid #1e8e3e;outline-offset:1px}
 .offt .offno{width:44px;text-align:right;color:var(--ink-2)}.offt tr.offhit td{background:color-mix(in srgb,#f59f00 28%,transparent)}
 .dthint{position:absolute;z-index:500;left:60px;top:10px;right:12px;max-width:520px;padding:8px 12px;border-radius:8px;background:var(--stamp);color:#fff;font-size:13px;box-shadow:0 4px 14px rgba(0,0,0,.2);pointer-events:none}
 @media (max-width:900px){.dthint{right:auto;left:56px;max-width:calc(100% - 70px)}}
@@ -7492,7 +7494,7 @@ const OFF_DT = ['RTMS', 'WT'];
 // «Ping», «Данные в систему», «Подключение»: two ticks «да» and «нет» (one of them or none); «нет» is red
 const OFF_YN = [['ping', 'Ping'], ['data', 'Данные в систему'], ['conn', 'Подключение']];
 const ynTxt = v => v === true ? 'да' : v === false ? 'нет' : '';
-const offYn = (attr, v, l) => `<td class="offck offyn ${v === false ? 'offno-red' : v === true ? 'offyes' : ''}"><label><input type="checkbox" ${attr} value="1" ${v === true ? 'checked' : ''} aria-label="${l}: да"> да</label><label class="offn"><input type="checkbox" ${attr} value="0" ${v === false ? 'checked' : ''} aria-label="${l}: нет"> нет</label></td>`;
+const offYn = (attr, v, l) => `<td class="offck offyn ${v === false ? 'offno-red' : v === true ? 'offyes' : ''}"><label class="offy"><input type="checkbox" ${attr} value="1" ${v === true ? 'checked' : ''} aria-label="${l}: да"> да</label><label class="offn"><input type="checkbox" ${attr} value="0" ${v === false ? 'checked' : ''} aria-label="${l}: нет"> нет</label></td>`;
 function offYnPaint(td, v){ if (!td) return; td.querySelectorAll('input').forEach(i => { i.checked = v === true ? i.value === '1' : v === false ? i.value === '0' : false; }); td.classList.toggle('offno-red', v === false); td.classList.toggle('offyes', v === true); }
 const offDtSel = (attr, v) => `<select class="in offdt" ${attr}><option value="">—</option>${OFF_DT.map(t => `<option value="${t}" ${v === t ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
 // the row of input: an SN that is in «Этикетки для модемов» fills the empty IP address and the type
