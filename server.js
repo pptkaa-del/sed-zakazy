@@ -3532,7 +3532,9 @@ async function apiInner(req, res, url) {
     if (col === 'tasks' && patch.vehicles !== undefined) patch.vehicles = taskVehicles(patch.vehicles);
     if (col === 'tasks' && patch.cps !== undefined) patch.cps = taskCps(patch.cps);   // balances change only through moves and the 1C import
     SEEN_FIELDS.forEach(f => delete patch[f]);   // set only by the server when the accountant downloads
-    if (col === 'invoices') { delete patch.income; delete patch.supplierId; if ('items' in patch) { if (db.invoices[id].income) delete patch.items; else patch.items = cleanItems(patch.items); } if ('splits' in patch) { if (db.invoices[id].income) delete patch.splits; else patch.splits = cleanSplits(patch.splits); } }
+    if (col === 'invoices') { delete patch.income; delete patch.supplierId; if ('items' in patch) { if (db.invoices[id].income) {   // after the income only the names of the lines are changed (the quantities and the prices stay)
+          const nm = new Map((Array.isArray(patch.items) ? patch.items : []).filter(x => x && x.id).map(x => [String(x.id), String(x.name || '').replace(/\s+/g, ' ').trim().slice(0, 300)]));
+          patch.items = (db.invoices[id].items || []).map(x => nm.get(x.id) ? { ...x, name: nm.get(x.id) } : x); } else patch.items = cleanItems(patch.items); } if ('splits' in patch) { if (db.invoices[id].income) delete patch.splits; else patch.splits = cleanSplits(patch.splits); } }
     const keys = Object.keys(patch);
     /* tasks: everyone except «Просмотр» may tick «Выполнено»; other changes need a manager or admin */
     if (col === 'tasks' && keys.length && keys.every(k => k === 'done')) {
