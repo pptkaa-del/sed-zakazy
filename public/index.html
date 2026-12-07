@@ -949,6 +949,10 @@ body:has(#w98bar:not([hidden])) #dtView.dtfull{bottom:30px}   /* the taskbar of 
 .dtshow{display:flex;flex-wrap:wrap;gap:6px}
 .dtselbar{margin-top:-4px}.dtsep{width:1px;align-self:stretch;background:var(--rule)}
 .dtselcount{font-size:14px;min-width:96px}
+.dtpad{position:relative;width:108px;height:108px;margin:0 10px 22px 0 !important;display:grid;grid-template:repeat(3,36px)/repeat(3,36px);background:rgba(255,255,255,.85);border-radius:50%;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.dtpad button{width:36px;height:36px;border:0;border-radius:50%;background:#fff;color:#222;font-size:15px;line-height:1;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.3);touch-action:none;user-select:none;padding:0}
+.dtpad button:hover{background:#eef3ff}.dtpad button:active{background:#d9e4ff}
+.dtpad-up{grid-area:1/2}.dtpad-left{grid-area:2/1}.dtpad-right{grid-area:2/3}.dtpad-down{grid-area:3/2}.dtpad-c{grid-area:2/2;display:grid;place-items:center;color:#888;font-size:16px}
 .dthint{position:absolute;z-index:500;left:60px;top:10px;right:12px;max-width:520px;padding:8px 12px;border-radius:8px;background:var(--stamp);color:#fff;font-size:13px;box-shadow:0 4px 14px rgba(0,0,0,.2);pointer-events:none}
 @media (max-width:900px){.dthint{right:auto;left:56px;max-width:calc(100% - 70px)}}
 #dtlist .pitem.sel{background:color-mix(in srgb,var(--stamp) 12%,var(--sheet));box-shadow:inset 3px 0 0 var(--stamp)}
@@ -4747,6 +4751,31 @@ function dtDense(P){
   const Q = P.filter(p => Math.abs(Math.floor(p.lat / c) - best[0]) <= 1 && Math.abs(Math.floor(p.lng / (c / 0.56)) - best[1]) <= 1);
   return Q.length ? L.latLngBounds(Q.map(p => [p.lat, p.lng])) : all;
 }
+/* selection mode: the map can not be dragged, so arrows in its corner move it (a press — a step, holding — moves on) */
+let dtPadCtl = null;
+function dtPanPad(){
+  if (!dtMap) return;
+  if (!dtPadCtl) {
+    const C = L.Control.extend({ options: { position: 'bottomright' }, onAdd(){
+      const d = L.DomUtil.create('div', 'dtpad');
+      const B = [['up', '▲', 0, -1, 'Вверх'], ['left', '◀', -1, 0, 'Влево'], ['right', '▶', 1, 0, 'Вправо'], ['down', '▼', 0, 1, 'Вниз']];
+      d.innerHTML = B.map(([k, t, , , ti]) => `<button type="button" class="dtpad-${k}" data-pan="${k}" title="${ti}" aria-label="Сдвинуть карту: ${ti.toLowerCase()}">${t}</button>`).join('') + '<span class="dtpad-c" aria-hidden="true">✥</span>';
+      L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
+      let tm = null; const stop = () => { clearInterval(tm); clearTimeout(tm); tm = null; };
+      const go = (dx, dy, step) => dtMap.panBy([dx * step, dy * step], { animate: true, duration: .2 });
+      d.querySelectorAll('[data-pan]').forEach(b => { const [, , dx, dy] = B.find(x => x[0] === b.dataset.pan);
+        b.addEventListener('pointerdown', e => { if (e.button > 0) return; e.preventDefault(); stop(); const sz = dtMap.getSize(), st = Math.round((dx ? sz.x : sz.y) / 3);
+          go(dx, dy, st); tm = setTimeout(() => { tm = setInterval(() => dtMap.panBy([dx * 40, dy * 40], { animate: false }), 30); }, 350); });
+        ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, stop));
+        b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); const sz = dtMap.getSize(); go(dx, dy, Math.round((dx ? sz.x : sz.y) / 3)); } }); });
+      return d; } });
+    dtPadCtl = new C();
+  }
+  if (dtPadCtl._map && dtPadCtl._map !== dtMap) { try { dtPadCtl.remove(); } catch(e) {} dtPadCtl._map = null; }
+  if (ui.dtLasso && !dtPadCtl._map) dtPadCtl.addTo(dtMap); else if (!ui.dtLasso && dtPadCtl._map) dtPadCtl.remove();
+}
+document.addEventListener('keydown', e => { if (!ui.dtLasso || !dtMap || ui.view !== 'dt' || e.ctrlKey || e.metaKey || e.altKey) return; const t = e.target; if (t && (t.closest('input,textarea,select,[contenteditable]') || t.closest('#drawer') || document.querySelector('dialog[open]'))) return;
+  const k = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key]; if (!k) return; e.preventDefault(); const sz = dtMap.getSize(); dtMap.panBy([k[0] * sz.x / 4, k[1] * sz.y / 4]); });
 function ensureDtMap(){
   if (dtMap || typeof L === 'undefined') return;
   dtMap = L.map('dtmap', { zoomControl:true, preferCanvas:true }).setView([55.7512, 37.6184], 10);
@@ -4987,6 +5016,7 @@ function renderDt(){
   $('dtmap').classList.toggle('adding', !!ui.dtAdding); $('dtmap').classList.toggle('lasso', !!ui.dtLasso);
   // selection mode: no panning and no double-click zoom (two quick taps select and deselect a point)
   if (ui.dtLasso) { dtMap.dragging.disable(); dtMap.doubleClickZoom.disable(); } else { dtMap.dragging.enable(); dtMap.doubleClickZoom.enable(); }
+  dtPanPad();
   setTimeout(() => dtMap.invalidateSize(), 0);
   // markers: canvas circles, one per point
   const seen = new Set();
