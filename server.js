@@ -91,6 +91,7 @@ const canLead = u => canEdit(u);
 const JOB_STATUS = ['new', 'wait', 'work', 'done'];
 const JOB_WORKER_FIELDS = ['status', 'report'];
 // «Задействован транспорт» of a task of the plan: only the vehicles of the organization
+const taskCps = a => [...new Set((Array.isArray(a) ? a : []).map(String))].filter(id => db.counterparties && db.counterparties[id]).slice(0, 30);
 const taskVehicles = a => [...new Set((Array.isArray(a) ? a : []).map(String))].filter(id => db.vehicles && db.vehicles[id]).slice(0, 30);
 const onJob = (u, j) => j.leaderId === u.id || j.respId === u.id || (j.workers || []).includes(u.id);
 // the tasks of «Задачи сотрудникам» made from «Планирование работ» are closed by the responsible of the work (none — by a manager)
@@ -3489,7 +3490,7 @@ async function apiInner(req, res, url) {
     data.createdBy = user.id; data.createdAt = data.createdAt || new Date().toISOString();
     if (col === 'orders' || col === 'counterparties') data.comments = [];
     if (col === 'stock') { data.qty = 0; data.moves = []; data.acctQty = 0; }
-    if (col === 'tasks') data.vehicles = taskVehicles(data.vehicles);
+    if (col === 'tasks') { data.vehicles = taskVehicles(data.vehicles); if (data.cps !== undefined) data.cps = taskCps(data.cps); }
     if (col === 'invoices') {
       // an invoice belongs to an order, or to a work (a mounting work has no order); a work with production gives its order
       if (INV_FOR[data.forKind]) {
@@ -3528,7 +3529,8 @@ async function apiInner(req, res, url) {
         const twin = listOf('stock').find(x => x.id !== id && normName(x.name) === normName(nn));
         if (twin) { const oldName = db.stock[id].name; mergeStock(id, twin.id, user); renameStockEverywhere(twin.id, oldName, db.stock[twin.id].name, user); saveDb(); return send(res, 200, { ok: true, merged: twin.id, rev: db.rev }); }
         renameStockEverywhere(id, db.stock[id].name, nn, user); patch.name = nn; } }
-    if (col === 'tasks' && patch.vehicles !== undefined) patch.vehicles = taskVehicles(patch.vehicles);   // balances change only through moves and the 1C import
+    if (col === 'tasks' && patch.vehicles !== undefined) patch.vehicles = taskVehicles(patch.vehicles);
+    if (col === 'tasks' && patch.cps !== undefined) patch.cps = taskCps(patch.cps);   // balances change only through moves and the 1C import
     SEEN_FIELDS.forEach(f => delete patch[f]);   // set only by the server when the accountant downloads
     if (col === 'invoices') { delete patch.income; delete patch.supplierId; if ('items' in patch) { if (db.invoices[id].income) delete patch.items; else patch.items = cleanItems(patch.items); } if ('splits' in patch) { if (db.invoices[id].income) delete patch.splits; else patch.splits = cleanSplits(patch.splits); } }
     const keys = Object.keys(patch);
