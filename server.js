@@ -1664,6 +1664,36 @@ async function apiInner(req, res, url) {
      every record is kept, the history of a battery is all the records of its serial number */
   /* «Модемы не на связи» (Дополнительные модули): the point, the SN of the modem, the IP address, «ping» and «данные в систему» (ticks),
      a comment; added from the row of the table, changed cell by cell */
+  /* «Учётка → Сотрудники»: the personnel card of every user (birthday, clothes size, the tools given out, the documents with scans) and
+     «Учётка → Отпуска»: the vacations. The head (admin, head, office) sees and edits all, the accountant sees all, the others — only their own card */
+  if (p[1] === 'emp' || p[1] === 'vac') {
+    if (orgType(user) === 'requests' || FIELD(user)) return fail(res, 403, 'Этот раздел для вас закрыт');
+    const E = db.emps = db.emps && typeof db.emps === 'object' && !Array.isArray(db.emps) ? db.emps : {}, V = db.vacs = Array.isArray(db.vacs) ? db.vacs : [];
+    const all = HEAD(user) || user.role === 'accountant', ed = HEAD(user), now = new Date().toISOString();
+    const txt = (v, n) => String(v ?? '').trim().slice(0, n), day = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? String(v) : '', arr = (v, n) => (Array.isArray(v) ? v : []).filter(x => x && typeof x === 'object').slice(0, n);
+    const users = orgUsers().filter(u => !u.sys), uOk = id => users.some(u => u.id === id);
+    const files = a => arr(a, 20).filter(f => db.files && db.files[f.id]).map(f => ({ id: f.id, name: txt(f.name || db.files[f.id].name, 200) }));
+    const DOCK = ['passport', 'license', 'permit', 'cert', 'medical', 'other'], VK = ['main', 'extra', 'unpaid', 'study', 'sick'];
+    const cleanE = b => ({ birth: day(b.birth), size: txt(b.size, 20), height: txt(b.height, 10), shoe: txt(b.shoe, 10), note: txt(b.note, 2000),
+      tools: arr(b.tools, 300).filter(t => txt(t.name, 200)).map(t => ({ id: txt(t.id || newId(), 40), name: txt(t.name, 200), inv: txt(t.inv, 60), qty: Math.max(1, Math.round(Number(t.qty) || 1)), date: day(t.date), back: day(t.back), note: txt(t.note, 500) })),
+      docs: arr(b.docs, 100).filter(d => txt(d.title, 200) || txt(d.no, 100) || files(d.files).length).map(d => ({ id: txt(d.id || newId(), 40), kind: DOCK.includes(d.kind) ? d.kind : 'other', title: txt(d.title, 200), no: txt(d.no, 100), issued: day(d.issued), until: day(d.until), note: txt(d.note, 1000), files: files(d.files) })) });
+    if (p[1] === 'emp') {
+      if (m === 'GET' && !p[2]) { const out = {}; for (const u of users) if (all || u.id === user.id) out[u.id] = E[u.id] || {}; return send(res, 200, { emps: out, edit: ed }); }
+      if (m === 'PUT' && p[2]) { if (!ed) return fail(res, 403, 'Сведения о сотрудниках меняет руководитель'); if (!uOk(p[2])) return fail(res, 404, 'Сотрудник не найден');
+        E[p[2]] = { ...cleanE(await readJsonBody(req) || {}), upd: now, updBy: user.id }; saveDb(); return send(res, 200, { item: E[p[2]], rev: db.rev }); }
+      return fail(res, 405, 'Метод не поддерживается');
+    }
+    const cleanV = (b, o = {}) => ({ userId: txt(b.userId ?? o.userId, 40), start: day(b.start ?? o.start), end: day(b.end ?? o.end), kind: VK.includes(b.kind ?? o.kind) ? (b.kind ?? o.kind) : 'main', note: txt(b.note ?? o.note, 500) });
+    const bad = c => !uOk(c.userId) ? 'Выберите сотрудника' : !c.start || !c.end ? 'Укажите даты начала и окончания' : c.end < c.start ? 'Окончание не может быть раньше начала' : '';
+    if (m === 'GET' && !p[2]) return send(res, 200, { list: V.filter(x => uOk(x.userId)), edit: ed });
+    if (!ed) return fail(res, 403, 'Отпуска вносит руководитель');
+    if (m === 'POST' && !p[2]) { const c = cleanV(await readJsonBody(req) || {}), e = bad(c); if (e) return fail(res, 400, e);
+      const x = { id: newId(), ...c, at: now, by: user.id }; V.push(x); saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
+    const x = p[2] && V.find(e => e.id === p[2]); if (!x) return fail(res, 404, 'Отпуск не найден');
+    if (m === 'PATCH') { const c = cleanV(await readJsonBody(req) || {}, x), e = bad(c); if (e) return fail(res, 400, e); Object.assign(x, c, { upd: now, updBy: user.id }); saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
+    if (m === 'DELETE') { V.splice(V.indexOf(x), 1); saveDb(); return send(res, 200, { ok: true, rev: db.rev }); }
+    return fail(res, 405, 'Метод не поддерживается');
+  }
   if (p[1] === 'offmod') {
     if (orgType(user) === 'requests' || !sees(user, 'refs:mods')) return fail(res, 403, 'Этот раздел для вас закрыт');
     const L = db.offmod = Array.isArray(db.offmod) ? db.offmod : [], now = new Date().toISOString(), txt = (v, n) => String(v ?? '').trim().slice(0, n);
