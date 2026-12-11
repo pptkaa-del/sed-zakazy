@@ -646,6 +646,10 @@ function fileUsage(){
     for (const c of db.checks || []) for (const f of c.files || []) add(f.id, c.kind === 'fuel' ? 'Чек заправки' : `Чек покупки · ${c.seller || ''}`);
     for (const v of Object.values(db.vehicles || {})) for (const d of v.docs || []) if (d.file) add(d.file.id, `Транспорт ${v.name || ''} · ${d.title || ''}`);
     for (const c of Object.values(db.counterparties || {})) for (const k of ['files', 'docs', 'contracts']) for (const f of [].concat(c[k] || [])) add(f && (f.file ? f.file.id : f.id), `Контрагент ${c.name || ''}`);
+    // the checks of the payments of the contracts of a contractor
+    for (const c of Object.values(db.counterparties || {})) for (const k of c.contracts || []) for (const p of (k && k.pays) || []) for (const x of p.checks || []) for (const f of x.files || []) add(f.id, `Чек по договору № ${k.number || 'б/н'} · ${c.name || ''}`);
+    // the scans of the documents of the employees («Учётка → Сотрудники»)
+    for (const [uid, e] of Object.entries(db.emps || {})) for (const d of (e && e.docs) || []) for (const f of d.files || []) add(f.id, `Документ сотрудника · ${(orgUsers().find(u => u.id === uid) || {}).name || ''}`);
   return used;
 }
 /* «Потенциальные разработки»: the author and the administrator manage a development; the author chooses who sees it
