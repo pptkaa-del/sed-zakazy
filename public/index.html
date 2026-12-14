@@ -962,6 +962,12 @@ table.wo tr.short td{background:var(--bad-soft);color:var(--bad)}table.wo tr.acc
 #dtView.dtfull #dtmap{flex:1;height:auto;min-height:0}
 #dtView.dtfull #dtLegend{flex:none}
 body.dtfull-on{overflow:hidden}
+/* «Карта объектов» на весь экран: шапка спрятана и выезжает сверху, когда мышь у верхнего края */
+body.dtfull-on header.top{position:fixed;top:0;left:0;right:0;z-index:1200;transform:translateY(-100%);transition:transform .2s ease .25s;box-shadow:0 6px 20px rgba(0,0,0,.18)}
+body.dtfull-on header.top:hover,body.dtfull-on header.top:has(:focus-visible),body.dtfull-on header.top:has(.menu:not([hidden]),[aria-expanded="true"]){transform:none;transition-delay:.05s}
+:root body.dtfull-on header.top::after{content:"";display:block;position:absolute;left:0;right:0;top:100%;height:12px;background:linear-gradient(var(--ink-2),var(--ink-2)) center 3px/56px 4px no-repeat;opacity:.35;border-radius:0}
+:root body.dtfull-on header.top:hover::after{opacity:0}
+body.dtfull-on #dtView.dtfull{padding-top:16px}
 body:has(#w98bar:not([hidden])) #dtView.dtfull{bottom:30px}   /* the taskbar of «Windows 98» stays visible */
 @media (max-width:900px){#dtView.dtfull .dtgrid{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}#dtView.dtfull .dtgrid .plist{display:none}#dtView.dtfull .dtside{height:auto;max-height:35vh}}
 #dtmap{height:calc(100vh - 290px);min-height:420px;border-radius:12px;border:1px solid var(--rule);background:var(--mute-soft);z-index:0}
