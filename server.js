@@ -583,6 +583,35 @@ const STAFF_MARKS = ['sick', 'vacation', 'time', 'late', 'early', 'absent'];
 const workCalOf = () => { const c = db.workCal && typeof db.workCal === 'object' ? db.workCal : {}; return { from: c.from || '09:00', to: c.to || '18:00', off: c.off || [], work: c.work || [] }; };
 /* «ФКУ Упрдор»: systems of a request, replaced equipment, monthly report documents */
 const UPR = require('./upr-reports.js');
+const MAIL = require('./mail.js');
+/* «Почта»: one IMAP connection per user, closed after 2 minutes without work; the last letters opened are kept for their attachments */
+const MAILC = new Map(), MAILM = new Map();
+function mailDrop(uid){ const x = MAILC.get(uid); if (x) { clearTimeout(x.t); x.p.then(c => c.close(), () => {}); MAILC.delete(uid); } for (const k of [...MAILM.keys()]) if (k.startsWith(uid + '|')) MAILM.delete(k); }
+function mailConn(uid, acc, o){ const key = acc.at + '|' + acc.login; let x = MAILC.get(uid);
+  if (x && (x.key !== key || x.dead)) { mailDrop(uid); x = null; }
+  if (!x) { const c = new MAIL.Imap(o); x = { key, p: c.open().then(() => c) }; x.p.catch(() => { if (MAILC.get(uid) === x) MAILC.delete(uid); }); MAILC.set(uid, x); }
+  clearTimeout(x.t); x.t = setTimeout(() => mailDrop(uid), 120000);
+  return x.p.then(c => { if (c.dead) { mailDrop(uid); throw Object.assign(new Error('Соединение с почтовым сервером закрыто'), { conn: true }); } return c; }); }
+// the folders: their names (INBOX → «Входящие»), the special ones by their marks or names, the counts of letters and of unread ones
+async function mailFolders(c, quick){ const r = await c.cmd('LIST "" "*"'), F = [];
+  for (const l of r.lines) { const mm = l.text.match(/^\* LIST /i); if (!mm) continue; const d = MAIL.parseData(l, mm[0].length), fl = (d[0] || []).map(x => String(x).toLowerCase()), delim = MAIL.str(d[1]), raw = MAIL.str(d[2]);
+    if (fl.includes('\\noselect') || fl.includes('\\nonexistent')) continue; const path = MAIL.mutf7Decode(raw), last = path.split(delim || '/').pop(), lc = path.toLowerCase();
+    const special = /^inbox$/i.test(path) ? 'inbox' : fl.includes('\\sent') || /^(sent|отправленные|sent items|sent messages|\[gmail\]\/(sent mail|отправленные))$/i.test(lc) ? 'sent' : fl.includes('\\trash') || /^(trash|deleted|deleted items|deleted messages|корзина|удал[её]нные)$/i.test(last) ? 'trash'
+      : fl.includes('\\drafts') || /^(drafts|черновики)$/i.test(last) ? 'drafts' : fl.includes('\\junk') || /^(spam|junk|спам|нежелательные)$/i.test(last) ? 'junk' : fl.includes('\\archive') || /^(archive|архив)$/i.test(last) ? 'archive' : fl.includes('\\all') ? 'all' : fl.includes('\\flagged') ? 'flagged' : '';
+    F.push({ path, name: special === 'inbox' ? 'Входящие' : last, depth: delim ? path.split(delim).length - 1 : 0, special }); }
+  const ord = { inbox: 0, drafts: 1, sent: 2, flagged: 3, archive: 4, all: 5, junk: 6, trash: 7 }; F.sort((a, b) => (ord[a.special] ?? 9) - (ord[b.special] ?? 9) || a.path.localeCompare(b.path));
+  // several «Отправленные» (a mark and a name): the marked one stays special
+  for (const k of ['sent', 'trash', 'drafts', 'junk']) { const S = F.filter(f => f.special === k); if (S.length > 1) S.slice(1).forEach(f => { f.special = ''; }); }
+  if (!quick) for (const f of F.slice(0, 40)) { try { const s = await c.cmd(['STATUS ', MAIL.q(MAIL.mutf7Encode(f.path)), ' (MESSAGES UNSEEN)']); const t = s.lines.map(l => l.text).join(' '); f.total = Number((t.match(/MESSAGES (\d+)/i) || [])[1]) || 0; f.unseen = Number((t.match(/UNSEEN (\d+)/i) || [])[1]) || 0; } catch (e) { if (e.conn) throw e; } }
+  return F; }
+async function mailMsg(c, uid, box, n){ const k = uid + '|' + box + '|' + n; if (MAILM.has(k)) return MAILM.get(k);
+  await c.select(box); const r = await c.cmd(`UID FETCH ${n} (UID FLAGS INTERNALDATE BODY.PEEK[])`); let f = null; for (const l of r.lines) { const x = MAIL.fetchItems(l); if (x && Number(x.UID) === n) f = x; }
+  if (!f || !f.BODY) throw Object.assign(new Error('Письмо не найдено — возможно, его уже переместили или удалили'), { status: 404 });
+  const fl = (f.FLAGS || []).map(x => String(x).toLowerCase()), mime = MAIL.parseMime(Buffer.isBuffer(f.BODY) ? f.BODY : Buffer.from(MAIL.str(f.BODY))), d = Date.parse(MAIL.h1(mime.H || {}, 'date')) || Date.parse(MAIL.str(f.INTERNALDATE)) || 0;
+  const x = { mime, seen: fl.includes('\\seen'), flagged: fl.includes('\\flagged'), date: d ? new Date(d).toISOString() : '' };
+  MAILM.set(k, x); if (MAILM.size > 12) MAILM.delete(MAILM.keys().next().value); return x; }
+const mailForget = (uid, box, U) => U.forEach(n => MAILM.delete(uid + '|' + box + '|' + n));
+
 const UPR_SYS = Object.keys(UPR.SYSTEMS);
 const REPORTS = new Map();
 const reqCfgOf = () => { const c = db.reqCfg && typeof db.reqCfg === 'object' ? db.reqCfg : {}; return { tz: c.tz || 'Europe/Moscow', contract: { ...UPR.DEFAULT_CONTRACT, ...(c.contract || {}), prices: { ...UPR.DEFAULT_CONTRACT.prices, ...((c.contract || {}).prices || {}) } }, tg: c.tg || {}, devToken: c.devToken || '' }; };
@@ -596,7 +625,7 @@ function reqNotify(text) {
   } catch (e) { console.error('Telegram:', e.message); }
 }
 /* tabs and sub-tabs of «Все сервисы»: an organization and a user keep a list of the HIDDEN ones (new sections are visible by default) */
-const SECTIONS = { works: ['works'], prodscr: [], stock: ['stock', 'inc', 'wo', 'pay', 'checks', 'trips'], cps: [], staff: [], staffp: [], plan: [], dt: [], devs: [], msgs: [], etasks: [], notes: ['task', 'shared'], transport: ['cars', 'parts'], refs: ['list', 'draw', 'vault', 'labels', 'netshare', 'ssh', 'est', 'calc', 'mods'] };
+const SECTIONS = { works: ['works'], prodscr: [], stock: ['stock', 'inc', 'wo', 'pay', 'checks', 'trips'], cps: [], staff: [], staffp: [], plan: [], dt: [], devs: [], msgs: [], mail: [], etasks: [], notes: ['task', 'shared'], transport: ['cars', 'parts'], refs: ['list', 'draw', 'vault', 'labels', 'netshare', 'ssh', 'est', 'calc', 'mods'] };
 const SECTION_KEYS = Object.entries(SECTIONS).flatMap(([k, subs]) => [k, ...subs.map(x => k + ':' + x)]);
 const cleanHide = a => [...new Set((Array.isArray(a) ? a : []).filter(k => SECTION_KEYS.includes(k)))];
 // what is hidden for a user: hidden for the organization or for him; a hidden tab hides its sub-tabs
@@ -893,7 +922,8 @@ const auditVal = v => v == null ? '' : typeof v === 'object' ? (Array.isArray(v)
 let auditT = null;
 function auditLog(req, res, p, m, pre) {
   if (res.statusCode >= 400 || AUDIT_SKIP.has(p[1])) return;
-  if (p[1] === 'est' && p[2] === 'sheets' && m === 'PATCH') return;   // the estimate saves itself at every key — only creation and deletion are written
+  if (p[1] === 'est' && p[2] === 'sheets' && m === 'PATCH') return;
+  if (p[1] === 'mail') return;   // the mailbox is personal: its letters and passwords are not written into the log   // the estimate saves itself at every key — only creation and deletion are written
   const u = sessionUser(req); if (!u || ['orgs', 'server', 'trials', 'backups', 'restore'].includes(p[1])) return;
   const b = req._json || {}, sec = AUDIT_SEC[p[1]] || p[1], sub = p.slice(3).find(x => AUDIT_SUB[x]) || (p[2] && AUDIT_SUB[p[2]] ? p[2] : '');
   const act = sub ? (m === 'DELETE' ? 'Удалил: ' : '') + AUDIT_SUB[sub] : m === 'DELETE' ? 'Удалил' : m === 'POST' && (p.length <= 2 || ['works', 'mats', 'sheets'].includes(p[2]) && p.length === 3) ? 'Добавил' : m === 'POST' ? 'Действие' : 'Изменил';
@@ -992,7 +1022,7 @@ async function apiInner(req, res, url) {
   if (user.sys && !['rev', 'password', 'trials'].includes(p[1])) return fail(res, 403, 'Администратор системы управляет организациями. Для работы с данными войдите администратором организации');
   // «Сотрудник» and «Подрядчик» see and change only the work given to them
   // in the requests system an employee makes and does requests and attaches files to them
-  if ((FIELD(user) || user.role === 'executor') && !['rev', 'data', 'password', 'jobs', 'overtime', 'checks', 'trips', 'tor', 'vault', 'netshare', 'snmap', 'akb', 'offmod', 'cal', 'msgs', 'est', 'etasks', 'seen'].includes(p[1]) && !(orgType(user) === 'requests' && ['requests', 'files'].includes(p[1]))
+  if ((FIELD(user) || user.role === 'executor') && !['rev', 'data', 'password', 'jobs', 'overtime', 'checks', 'trips', 'tor', 'vault', 'netshare', 'snmap', 'akb', 'offmod', 'cal', 'msgs', 'mail', 'est', 'etasks', 'seen'].includes(p[1]) && !(orgType(user) === 'requests' && ['requests', 'files'].includes(p[1]))
     && !(p[1] === 'devs' || p[1] === 'notes' || p[1] === 'files')) return fail(res, 403, 'Недостаточно прав');
   if (p[1] === 'users') {
     if (user.role !== 'admin') return fail(res, 403, 'Управлять пользователями может только администратор');
@@ -1521,6 +1551,86 @@ async function apiInner(req, res, url) {
     return fail(res, 404, 'Не найдено');
   }
   /* «Сетевая папка»: the administrator and the manager set up the connections; the chosen users browse the tree of folders */
+  /* «Почта»: the mailbox of the user (IMAP + SMTP). The settings are his only, the password is kept encrypted; the letters stay on the mail server */
+  if (p[1] === 'mail') {
+    if (!sees(user, 'mail')) return fail(res, 403, 'Вкладка «Почта» для вас закрыта');
+    const A = db.mailAcc = db.mailAcc && typeof db.mailAcc === 'object' ? db.mailAcc : {}, acc = A[user.id], url = new URL(req.url, 'http://x'), qs = k => String(url.searchParams.get(k) || '');
+    const pub = a => a && { email: a.email, name: a.name, login: a.login, imapHost: a.imap.host, imapPort: a.imap.port, imapSec: a.imap.sec, smtpHost: a.smtp.host, smtpPort: a.smtp.port, smtpSec: a.smtp.sec, sentCopy: a.sentCopy !== false, at: a.at };
+    const cfg = (a, kind) => ({ ...a[kind], user: a.login, pass: (vaultDec(a.pass) || {}).p || '' });
+    if (p[2] === 'acc') {
+      if (m === 'GET') return send(res, 200, { acc: pub(acc) || null });
+      if (m === 'DELETE') { delete A[user.id]; mailDrop(user.id); saveDb(); return send(res, 200, { ok: true }); }
+      if (m === 'PUT') { const b = await readJsonBody(req) || {}, t = (v, n) => String(v ?? '').trim().slice(0, n), host = v => t(v, 200).toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/[/:].*$/, '');
+        const sec = v => ['ssl', 'starttls', 'none'].includes(v) ? v : 'ssl', port = (v, d) => { const n = Number(v) || d; if (!MAIL.MAIL_PORTS.includes(n)) throw Object.assign(new Error('Порт ' + n + ' не похож на почтовый: ' + MAIL.MAIL_PORTS.join(', ')), { status: 400 }); return n; };
+        const email = t(b.email, 200); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail(res, 400, 'Укажите адрес почты');
+        const a = { email, name: t(b.name, 120), login: t(b.login, 200) || email, imap: { host: host(b.imapHost), port: port(b.imapPort, 993), sec: sec(b.imapSec) }, smtp: { host: host(b.smtpHost), port: port(b.smtpPort, 465), sec: sec(b.smtpSec) }, sentCopy: b.sentCopy !== false, at: new Date().toISOString() };
+        if (!a.imap.host || !a.smtp.host) return fail(res, 400, 'Укажите серверы IMAP и SMTP');
+        const pass = String(b.pass || '') || (acc && acc.login === a.login ? (vaultDec(acc.pass) || {}).p : ''); if (!pass) return fail(res, 400, 'Укажите пароль (для Яндекса, Mail.ru и Gmail — пароль приложения)');
+        a.pass = vaultEnc({ p: pass });
+        // the settings are checked before they are kept: the login to IMAP and to SMTP
+        try { const c = new MAIL.Imap(cfg(a, 'imap')); await c.open(); c.close(); } catch (e) { return fail(res, 400, e.message); }
+        try { await MAIL.smtpSession(cfg(a, 'smtp'), async () => {}); } catch (e) { return fail(res, 400, e.message); }
+        A[user.id] = a; mailDrop(user.id); saveDb(); return send(res, 200, { acc: pub(a) }); }
+      return fail(res, 405, 'Метод не поддерживается');
+    }
+    if (!acc) return fail(res, 400, 'Почтовый ящик не подключён');
+    const run = async fn => { try { return await fn(await mailConn(user.id, acc, cfg(acc, 'imap'))); } catch (e) { if (!e.conn) throw e; mailDrop(user.id); return fn(await mailConn(user.id, acc, cfg(acc, 'imap'))); } };
+    const uidsOf = v => [...new Set((Array.isArray(v) ? v : [v]).map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, 500);
+    try {
+      if (p[2] === 'folders' && m === 'GET') return send(res, 200, { folders: await run(c => mailFolders(c)) });
+      if (p[2] === 'unseen' && m === 'GET') { const n = await run(async c => { const r = await c.cmd('STATUS "INBOX" (UNSEEN)'); const x = r.lines.map(l => l.text.match(/UNSEEN (\d+)/i)).find(Boolean); return x ? Number(x[1]) : 0; }); return send(res, 200, { unseen: n }); }
+      if (p[2] === 'list' && m === 'GET') { const box = qs('folder') || 'INBOX', page = Math.max(0, Number(qs('page')) || 0), search = qs('q').trim().slice(0, 200), only = qs('only');
+        const out = await run(async c => { const sel = await c.select(box); let uids = [];
+          if (sel.exists) { let crit = only === 'unseen' ? 'UNSEEN' : only === 'flagged' ? 'FLAGGED' : 'ALL', r;
+            if (search) { const L = Buffer.from(search, 'utf8'); const P = ['UID SEARCH CHARSET UTF-8 ', ...(crit !== 'ALL' ? [crit + ' '] : []), 'OR OR SUBJECT ', L, ' FROM ', L, ' TO ', L];
+              try { r = await c.cmd(P); } catch (e) { if (e.conn) throw e; r = await c.cmd(['UID SEARCH ', ...(crit !== 'ALL' ? [crit + ' '] : []), 'OR SUBJECT ', L, ' FROM ', L]); } }
+            else r = await c.cmd('UID SEARCH ' + crit);
+            for (const l of r.lines) { const x = l.text.match(/^\* SEARCH ?(.*)$/i); if (x) uids.push(...x[1].trim().split(/\s+/).filter(Boolean).map(Number)); } }
+          uids.sort((a, b) => b - a); const total = uids.length, pg = uids.slice(page * 50, page * 50 + 50); if (!pg.length) return { total, items: [] };
+          const r = await c.cmd(`UID FETCH ${pg.join(',')} (UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE CONTENT-TYPE)])`), items = [];
+          for (const l of r.lines) { const f = MAIL.fetchItems(l); if (!f || !f.UID) continue; const H = MAIL.headers(f.BODY ? f.BODY.toString('latin1') : ''), fl = (f.FLAGS || []).map(x => String(x).toLowerCase());
+            const d = Date.parse(MAIL.h1(H, 'date')) || Date.parse(MAIL.str(f.INTERNALDATE)) || 0;
+            items.push({ uid: Number(f.UID), from: MAIL.addrs(MAIL.h1(H, 'from'))[0] || null, to: MAIL.addrs(MAIL.h1(H, 'to')).slice(0, 5), subject: MAIL.decWords(MAIL.h1(H, 'subject')), date: d ? new Date(d).toISOString() : '', seen: fl.includes('\\seen'), flagged: fl.includes('\\flagged'), answered: fl.includes('\\answered'),
+              att: /multipart\/(mixed|related|report)/i.test(MAIL.h1(H, 'content-type')), size: Number(f['RFC822.SIZE']) || 0 }); }
+          items.sort((a, b) => b.uid - a.uid); return { total, items }; });
+        return send(res, 200, out); }
+      if (p[2] === 'msg' && m === 'GET') { const box = qs('folder') || 'INBOX', uid = Number(qs('uid')); const x = await run(c => mailMsg(c, user.id, box, uid));
+        if (!x.seen) { await run(async c => { await c.select(box); await c.cmd(`UID STORE ${uid} +FLAGS.SILENT (\\Seen)`); }).catch(() => {}); x.seen = true; }
+        const M = x.mime, cids = new Map(M.atts.filter(a => a.cid && a.size < 3e6 && /^image\//.test(a.type)).map(a => [a.cid, `data:${a.type};base64,${a.data.toString('base64')}`]));
+        const html = M.html ? M.html.replace(/cid:([^"'\s)>]+)/gi, (mm, id) => cids.get(decodeURIComponent(id)) || cids.get(id) || mm) : '';
+        const H = M.H || {};
+        return send(res, 200, { uid, folder: box, subject: MAIL.decWords(MAIL.h1(H, 'subject')), from: MAIL.addrs(MAIL.h1(H, 'from')), to: MAIL.addrs((H.to || []).join(', ')), cc: MAIL.addrs((H.cc || []).join(', ')), replyTo: MAIL.addrs(MAIL.h1(H, 'reply-to')),
+          date: x.date, messageId: MAIL.h1(H, 'message-id'), references: MAIL.h1(H, 'references'), text: M.text.slice(0, 2e6), html: html.slice(0, 6e6), flagged: x.flagged,
+          atts: M.atts.map((a, i) => ({ i, name: a.name, type: a.type, size: a.size, inline: a.inline && !!a.cid && cids.has(a.cid) && /cid:/i.test(M.html) })) }); }
+      if (p[2] === 'att' && m === 'GET') { const box = qs('folder') || 'INBOX', uid = Number(qs('uid')), i = Number(qs('i')); const x = await run(c => mailMsg(c, user.id, box, uid)), a = x.mime.atts[i]; if (!a) return fail(res, 404, 'Вложение не найдено');
+        const name = a.name || 'file', ascii = name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_'), view = qs('view') === '1' && /^(image\/(png|jpe?g|gif|webp)|application\/pdf|text\/plain)$/.test(a.type);
+        res.writeHead(200, { ...SEC_HEADERS, 'Content-Type': view ? a.type : 'application/octet-stream', 'Content-Length': a.data.length, 'Content-Disposition': `${view ? 'inline' : 'attachment'}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`, 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox" });
+        return res.end(a.data); }
+      if (p[2] === 'flag' && m === 'POST') { const b = await readJsonBody(req) || {}, box = String(b.folder || 'INBOX'), U = uidsOf(b.uids ?? b.uid); if (!U.length) return fail(res, 400, 'Не выбраны письма');
+        await run(async c => { await c.select(box); for (const [k, f] of [['seen', '\\Seen'], ['flagged', '\\Flagged']]) if (k in b) await c.cmd(`UID STORE ${U.join(',')} ${b[k] ? '+' : '-'}FLAGS.SILENT (${f})`); }); mailForget(user.id, box, U); return send(res, 200, { ok: true }); }
+      if ((p[2] === 'move' || p[2] === 'del') && m === 'POST') { const b = await readJsonBody(req) || {}, box = String(b.folder || 'INBOX'), U = uidsOf(b.uids ?? b.uid); if (!U.length) return fail(res, 400, 'Не выбраны письма');
+        const r = await run(async c => { const F = await mailFolders(c, true), trash = (F.find(f => f.special === 'trash') || {}).path;
+          let to = p[2] === 'move' ? String(b.to || '') : trash; if (p[2] === 'move' && !F.some(f => f.path === to)) throw Object.assign(new Error('Нет такой папки'), { status: 400 });
+          await c.select(box); const set = U.join(',');
+          if (!to || to === box) { await c.cmd(`UID STORE ${set} +FLAGS.SILENT (\\Deleted)`); await c.cmd(c.caps.has('UIDPLUS') ? `UID EXPUNGE ${set}` : 'EXPUNGE'); return { gone: true }; }
+          if (c.caps.has('MOVE')) await c.cmd(['UID MOVE ', set, ' ', MAIL.q(MAIL.mutf7Encode(to))]);
+          else { await c.cmd(['UID COPY ', set, ' ', MAIL.q(MAIL.mutf7Encode(to))]); await c.cmd(`UID STORE ${set} +FLAGS.SILENT (\\Deleted)`); await c.cmd(c.caps.has('UIDPLUS') ? `UID EXPUNGE ${set}` : 'EXPUNGE'); }
+          c.sel = null; return { to }; });
+        mailForget(user.id, box, U); return send(res, 200, { ok: true, ...r }); }
+      if (p[2] === 'send' && m === 'POST') { const b = await readJsonBody(req) || {}, L = v => MAIL.addrs(String(v || '')).filter(a => /^[^\s@<>]+@[^\s@<>]+$/.test(a.addr)).slice(0, 100);
+        const to = L(b.to), cc = L(b.cc), bcc = L(b.bcc); if (!to.length && !cc.length && !bcc.length) return fail(res, 400, 'Укажите адрес получателя');
+        let size = 0; const atts = (Array.isArray(b.files) ? b.files : []).slice(0, 30).map(f => { const data = Buffer.from(String(f.data || ''), 'base64'); size += data.length; return { name: String(f.name || 'file').slice(0, 200), type: String(f.type || ''), data }; });
+        // «Переслать»: the attachments of the letter forwarded go with it
+        if (b.fwd && b.fwd.uid) { const x = await run(c => mailMsg(c, user.id, String(b.fwd.folder || 'INBOX'), Number(b.fwd.uid))); for (const a of x.mime.atts) if (!(b.fwd.skip || []).includes(a.name)) { atts.push({ name: a.name, type: a.type, data: a.data }); size += a.data.length; } }
+        if (size > 24 * 1048576) return fail(res, 400, 'Вложения больше 24 МБ — почтовые серверы такие письма не принимают');
+        const msg = await MAIL.smtpSend(cfg(acc, 'smtp'), { from: { name: acc.name, addr: acc.email }, to, cc, bcc, subject: String(b.subject || '').slice(0, 500), text: String(b.text || '').slice(0, 2e6), atts, inReplyTo: String(b.inReplyTo || '').slice(0, 500), references: String(b.references || '').slice(0, 2000) });
+        let saved = false;
+        if (acc.sentCopy !== false) await run(async c => { const F = await mailFolders(c, true), sent = (F.find(f => f.special === 'sent') || {}).path; if (!sent) return; await c.cmd(['APPEND ', MAIL.q(MAIL.mutf7Encode(sent)), ' (\\Seen) ', msg.raw]); saved = true; }).catch(() => {});
+        if (b.reply && b.reply.uid) await run(async c => { await c.select(String(b.reply.folder || 'INBOX')); await c.cmd(`UID STORE ${Number(b.reply.uid)} +FLAGS.SILENT (\\Answered)`); }).catch(() => {});
+        return send(res, 200, { ok: true, saved }); }
+    } catch (e) { return fail(res, e.status || 502, e.message || 'Ошибка почтового сервера'); }
+    return fail(res, 404, 'Не найдено');
+  }
   if (p[1] === 'netshare') {
     if (orgType(user) === 'requests' || !sees(user, 'refs:netshare')) return fail(res, 403, 'Этот раздел для вас закрыт');
     if (!Array.isArray(db.netshares)) db.netshares = [];

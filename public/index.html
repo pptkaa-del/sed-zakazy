@@ -1483,6 +1483,30 @@ dialog.lbdlg{border:0;padding:0;margin:0;width:100vw;height:100dvh;max-width:non
   #dtView .dtmm-left,#dtView .dtmm .dtside{position:static;width:auto;box-shadow:none;border:1px solid var(--rule)}#dtView .dtmm-left{order:3}#dtView .dtmm .dtside{order:4}
   #dtView .dtmm-body{overflow:visible}#dtView .dtmm-body .plist{max-height:50vh;overflow-y:auto}.dtmm-open{position:static;order:0}
   #dtView.dtfull .dtmm{overflow-y:auto}#dtView .dtmm .dthint{left:12px;right:12px}.dtmm-x{display:none}#dtView .dtmm .leaflet-left,#dtView .dtmm .leaflet-right{left:auto;right:auto}#dtView .dtmm .leaflet-left{left:0}#dtView .dtmm .leaflet-right{right:0}#dtView .dtmm .leaflet-bottom{bottom:0}}
+/* «Почта» */
+.mailw{display:grid;grid-template-columns:220px minmax(280px,380px) minmax(0,1fr);height:calc(100vh - 190px);min-height:480px;border:1px solid var(--rule);border-radius:12px;overflow:hidden;background:var(--sheet)}
+.mlf{display:flex;flex-direction:column;border-right:1px solid var(--rule);min-height:0;padding:10px 8px;gap:8px}.mlnew{width:100%}
+.mlfl{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:1px}.mlfi{display:flex;align-items:center;gap:8px;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:7px 10px;border-radius:0 16px 16px 0;cursor:pointer}
+.mlfi:hover{background:var(--mute-soft)}.mlfi.on{background:var(--info-soft);font-weight:600}.mlfn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mlcnt{font-size:12px}
+.mlacc{display:flex;align-items:center;gap:4px;border-top:1px solid var(--rule);padding-top:6px}.mlacc small{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mlacc>div{display:flex}
+.mll{display:flex;flex-direction:column;border-right:1px solid var(--rule);min-height:0}.mlbar{display:flex;flex-direction:column;gap:6px;padding:8px;border-bottom:1px solid var(--rule)}.mlbar .seg{align-self:flex-start}
+.mlitems{flex:1;overflow-y:auto}.mli{display:flex;gap:4px;padding:8px 10px 8px 4px;border-bottom:1px solid var(--rule-2,var(--rule));cursor:pointer}.mli:hover{background:var(--mute-soft)}.mli.on{background:var(--info-soft)}
+.mli.new .mlfrom,.mli.new .mlsubj{font-weight:700}.mli.new{box-shadow:inset 3px 0 0 var(--stamp)}.mlim{flex:1;min-width:0}.mlir{display:flex;gap:6px}.mlfrom{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mldate{font-size:12px;color:var(--ink-2);white-space:nowrap}.mlsubj{font-size:13px;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mli.new .mlsubj{color:var(--ink)}
+.mlstar{border:0;background:none;cursor:pointer;color:var(--ink-2);font-size:16px;padding:0 4px;align-self:flex-start}.mlstar.on{color:#f4b400}
+.mlmore{margin:8px auto;display:block}.mlfoot{padding:4px 10px;font-size:12px;border-top:1px solid var(--rule)}.mlerr{padding:8px 10px;color:var(--bad);font-size:13px;background:var(--bad-soft,transparent)}
+.mlr{overflow-y:auto;min-width:0;padding:12px 16px}.mlempty{display:grid;place-items:center;height:100%}
+.mlacts{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-bottom:8px}.mlmove{max-width:200px}
+.mlsubjh{margin:6px 0;font-size:20px;line-height:1.3;overflow-wrap:anywhere}.mlmeta{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.mlmeta2{margin:2px 0 8px}
+.mlatts{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.mlatt{border:1px solid var(--rule);border-radius:8px;padding:4px 8px;font-size:13px}.mlatt a{text-decoration:none}
+.mlimgs{font-size:13px;background:var(--info-soft);padding:6px 10px;border-radius:8px;margin:6px 0}
+.mlframe{width:100%;border:1px solid var(--rule);border-radius:8px;min-height:200px;background:#fff}.mltext{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.5}
+.mlsetup{max-width:760px}.mlpre{flex-wrap:wrap;margin-bottom:10px}.mlhelp{margin:8px 0;font-size:13px}.mlhelp li{margin:4px 0}
+.mlctext{font-family:inherit;min-height:220px;resize:vertical}.mlcatt{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.mlphone{display:none}
+@media (max-width:900px){.mailw{grid-template-columns:minmax(0,1fr);height:auto;min-height:0;border:0;background:none;overflow:visible}.mlf{display:none}
+  .mlphone{display:flex;gap:6px;margin-bottom:8px}.mlphone select{flex:1;min-width:0}.mll{border:1px solid var(--rule);border-radius:10px;background:var(--sheet);min-height:60vh}.mlitems{max-height:none}
+  .mlr{display:none;border:1px solid var(--rule);border-radius:10px;background:var(--sheet)}.mailw.reading .mll{display:none}.mailw.reading .mlr{display:block}}
 </style>
 </head>
 <body>
@@ -1582,6 +1606,7 @@ dialog.lbdlg{border:0;padding:0;margin:0;width:100vw;height:100dvh;max-width:non
       <a href="#trep" data-v="trep" hidden>Отчёты</a>
       <a href="#refs" data-v="refs" id="refsTab" hidden>Справочники и инструменты</a>
       <a href="#msgs" data-v="msgs" id="msgsTab" hidden>💬 Сообщения <span class="badge" id="msgBadge" hidden></span></a>
+      <a href="#mail" data-v="mail" id="mailTab" hidden>✉️ Почта <span class="badge" id="mailBadge" hidden></span></a>
       <a href="#users" data-v="users" id="usersTab" hidden>Администрирование</a>
       <a href="#orgs" data-v="orgs" id="orgsTab" hidden>Организации</a>
       <a href="#server" data-v="server" id="serverTab" hidden>Сервер</a>
@@ -1962,11 +1987,11 @@ function animateView(el){
 }
 /* tabs and sub-tabs that an organization (and a user) may be shown; hidden ones are kept as a list of keys «tab» / «tab:sub» */
 const SECTIONS_UI = [['works', 'Работы', [['works', 'Работы']]], ['prodscr', 'Экран производства', []], ['stock', 'Учётка', [['stock', 'Склад'], ['prods', 'Изделия'], ['inc', 'Приходы'], ['ipbuy', 'Закупка у ИП'], ['wo', 'Списание материалов'], ['pay', 'Счета'], ['emps', 'Сотрудники'], ['vac', 'Отпуска'], ['checks', 'Чеки'], ['trips', 'Путевые листы']]],
-  ['cps', 'Контрагенты'], ['staff', 'Сотрудники'], ['staffp', 'По проектам'], ['plan', 'План-график'], ['dt', 'Карта объектов'], ['devs', 'Разработки'], ['etasks', 'Задачи сотрудникам'], ['msgs', 'Сообщения'], ['notes', 'Мои задачи', [['task', 'Собственные'], ['shared', 'Общие задачи']]], ['transport', 'Транспорт', [['cars', 'Транспорт'], ['parts', 'Запчасти']]], ['refs', 'Справочники и инструменты', [['list', 'Справочники'], ['draw', 'Рисовалка'], ['vault', 'Личное хранилище'], ['labels', 'Печать этикеток'], ['netshare', 'Сетевая папка'], ['ssh', 'SSH-консоль'], ['est', 'Быстрая смета'], ['calc', 'Калькуляторы'], ['mods', 'Дополнительные модули']]]];
+  ['cps', 'Контрагенты'], ['staff', 'Сотрудники'], ['staffp', 'По проектам'], ['plan', 'План-график'], ['dt', 'Карта объектов'], ['devs', 'Разработки'], ['etasks', 'Задачи сотрудникам'], ['msgs', 'Сообщения'], ['mail', 'Почта'], ['notes', 'Мои задачи', [['task', 'Собственные'], ['shared', 'Общие задачи']]], ['transport', 'Транспорт', [['cars', 'Транспорт'], ['parts', 'Запчасти']]], ['refs', 'Справочники и инструменты', [['list', 'Справочники'], ['draw', 'Рисовалка'], ['vault', 'Личное хранилище'], ['labels', 'Печать этикеток'], ['netshare', 'Сетевая папка'], ['ssh', 'SSH-консоль'], ['est', 'Быстрая смета'], ['calc', 'Калькуляторы'], ['mods', 'Дополнительные модули']]]];
 const can = key => { const H = (me && me.hide) || [], top = key.split(':')[0]; return !H.includes(key) && !H.includes(top); };
 // a tab of the menu is shown when it is open and at least one of its sub-tabs is
 const tabOpen = top => { const g = SECTIONS_UI.find(x => x[0] === top); return can(top) && (!g || !g[2] || !g[2].length || g[2].some(([s]) => can(top + ':' + s))); };   // a tab without sub-tabs is open by itself
-const VIEW_KEY = { etasks: 'etasks', msgs: 'msgs', prodscr: 'prodscr', works: 'works:works', orders: 'works:works', labels: 'refs:labels', stock: 'stock:stock', prods: 'stock:prods', inc: 'stock:inc', ipbuy: 'stock:ipbuy', wo: 'stock:wo', pay: 'stock:pay', emps: 'stock:emps', vac: 'stock:vac', cps: 'cps', staff: 'staff', staffp: 'staffp', plan: 'plan', dt: 'dt', devs: 'devs', notes: 'notes', transport: 'transport:cars', tparts: 'transport:parts', refs: 'refs:list', draw: 'refs:draw', vault: 'refs:vault', netshare: 'refs:netshare', est: 'refs:est', calc: 'refs:calc', ssh: 'refs:ssh', snmap: 'refs:mods', match: 'refs:mods', d2: 'refs:mods', akb: 'refs:mods', offmod: 'refs:mods', mods: 'refs:mods' };
+const VIEW_KEY = { etasks: 'etasks', msgs: 'msgs', mail: 'mail', prodscr: 'prodscr', works: 'works:works', orders: 'works:works', labels: 'refs:labels', stock: 'stock:stock', prods: 'stock:prods', inc: 'stock:inc', ipbuy: 'stock:ipbuy', wo: 'stock:wo', pay: 'stock:pay', emps: 'stock:emps', vac: 'stock:vac', cps: 'cps', staff: 'staff', staffp: 'staffp', plan: 'plan', dt: 'dt', devs: 'devs', notes: 'notes', transport: 'transport:cars', tparts: 'transport:parts', refs: 'refs:list', draw: 'refs:draw', vault: 'refs:vault', netshare: 'refs:netshare', est: 'refs:est', calc: 'refs:calc', ssh: 'refs:ssh', snmap: 'refs:mods', match: 'refs:mods', d2: 'refs:mods', akb: 'refs:mods', offmod: 'refs:mods', mods: 'refs:mods' };
 // «Чеки» and «Путевые листы» of field staff and of a transport organization are always theirs; an office user may have them hidden
 const ckView = v => (v === 'checks' || v === 'trips') && !isWorker() && !transMode();
 const viewOk = v => ckView(v) ? can('stock:' + v) : !VIEW_KEY[v] || (v === 'notes' ? tabOpen('notes') : can(VIEW_KEY[v]));
@@ -2009,7 +2034,7 @@ const ROLE_HIDE = {
   office: ['staff', 'staffp', 'transport', 'refs:ssh'],
   accountant: ['works', 'prodscr', 'staff', 'staffp', 'plan', 'dt', 'devs', 'etasks', 'transport', 'refs:draw', 'refs:labels', 'refs:netshare', 'refs:ssh', 'refs:mods'],
   worker: ['works', 'stock:stock', 'stock:inc', 'stock:wo', 'stock:pay', 'cps', 'staff', 'staffp', 'plan', 'dt', 'etasks', 'transport', 'refs:labels', 'refs:ssh'],
-  contractor: ['works', 'prodscr', 'stock', 'cps', 'staff', 'staffp', 'plan', 'dt', 'devs', 'etasks', 'transport', 'refs:draw', 'refs:vault', 'refs:labels', 'refs:netshare', 'refs:ssh', 'refs:est', 'refs:mods'],
+  contractor: ['mail', 'works', 'prodscr', 'stock', 'cps', 'staff', 'staffp', 'plan', 'dt', 'devs', 'etasks', 'transport', 'refs:draw', 'refs:vault', 'refs:labels', 'refs:netshare', 'refs:ssh', 'refs:est', 'refs:mods'],
 };
 const roleHide = r => (ROLE_HIDE[r] || []).slice();
 /* «Поделиться»: the address, the login and the password — to a messenger (the share menu of the phone, Telegram, WhatsApp, Viber) or to the clipboard */
@@ -2161,7 +2186,7 @@ function render(){
   if (onMap) { V.innerHTML = ''; if (changed) animateView($('mapView')); return renderMap(); }
   if (onDt) { V.innerHTML = ''; if (changed) animateView($('dtView')); return renderDt(); }
   if (onW) { V.innerHTML = ''; if (changed) { animateView($('wView')); wFitted = false; } return renderW(); }
-  V.innerHTML = IP_VIEWS.includes(ui.view) ? vIp(ui.view) : (inStockGroup(ui.view) ? stockTabs() : PLAN_VIEWS.includes(ui.view) && !isWorker() ? planTabs() : ui.view === 'devs' && !isWorker() ? notesTabsBar('devs') : ADMIN_VIEWS.includes(ui.view) ? adminTabs() : TR_VIEWS.includes(ui.view) ? trTabs() : REF_VIEWS.includes(ui.view) ? refTabs() : '') + (ui.view === 'draw' ? vDraw() : ui.view === 'vault' ? vVault() : ui.view === 'netshare' ? vNetshare() : ui.view === 'ssh' ? vSsh() : ui.view === 'snmap' ? modsBar('snmap') + vSnmap() : ui.view === 'match' ? modsBar('match') + vMatch() : ui.view === 'akb' ? modsBar('akb') + vAkb() : ui.view === 'offmod' ? modsBar('offmod') + vOffmod() : ui.view === 'emps' ? vEmps() : ui.view === 'vac' ? vVac() : ui.view === 'd2' ? modsBar('d2') + (isHead() ? vD2() : '<div class="empty">Модуль для руководителя</div>') : ui.view === 'mods' ? vMods() : ui.view === 'admInit' ? vAdmInit() : ui.view === 'reqeq' ? vReqEq() : ui.view === 'tor' ? vTor() : ui.view === 'disp' ? vDisp() : ui.view === 'trep' ? vTrep() : ui.view === 'tmine' ? vTmine() : ui.view === 'trips' ? vTrips() : ui.view === 'refs' ? vRefs() : ui.view === 'checks' ? vChecks() : ui.view === 'transport' ? vTransport() : ui.view === 'tparts' ? vParts() : ui.view === 'wover' ? vWOver() : ui.view === 'reqdocs' ? vReqDocs() : ui.view === 'mytasks' ? vWorkerMy() : ui.view === 'msgs' ? vMsgs() : ui.view === 'etasks' ? vETasks() : ui.view === 'est' ? vEst() : ui.view === 'calc' ? vCalc() : ui.view === 'prodscr' ? vProdScr() : ui.view === 'admFiles' ? vAdmFiles() : ui.view === 'audit' ? vAudit() : ui.view === 'orgreq' ? vOrgReq() : ui.view === 'pay' ? vPay() : ui.view === 'plan' ? vPlan() : ui.view === 'users' ? vUsers() : ui.view === 'cps' ? vCps() : ui.view === 'works' ? vWorkList() : ui.view === 'stock' ? vStock() : ui.view === 'orgs' ? vOrgs() : ui.view === 'trials' ? vTrials() : ui.view === 'server' ? vServer() : ui.view === 'notes' ? vNotes() : ui.view === 'wo' ? vWoList() : ui.view === 'staff' ? vStaff() : ui.view === 'staffp' ? vStaffProj() : ui.view === 'req' ? vReq() : ui.view === 'labels' ? vLabels() : ui.view === 'devs' ? vDevs() : ui.view === 'prods' ? vProds() : ui.view === 'ipbuy' ? vIpBuy() : ui.view === 'inc' ? vIncView() : vOrders());
+  V.innerHTML = IP_VIEWS.includes(ui.view) ? vIp(ui.view) : (inStockGroup(ui.view) ? stockTabs() : PLAN_VIEWS.includes(ui.view) && !isWorker() ? planTabs() : ui.view === 'devs' && !isWorker() ? notesTabsBar('devs') : ADMIN_VIEWS.includes(ui.view) ? adminTabs() : TR_VIEWS.includes(ui.view) ? trTabs() : REF_VIEWS.includes(ui.view) ? refTabs() : '') + (ui.view === 'mail' ? vMail() : ui.view === 'draw' ? vDraw() : ui.view === 'vault' ? vVault() : ui.view === 'netshare' ? vNetshare() : ui.view === 'ssh' ? vSsh() : ui.view === 'snmap' ? modsBar('snmap') + vSnmap() : ui.view === 'match' ? modsBar('match') + vMatch() : ui.view === 'akb' ? modsBar('akb') + vAkb() : ui.view === 'offmod' ? modsBar('offmod') + vOffmod() : ui.view === 'emps' ? vEmps() : ui.view === 'vac' ? vVac() : ui.view === 'd2' ? modsBar('d2') + (isHead() ? vD2() : '<div class="empty">Модуль для руководителя</div>') : ui.view === 'mods' ? vMods() : ui.view === 'admInit' ? vAdmInit() : ui.view === 'reqeq' ? vReqEq() : ui.view === 'tor' ? vTor() : ui.view === 'disp' ? vDisp() : ui.view === 'trep' ? vTrep() : ui.view === 'tmine' ? vTmine() : ui.view === 'trips' ? vTrips() : ui.view === 'refs' ? vRefs() : ui.view === 'checks' ? vChecks() : ui.view === 'transport' ? vTransport() : ui.view === 'tparts' ? vParts() : ui.view === 'wover' ? vWOver() : ui.view === 'reqdocs' ? vReqDocs() : ui.view === 'mytasks' ? vWorkerMy() : ui.view === 'msgs' ? vMsgs() : ui.view === 'etasks' ? vETasks() : ui.view === 'est' ? vEst() : ui.view === 'calc' ? vCalc() : ui.view === 'prodscr' ? vProdScr() : ui.view === 'admFiles' ? vAdmFiles() : ui.view === 'audit' ? vAudit() : ui.view === 'orgreq' ? vOrgReq() : ui.view === 'pay' ? vPay() : ui.view === 'plan' ? vPlan() : ui.view === 'users' ? vUsers() : ui.view === 'cps' ? vCps() : ui.view === 'works' ? vWorkList() : ui.view === 'stock' ? vStock() : ui.view === 'orgs' ? vOrgs() : ui.view === 'trials' ? vTrials() : ui.view === 'server' ? vServer() : ui.view === 'notes' ? vNotes() : ui.view === 'wo' ? vWoList() : ui.view === 'staff' ? vStaff() : ui.view === 'staffp' ? vStaffProj() : ui.view === 'req' ? vReq() : ui.view === 'labels' ? vLabels() : ui.view === 'devs' ? vDevs() : ui.view === 'prods' ? vProds() : ui.view === 'ipbuy' ? vIpBuy() : ui.view === 'inc' ? vIncView() : vOrders());
   if (changed) animateView(V);
   if (ui.view === 'draw') setTimeout(initDraw, 0);
   if (V.querySelector('.wtable')) wlClamp();
@@ -7628,6 +7653,153 @@ const REF_TABS = [['refs', 'list', '📚 Справочники'], ['draw', 'dra
 const refTabsList = () => REF_TABS.filter(([, k]) => can('refs:' + k) && (k !== 'labels' || !isWorker()) && (k !== 'netshare' || isHead() || NETSHARES.length > 0) && (k !== 'ssh' || isHead()));
 const refTabs = () => { const cur = MOD_VIEWS.includes(ui.view) ? 'mods' : ui.view; return `<nav class="seg stabs" aria-label="Справочники и инструменты">${refTabsList().map(([v, , l]) => `<a href="#${v}" class="${cur === v ? 'on' : ''}" ${cur === v ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`; };
 /* «Дополнительные модули»: separate tools of their own; each opens on its own page under this tab */
+/* ===== «Почта»: the mailbox of the user. The setup (the presets of Яндекс, Mail.ru, Gmail…), the folders, the list of letters,
+   the reading pane (HTML in a sandboxed frame without scripts; remote pictures only after «Показать картинки»), writing, answering, forwarding ===== */
+const ML = { acc: undefined, folders: null, folder: 'INBOX', list: null, page: 0, q: '', only: '', msg: null, busy: false, err: '', imgs: false, edit: false };
+const ML_PRE = { yandex: ['Яндекс', 'imap.yandex.ru', 993, 'ssl', 'smtp.yandex.ru', 465, 'ssl', ['yandex.ru', 'ya.ru', 'yandex.com', 'yandex.by', 'yandex.kz', 'narod.ru']], mailru: ['Mail.ru', 'imap.mail.ru', 993, 'ssl', 'smtp.mail.ru', 465, 'ssl', ['mail.ru', 'inbox.ru', 'list.ru', 'bk.ru', 'internet.ru', 'mail.ua']],
+  gmail: ['Gmail', 'imap.gmail.com', 993, 'ssl', 'smtp.gmail.com', 465, 'ssl', ['gmail.com', 'googlemail.com']], outlook: ['Outlook / Office 365', 'outlook.office365.com', 993, 'ssl', 'smtp.office365.com', 587, 'starttls', ['outlook.com', 'hotmail.com', 'live.com', 'outlook.ru']],
+  rambler: ['Рамблер', 'imap.rambler.ru', 993, 'ssl', 'smtp.rambler.ru', 465, 'ssl', ['rambler.ru', 'lenta.ru', 'autorambler.ru', 'myrambler.ru', 'ro.ru']], custom: ['Другой сервер', '', 993, 'ssl', '', 465, 'ssl', []] };
+const mlPreOf = email => { const d = String(email || '').split('@')[1]?.toLowerCase(); return Object.keys(ML_PRE).find(k => ML_PRE[k][7].includes(d)) || ''; };
+const mlName = a => a ? (a.name || a.addr) : '';
+const mlAddrs = L => (L || []).map(a => a.name ? `${a.name} <${a.addr}>` : a.addr).join(', ');
+const mlDate = iso => { if (!iso) return ''; const d = new Date(iso), n = new Date(); return d.toDateString() === n.toDateString() ? d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : d.getFullYear() === n.getFullYear() ? d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) : d.toLocaleDateString('ru-RU'); };
+const mlSize = n => n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' МБ' : n > 1024 ? Math.round(n / 1024) + ' КБ' : n + ' Б';
+const mlFolder = () => (ML.folders || []).find(f => f.path === ML.folder);
+const ML_ICON = { inbox: '📥', sent: '📤', drafts: '📝', trash: '🗑', junk: '⚠️', archive: '🗄', all: '📚', flagged: '⭐' };
+async function mailLoad(force){ if (ML.busy && !force) return; ML.err = '';
+  try { if (ML.acc === undefined || force) ML.acc = (await api('GET', '/api/mail/acc')).acc; if (!ML.acc) { if (ui.view === 'mail') render(); return; }
+    ML.busy = true; if (ui.view === 'mail') render();
+    const [f] = await Promise.all([api('GET', '/api/mail/folders'), mailList(true, true)]); ML.folders = f.folders; mlBadge();
+  } catch(e) { ML.err = errText(e); } ML.busy = false; if (ui.view === 'mail') render(); }
+async function mailList(reset, quiet){ if (reset) { ML.page = 0; ML.list = null; }
+  try { const r = await api('GET', `/api/mail/list?${new URLSearchParams({ folder: ML.folder, page: ML.page, q: ML.q, only: ML.only })}`); ML.list = reset || !ML.list ? r : { total: r.total, items: [...ML.list.items, ...r.items] }; ML.err = ''; }
+  catch(e) { ML.err = errText(e); if (!ML.list) ML.list = { total: 0, items: [] }; } if (!quiet && ui.view === 'mail') render(); }
+function mlBadge(n){ const ib = (ML.folders || []).find(f => f.special === 'inbox'), k = n ?? (ib ? ib.unseen || 0 : 0), b = $('mailBadge'); if (b) { b.hidden = !k; b.textContent = k > 99 ? '99+' : k; } }
+const mlPoll = async () => { if (!me || me.sys || !tabOpen('mail') || document.hidden) return; try { if (ML.acc === undefined) ML.acc = (await api('GET', '/api/mail/acc')).acc; if (!ML.acc) return; const r = await api('GET', '/api/mail/unseen'), ib = (ML.folders || []).find(f => f.special === 'inbox');
+  if (ib && r.unseen > (ib.unseen || 0) && ui.view !== 'mail') toast('✉️ Новое письмо — вкладка «Почта»'); if (ib) ib.unseen = r.unseen; mlBadge(r.unseen); if (ui.view === 'mail' && ML.folder === 'INBOX' && !ML.msg && !ML.q && ML.page === 0) { await mailList(true); } } catch(e) {} };
+setInterval(mlPoll, 120000); setTimeout(mlPoll, 6000);
+function vMail(){
+  if (ML.acc === undefined) { mailLoad(); return '<p class="dim">Загрузка…</p>'; }
+  if (!ML.acc || ML.edit) return mlSetup();
+  const F = ML.folders || [], cur = mlFolder(), L = ML.list, sentLike = ['sent', 'drafts'].includes(cur?.special), m = ML.msg, ph = phoneLayout();
+  const folders = `<button class="btn primary mlnew" data-ml="new">✏️ Написать</button>
+    <nav class="mlfl">${F.map(f => `<button class="mlfi ${f.path === ML.folder ? 'on' : ''}" data-mlf="${esc(f.path)}" style="padding-left:${10 + f.depth * 14}px"><span>${ML_ICON[f.special] || '📁'}</span><span class="mlfn">${esc(f.name)}</span>${f.unseen ? `<b class="mlcnt">${f.unseen}</b>` : ''}</button>`).join('') || (ML.busy ? '<p class="dim" style="padding:8px">Загрузка папок…</p>' : '')}</nav>
+    <div class="mlacc"><small title="${esc(ML.acc.email)}">✉️ ${esc(ML.acc.email)}</small><div><button class="btn sm ghost" data-ml="refresh" title="Обновить">⟳</button><button class="btn sm ghost" data-ml="setup" title="Настройки ящика">⚙</button></div></div>`;
+  const list = `<div class="mlbar"><span data-keep style="display:contents"><input class="in" id="ml-q" type="search" placeholder="Поиск: тема, отправитель" value="${esc(ML.q)}"></span>
+      <div class="seg">${[['', 'Все'], ['unseen', 'Непрочитанные'], ['flagged', '★']].map(([k, l]) => `<button data-mlonly="${k}" class="${ML.only === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+    ${ML.err ? `<div class="mlerr">⚠ ${esc(ML.err)}</div>` : ''}
+    <div class="mlitems">${!L ? '<p class="dim" style="padding:12px">Загрузка писем…</p>' : L.items.length ? L.items.map(x => { const who = sentLike ? 'Кому: ' + (x.to.map(mlName).join(', ') || '—') : mlName(x.from) || '—';
+      return `<div class="mli ${x.seen ? '' : 'new'} ${m && m.uid === x.uid ? 'on' : ''}" data-mlu="${x.uid}" role="button" tabindex="0"><button class="mlstar ${x.flagged ? 'on' : ''}" data-mlstar="${x.uid}" title="${x.flagged ? 'Снять отметку' : 'Отметить'}">${x.flagged ? '★' : '☆'}</button>
+        <div class="mlim"><div class="mlir"><span class="mlfrom">${esc(who)}</span><span class="mldate">${x.att ? '📎 ' : ''}${esc(mlDate(x.date))}</span></div><div class="mlsubj">${x.answered ? '↩ ' : ''}${esc(x.subject || '(без темы)')}</div></div></div>`; }).join('')
+      : `<p class="dim" style="padding:12px">${ML.q ? 'Ничего не найдено.' : 'В папке нет писем.'}</p>`}
+      ${L && L.items.length < L.total ? `<button class="btn sm mlmore" data-ml="more">Показать ещё (${L.total - L.items.length})</button>` : ''}</div>
+    <div class="mlfoot dim">${L ? `Писем: ${L.total}` : ''}</div>`;
+  const read = m ? (m.loading ? '<p class="dim" style="padding:16px">Открываем письмо…</p>' : `<div class="mlrh">${ph ? '<button class="btn sm" data-ml="back">← К списку</button>' : ''}
+      <div class="mlacts"><button class="btn sm" data-ml="reply">↩ Ответить</button><button class="btn sm" data-ml="replyall">↩↩ Всем</button><button class="btn sm" data-ml="fwd">➥ Переслать</button>
+        <button class="btn sm ghost" data-ml="unread" title="Пометить непрочитанным">✉</button><button class="btn sm ghost" data-mlstar="${m.uid}" title="Отметить">${m.flagged ? '★' : '☆'}</button>
+        <select class="f mlmove" id="ml-move" aria-label="Переместить"><option value="">Переместить в…</option>${F.filter(f => f.path !== ML.folder).map(f => `<option value="${esc(f.path)}">${esc(f.name)}</option>`).join('')}</select>
+        ${armBtn('mld:' + m.uid, cur?.special === 'trash' ? '🗑 Удалить навсегда' : '🗑 Удалить', 'mailDel', String(m.uid), 'btn sm ghost')}</div>
+      <h2 class="mlsubjh">${esc(m.subject || '(без темы)')}</h2>
+      <div class="mlmeta"><div><b>${esc(mlName(m.from[0]))}</b> <span class="dim">&lt;${esc(m.from[0]?.addr || '')}&gt;</span></div><small class="dim">${esc(m.date ? new Date(m.date).toLocaleString('ru-RU') : '')}</small></div>
+      <div class="mlmeta2 dim"><small>Кому: ${esc(mlAddrs(m.to)) || '—'}${m.cc.length ? ' · Копия: ' + esc(mlAddrs(m.cc)) : ''}</small></div>
+      ${m.atts.filter(a => !a.inline).length ? `<div class="mlatts">${m.atts.filter(a => !a.inline).map(a => { const u = `/api/mail/att?${new URLSearchParams({ folder: ML.folder, uid: m.uid, i: a.i })}`, v = /^(image\/(png|jpe?g|gif|webp)|application\/pdf|text\/plain)$/.test(a.type);
+        return `<span class="mlatt"><a href="${u}" download title="Скачать">📎 ${esc(a.name)} <small class="dim">${mlSize(a.size)}</small></a>${v ? ` <a href="${u}&view=1" target="_blank" rel="noopener" title="Открыть">👁</a>` : ''}</span>`; }).join('')}</div>` : ''}
+      ${m.html && /<img[^>]+src=["']?https?:/i.test(m.html) && !ML.imgs ? '<div class="mlimgs">Картинки из интернета скрыты, чтобы отправитель не узнал, что письмо открыто. <button class="linkish" data-ml="imgs">Показать картинки</button></div>' : ''}</div>
+      ${m.html ? '<iframe class="mlframe" id="ml-frame" sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin" title="Письмо"></iframe>' : `<div class="mltext">${mlLinks(m.text)}</div>`}`)
+    : `<div class="mlempty dim">${L && L.items.length ? 'Выберите письмо слева' : ''}</div>`;
+  if (m && m.html && !m.loading) setTimeout(mlFrame, 0);
+  return `<div class="mailw ${m ? 'reading' : ''}">${ph ? `<div class="mlphone"><select class="f" id="ml-fsel">${F.map(f => `<option value="${esc(f.path)}" ${f.path === ML.folder ? 'selected' : ''}>${esc(f.name)}${f.unseen ? ' (' + f.unseen + ')' : ''}</option>`).join('')}</select><button class="btn primary sm" data-ml="new">✏️ Написать</button><button class="btn sm ghost" data-ml="setup">⚙</button></div>` : `<aside class="mlf">${folders}</aside>`}
+    <section class="mll">${list}</section><section class="mlr">${read}</section></div>`;
+}
+const mlLinks = t => esc(t || '').replace(/(https?:\/\/[^\s<>"]+)/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
+function mlFrame(){ const f = $('ml-frame'), m = ML.msg; if (!f || !m || f._done === m.uid + '|' + ML.imgs) return; f._done = m.uid + '|' + ML.imgs; const ext = ML.imgs ? ' https: http:' : '';
+  f.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:${ext}; style-src 'unsafe-inline'${ext}; font-src data:${ext}"><base target="_blank"><style>html,body{margin:0;padding:12px;font:14px/1.5 Arial,sans-serif;color:#222;background:#fff;overflow-wrap:anywhere}img{max-width:100%;height:auto}table{max-width:100%}</style></head><body>${m.html}</body></html>`;
+  f.onload = () => { try { const d = f.contentDocument; f.style.height = Math.max(200, d.documentElement.scrollHeight + 4) + 'px'; d.querySelectorAll('a[href]').forEach(a => { a.target = '_blank'; a.rel = 'noopener noreferrer'; }); } catch(e) {} }; }
+function mlSetup(){ const a = ML.acc || {}, D = ui.mlSet || (ui.mlSet = { pre: mlPreOf(a.email) || (a.imapHost ? 'custom' : 'yandex'), email: a.email || '', name: a.name || me.name || '', login: a.login || '', imapHost: a.imapHost || ML_PRE.yandex[1], imapPort: a.imapPort || 993, imapSec: a.imapSec || 'ssl', smtpHost: a.smtpHost || ML_PRE.yandex[4], smtpPort: a.smtpPort || 465, smtpSec: a.smtpSec || 'ssl', sentCopy: a.sentCopy !== false });
+  const sec = (id, v) => `<select class="in" id="${id}">${[['ssl', 'SSL/TLS'], ['starttls', 'STARTTLS'], ['none', 'Без шифрования']].map(([k, l]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+  return `<section class="card mlsetup"><h2 style="margin:0 0 4px">✉️ ${ML.acc ? 'Настройки почтового ящика' : 'Подключить почтовый ящик'}</h2>
+    <p class="dim" style="margin:0 0 10px">Письма остаются на почтовом сервере, программа показывает их по IMAP и отправляет по SMTP. Ящик видите только вы; пароль хранится на сервере программы в зашифрованном виде.</p>
+    <div class="seg mlpre">${Object.entries(ML_PRE).map(([k, p]) => `<button data-mlpre="${k}" class="${D.pre === k ? 'on' : ''}">${p[0]}</button>`).join('')}</div>
+    <div class="form"><label>Адрес почты *<input class="in" id="mls-email" type="email" value="${esc(D.email)}" placeholder="name@yandex.ru" autocomplete="off"></label><label>Ваше имя в письмах<input class="in" id="mls-name" value="${esc(D.name)}"></label>
+      <label>Логин <small class="dim">(обычно адрес почты)</small><input class="in" id="mls-login" value="${esc(D.login)}" placeholder="как адрес почты" autocomplete="off"></label>
+      <label>Пароль ${ML.acc ? '<small class="dim">(пусто — прежний)</small>' : '*'}<input class="in" id="mls-pass" type="password" autocomplete="new-password"></label>
+      <fieldset class="wide box mlsrv" ${D.pre === 'custom' ? '' : 'hidden'} id="mls-srv"><legend>Серверы</legend><div class="form" style="padding:0">
+        <label>IMAP (входящие)<input class="in" id="mls-imapHost" value="${esc(D.imapHost)}" placeholder="imap.example.ru"></label><label>Порт<input class="in mono" id="mls-imapPort" value="${esc(D.imapPort)}" inputmode="numeric"></label><label>Шифрование${sec('mls-imapSec', D.imapSec)}</label>
+        <label>SMTP (отправка)<input class="in" id="mls-smtpHost" value="${esc(D.smtpHost)}" placeholder="smtp.example.ru"></label><label>Порт<input class="in mono" id="mls-smtpPort" value="${esc(D.smtpPort)}" inputmode="numeric"></label><label>Шифрование${sec('mls-smtpSec', D.smtpSec)}</label></div></fieldset>
+      <label class="chk wide"><input type="checkbox" id="mls-sent" ${D.sentCopy ? 'checked' : ''}> Сохранять копию отправленных писем в папку «Отправленные»</label></div>
+    ${D.pre !== 'custom' ? `<p class="dim" style="margin:6px 0"><small>Серверы ${esc(ML_PRE[D.pre][0])}: ${esc(ML_PRE[D.pre][1])}:${ML_PRE[D.pre][2]} и ${esc(ML_PRE[D.pre][4])}:${ML_PRE[D.pre][5]}. <button class="linkish" data-mlpre="custom">Указать вручную</button></small></p>` : ''}
+    <details class="mlhelp"><summary>Где взять пароль приложения</summary><ul>
+      <li><b>Яндекс</b>: Яндекс ID → «Безопасность» → «Пароли приложений» → «Почта». В настройках почты включите «Почтовые программы» → «С сервера imap.yandex.ru по протоколу IMAP».</li>
+      <li><b>Mail.ru</b>: «Настройки» → «Безопасность» → «Пароли для внешних приложений».</li>
+      <li><b>Gmail</b>: включите двухэтапную аутентификацию, затем аккаунт Google → «Безопасность» → «Пароли приложений».</li>
+      <li><b>Корпоративная почта</b>: серверы и порты подскажет администратор почты; обычно подходит обычный пароль.</li></ul></details>
+    <div class="err" id="mls-err"></div>
+    <div class="row-g"><button class="btn primary" data-ml="save">${ML.acc ? '💾 Сохранить' : '🔌 Подключить'}</button>${ML.acc ? `<button class="btn" data-ml="cancelset">Отмена</button><span style="flex:1"></span>${armBtn('mlunlink', 'Отключить ящик', 'mailUnlink', '', 'btn danger')}` : ''}</div></section>`; }
+function mlSetRead(){ const D = ui.mlSet; ['email', 'name', 'login', 'pass', 'imapHost', 'imapPort', 'imapSec', 'smtpHost', 'smtpPort', 'smtpSec'].forEach(k => { const e = $('mls-' + k); if (e) D[k] = e.value; }); const s = $('mls-sent'); if (s) D.sentCopy = s.checked; return D; }
+function mlPreApply(k){ const D = mlSetRead(); D.pre = k; if (k !== 'custom') { const p = ML_PRE[k]; Object.assign(D, { imapHost: p[1], imapPort: p[2], imapSec: p[3], smtpHost: p[4], smtpPort: p[5], smtpSec: p[6] }); } const pass = D.pass; render(); if ($('mls-pass')) $('mls-pass').value = pass || ''; }
+async function mlSave(){ const D = mlSetRead(), e = $('mls-err'), b = document.querySelector('[data-ml=save]'); if (e) e.textContent = ''; if (b) { b.disabled = true; b.textContent = 'Проверяем подключение…'; }
+  try { const r = await api('PUT', '/api/mail/acc', { ...D, login: D.login || D.email, pass: D.pass }); ML.acc = r.acc; ML.edit = false; ui.mlSet = null; ML.folder = 'INBOX'; ML.msg = null; toast('Почтовый ящик подключён'); await mailLoad(); }
+  catch(err) { if (e) e.textContent = errText(err); if (b) { b.disabled = false; b.textContent = ML.acc ? '💾 Сохранить' : '🔌 Подключить'; } } }
+async function mlOpen(uid){ const it = ML.list?.items.find(x => x.uid === uid); ML.msg = { uid, loading: true }; ML.imgs = false; render();
+  try { const m = await api('GET', `/api/mail/msg?${new URLSearchParams({ folder: ML.folder, uid })}`); if (ML.msg?.uid !== uid) return; ML.msg = m;
+    if (it && !it.seen) { it.seen = true; const f = mlFolder(); if (f && f.unseen) f.unseen--; mlBadge(); } }
+  catch(e) { ML.msg = null; toast(errText(e)); } render(); if (phoneLayout()) document.querySelector('.mlr')?.scrollIntoView({ block: 'start' }); }
+async function mlFlag(uids, patch){ try { await api('POST', '/api/mail/flag', { folder: ML.folder, uids, ...patch }); uids.forEach(u => { const it = ML.list?.items.find(x => x.uid === u); if (it) Object.assign(it, patch); if (ML.msg?.uid === u) Object.assign(ML.msg, patch); });
+    if ('seen' in patch) { const f = mlFolder(); if (f) { f.unseen = Math.max(0, (f.unseen || 0) + (patch.seen ? -uids.length : uids.length)); mlBadge(); } } render(); } catch(e) { toast(errText(e)); } }
+async function mlMove(uid, to){ try { const r = await api('POST', `/api/mail/${to ? 'move' : 'del'}`, { folder: ML.folder, uids: [uid], to }); if (ML.list) { ML.list.items = ML.list.items.filter(x => x.uid !== uid); ML.list.total--; } if (ML.msg?.uid === uid) ML.msg = null; render();
+    toast(r.gone ? 'Письмо удалено' : `Письмо перемещено в «${(ML.folders || []).find(f => f.path === r.to)?.name || r.to}»`); api('GET', '/api/mail/folders').then(f => { ML.folders = f.folders; mlBadge(); if (ui.view === 'mail') render(); }).catch(() => {}); } catch(e) { toast(errText(e)); } }
+// writing: a new letter, an answer (to the sender or to all), forwarding (with the attachments of the letter)
+function mlCompose(kind){ const m = ML.msg, me0 = (ML.acc.email || '').toLowerCase(), D = { to: '', cc: '', bcc: '', subject: '', text: '', files: [], showCc: false };
+  if (m && kind !== 'new') { const quote = `\n\n${m.date ? new Date(m.date).toLocaleString('ru-RU') : ''}, ${mlAddrs(m.from)} пишет:\n` + String(m.text || mlHtmlText(m.html)).split('\n').map(l => '> ' + l).join('\n');
+    if (kind === 'fwd') Object.assign(D, { subject: /^(fwd?|пересл)/i.test(m.subject) ? m.subject : 'Fwd: ' + (m.subject || ''), text: `\n\n---------- Пересланное письмо ----------\nОт: ${mlAddrs(m.from)}\nДата: ${m.date ? new Date(m.date).toLocaleString('ru-RU') : ''}\nТема: ${m.subject || ''}\nКому: ${mlAddrs(m.to)}\n\n${m.text || mlHtmlText(m.html)}`, fwd: { folder: ML.folder, uid: m.uid, atts: m.atts.filter(a => !a.inline).map(a => a.name), skip: [] } });
+    else { const to = (m.replyTo.length ? m.replyTo : m.from); D.to = mlAddrs(to); if (kind === 'replyall') { const cc = [...m.to, ...m.cc].filter(a => a.addr.toLowerCase() !== me0 && !to.some(t => t.addr.toLowerCase() === a.addr.toLowerCase())); D.cc = mlAddrs(cc); D.showCc = !!cc.length; }
+      Object.assign(D, { subject: /^re:/i.test(m.subject) ? m.subject : 'Re: ' + (m.subject || ''), text: quote, inReplyTo: m.messageId, references: m.references, reply: { folder: ML.folder, uid: m.uid } }); } }
+  ui.mlD = D; openDrawer('mailNew'); }
+const mlHtmlText = h => { const d = document.createElement('div'); d.innerHTML = String(h || '').replace(/<(script|style)[\s\S]*?<\/\1>/gi, '').replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|tr|li|h\d)>/gi, '\n'); return (d.textContent || '').replace(/\n{3,}/g, '\n\n').trim(); };
+function mlComposeHtml(){ const D = ui.mlD || {};
+  return `<form class="d-body" data-form="mailNew"><div class="form">
+    <label class="wide">Кому *<input class="in" id="mlc-to" value="${esc(D.to)}" placeholder="адрес@почта.ру, ещё@адрес.ру" autocomplete="email"></label>
+    ${D.showCc ? `<label class="wide">Копия<input class="in" id="mlc-cc" value="${esc(D.cc)}"></label><label class="wide">Скрытая копия<input class="in" id="mlc-bcc" value="${esc(D.bcc)}"></label>` : '<div class="wide"><button type="button" class="linkish" data-ml="cc">+ Копия и скрытая копия</button></div>'}
+    <label class="wide">Тема<input class="in" id="mlc-subj" value="${esc(D.subject)}"></label>
+    <label class="wide">Текст<textarea class="in mlctext" id="mlc-text" rows="14">${esc(D.text)}</textarea></label>
+    <div class="wide"><label class="btn sm">📎 Прикрепить файлы<input type="file" id="mlc-files" multiple hidden></label> <small class="dim">до 24 МБ вместе</small>
+      <div class="mlcatt" id="mlc-att">${mlAttChips()}</div></div></div>
+    <div class="err" id="ferr"></div><div class="row-g"><button class="btn primary" type="submit">📨 Отправить</button><button class="btn" type="button" data-act="close">Отмена</button></div></form>`; }
+const mlAttChips = () => { const D = ui.mlD || {}; return [...(D.fwd ? D.fwd.atts.filter(n => !D.fwd.skip.includes(n)).map(n => `<span class="chip">📎 ${esc(n)} <small class="dim">из письма</small> <button type="button" class="linkish" data-mlfskip="${esc(n)}">✕</button></span>`) : []),
+  ...(D.files || []).map((f, i) => `<span class="chip">📎 ${esc(f.name)} <small class="dim">${mlSize(f.size)}</small> <button type="button" class="linkish" data-mlfrm="${i}">✕</button></span>`)].join(' '); };
+function mlComposeRead(){ const D = ui.mlD = ui.mlD || {}; [['to', 'mlc-to'], ['cc', 'mlc-cc'], ['bcc', 'mlc-bcc'], ['subject', 'mlc-subj'], ['text', 'mlc-text']].forEach(([k, id]) => { const e = $(id); if (e) D[k] = e.value; }); return D; }
+async function mlSend(fail){ const D = mlComposeRead(); if (!String(D.to || D.cc || D.bcc || '').trim()) return fail('Укажите адрес получателя.');
+  if (!String(D.subject || '').trim() && !confirm('Отправить письмо без темы?')) return;
+  fail('Отправляем…');
+  const files = await Promise.all((D.files || []).map(f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok({ name: f.name, type: f.type, data: String(r.result).split(',')[1] || '' }); r.onerror = () => no(new Error('Не удалось прочитать файл ' + f.name)); r.readAsDataURL(f.file); })));
+  const r = await api('POST', '/api/mail/send', { to: D.to, cc: D.cc, bcc: D.bcc, subject: D.subject, text: D.text, files, fwd: D.fwd, reply: D.reply, inReplyTo: D.inReplyTo, references: D.references });
+  ui.mlD = null; closeDrawer(); toast('Письмо отправлено' + (r.saved ? ' и сохранено в «Отправленные»' : ''));
+  if (D.reply) { const it = ML.list?.items.find(x => x.uid === D.reply.uid); if (it) it.answered = true; }
+  if (mlFolder()?.special === 'sent') mailList(true); }
+document.addEventListener('click', e => { if (ui.view !== 'mail' && ui.drawer?.kind !== 'mailNew') return; const t = e.target.closest?.('[data-ml],[data-mlf],[data-mlu],[data-mlstar],[data-mlonly],[data-mlpre],[data-mlfrm],[data-mlfskip]'); if (!t) return; const d = t.dataset;
+  if (d.mlstar) { e.stopPropagation(); const u = Number(d.mlstar), it = ML.list?.items.find(x => x.uid === u) || (ML.msg?.uid === u ? ML.msg : null); return mlFlag([u], { flagged: !(it && it.flagged) }); }
+  if (d.mlfrm != null) { ui.mlD.files.splice(Number(d.mlfrm), 1); $('mlc-att').innerHTML = mlAttChips(); return; }
+  if (d.mlfskip != null) { ui.mlD.fwd.skip.push(d.mlfskip); $('mlc-att').innerHTML = mlAttChips(); return; }
+  if (d.mlpre) return mlPreApply(d.mlpre);
+  if (d.mlf) { ML.folder = d.mlf; ML.msg = null; ML.q = ''; ML.only = ''; mailList(true); return render(); }
+  if (d.mlonly != null) { ML.only = d.mlonly; ML.msg = null; mailList(true); return render(); }
+  if (d.mlu) return mlOpen(Number(d.mlu));
+  const k = d.ml;
+  if (k === 'new' || k === 'reply' || k === 'replyall' || k === 'fwd') return mlCompose(k);
+  if (k === 'cc') { mlComposeRead(); ui.mlD.showCc = true; return renderDrawer(); }
+  if (k === 'more') { ML.page++; return mailList(false); }
+  if (k === 'refresh') { ML.msg = null; return mailLoad(true); }
+  if (k === 'back') { ML.msg = null; return render(); }
+  if (k === 'unread') { const u = ML.msg.uid; mlFlag([u], { seen: false }); ML.msg = null; return; }
+  if (k === 'imgs') { ML.imgs = true; return render(); }
+  if (k === 'setup') { ML.edit = true; ui.mlSet = null; return render(); }
+  if (k === 'cancelset') { ML.edit = false; ui.mlSet = null; return render(); }
+  if (k === 'save') return mlSave(); });
+document.addEventListener('keydown', e => { if (ui.view !== 'mail') return; if (e.target.id === 'ml-q' && e.key === 'Enter') { e.preventDefault(); ML.q = e.target.value.trim(); ML.msg = null; mailList(true); render(); }
+  if (e.target.dataset?.mlu && e.key === 'Enter') mlOpen(Number(e.target.dataset.mlu)); });
+document.addEventListener('change', e => { const t = e.target; if (t.id === 'ml-move' && t.value && ML.msg) return mlMove(ML.msg.uid, t.value); if (t.id === 'ml-fsel') { ML.folder = t.value; ML.msg = null; mailList(true); return render(); }
+  if (t.id === 'mlc-files') { const D = ui.mlD; [...t.files].forEach(f => D.files.push({ name: f.name, type: f.type, size: f.size, file: f })); t.value = ''; $('mlc-att').innerHTML = mlAttChips(); }
+  if (t.id === 'mls-email' && ui.mlSet) { const k = mlPreOf(t.value); if (k && k !== ui.mlSet.pre) mlPreApply(k); } });
 const MODULES = [['match', '🎯', 'Поиск совпадений', 'Вставьте список номеров в столбик и сканируйте — при совпадении экран становится красным.'], ['snmap', '🔗', 'Этикетки для модемов', 'IMEI и SN устройства со сканера, ICCID сим-карты и IP-адрес — в одной таблице; этикетки с QR-кодом, Excel, JSON и доступ для другого сервера.'], ['d2', '📥', 'Отчёты из Д2', 'Загрузите таблицу отчётов из Д2 — точки со статусом «Работы приняты» или «Заявка закрыта» отмечаются выполненными сотрудником бригады, с датой и временем отчёта.'], ['akb', '🔋', 'Жизнь АКБ', 'Серийный номер АКБ со сканера, дата и комментарий — таблица всех записей и история каждого аккумулятора.'], ['offmod', '📵', 'Модемы не на связи', 'Номер точки, SN модема, IP-адрес, отметки «ping» и «данные в систему», комментарий — таблица с правкой по двойному щелчку.']];
 const MOD_VIEWS = MODULES.map(m => m[0]);
 /* ===== «Поиск совпадений»: the list of numbers (one in a line) is kept in the browser; every scan is looked for in it — a match turns the screen red ===== */
@@ -9613,7 +9785,7 @@ function vPlan(){
 /* ---------- drawer ---------- */
 function openDrawer(kind, id, ctx){ const full = kind === 'wdo' || (isWorker() && phoneLayout()); const WIN = k => k === 'job' || k === 'prodWin'; if (WIN(kind)) ui.drawerBack = null; else if (ui.drawer && WIN(ui.drawer.kind) && ui.drawer.ctx !== 'full') ui.drawerBack = { ...ui.drawer };   // a form opened from the window returns to it
   /* every window opens in the middle, as the window of a work (not the ones on the whole screen and not on the phone of a worker) */
-  const bigWin = (kind === 'job' && ctx !== 'full') || ['empCard', 'prodWin', 'jobForm', 'm15', 'jobToCp', 'writeoff', 'jobPlan', 'dev', 'devForm', 'acctImport', 'income', 'receipt', 'invoiceForm', 'jobReport', 'jobDone', 'catEdit', 'catalog', 'ipContract', 'ipInvoice'].includes(kind) || (['orderProduct', 'product'].includes(kind) && !!ui.drawerBack && WIN(ui.drawerBack.kind));
+  const bigWin = (kind === 'job' && ctx !== 'full') || ['mailNew', 'empCard', 'prodWin', 'jobForm', 'm15', 'jobToCp', 'writeoff', 'jobPlan', 'dev', 'devForm', 'acctImport', 'income', 'receipt', 'invoiceForm', 'jobReport', 'jobDone', 'catEdit', 'catalog', 'ipContract', 'ipInvoice'].includes(kind) || (['orderProduct', 'product'].includes(kind) && !!ui.drawerBack && WIN(ui.drawerBack.kind));
   $('drawer').classList.toggle('jobwin', !full && !((kind === 'job' && ctx === 'full') || kind === 'refView' || kind === 'eqCard' || kind === 'helpDoc')); $('drawer').classList.toggle('jwsm', !bigWin);   /* a new work — the same window as an opened one */ const whole = (kind === 'job' && ctx === 'full') || kind === 'refView' || kind === 'eqCard' || kind === 'helpDoc';
   if (kind === 'ipContract' || kind === 'ipInvoice') $('drawer').classList.add('wide'); $('drawer').classList.toggle('whole', whole); $('scrim').classList.toggle('whole', whole); $('drawer').classList.toggle('full', full); $('scrim').classList.toggle('full', full); $('drawer').classList.toggle('wide', kind === 'dev' || kind === 'devForm' || kind === 'writeoff' || kind === 'acctImport' || kind === 'income' || kind === 'receipt' || kind === 'invoiceForm' || kind === 'jobReport' || kind === 'jobDone' || kind === 'catEdit' || kind === 'catalog');
   if (kind === 'jobForm') { const j = id && jobOf(id); ui.jPlaces = j ? (j.places || []).map(x => ({ ...x })) : []; }
@@ -10108,6 +10280,7 @@ function renderDrawer(){
   const D = $('drawer'), d = ui.drawer; if (!d) return;
   if (d.kind === 'empCard') { D.innerHTML = empCardHtml(d.id); return; }
   if (d.kind === 'vacForm') { D.innerHTML = vacFormHtml(d.id, d.ctx); setTimeout(vacDays, 0); return; }
+  if (d.kind === 'mailNew') { const D0 = ui.mlD || {}; D.innerHTML = dh(D0.fwd ? 'Переслать письмо' : D0.reply ? 'Ответ' : 'Новое письмо') + mlComposeHtml(); setTimeout(() => (D0.reply ? $('mlc-text') : $('mlc-to'))?.focus(), 50); if (D0.reply) setTimeout(() => { const t = $('mlc-text'); if (t) t.setSelectionRange(0, 0); }, 60); return; }
   if (d.kind === 'prodWin') { const o = ord(d.id); if (!o) return closeDrawer(); const j = S.jobs.find(x => x.orderId === o.id || x.id === o.jobId);
     D.innerHTML = dh(`Производство · ${esc(o.number)}`) + `<div class="d-body prodwin">${orderDetail(o, j)}</div>`; return; }
   if (d.kind === 'ipContract') { const c = d.id && ipC(d.id); D.innerHTML = dh(c ? `Договор № ${esc(c.no)}` : 'Новый договор') + ipContractHtml(c); return; }
@@ -10948,7 +11121,7 @@ function parsePaste(text){
    what is typed into a form of the drawer is saved on the server at once (as the write-off list) and comes back when the form
    is opened again: a banner «✎ Черновик» and «Вернуть как было»; «Сохранить» (a successful submit) drops the draft */
 let FD = null, fdT = null;
-const FD_SKIP = new Set(['kPay', 'kCheck', 'empCard', 'vacForm', 'acctImport', 'addrImport', 'dtAssign', 'dtCopy', 'wdo', 'staffMark']);
+const FD_SKIP = new Set(['mailNew', 'kPay', 'kCheck', 'empCard', 'vacForm', 'acctImport', 'addrImport', 'dtAssign', 'dtCopy', 'wdo', 'staffMark']);
 const FD_UI = { m15: ['m15Lines', 'm15Vat'], jobToCp: ['m15Lines'], receipt: ['incLines'], invoiceForm: ['invItems', 'invSplits'] };
 async function fdLoad(){ try { FD = (await api('GET', '/api/drafts')).drafts || {}; } catch(e) { FD = {}; } }
 const fdKeyOf = dr => dr ? [dr.kind, dr.id ?? '', dr.ctx == null ? '' : typeof dr.ctx === 'string' ? dr.ctx : JSON.stringify(dr.ctx)].join(':') : '';
@@ -11335,6 +11508,7 @@ async function onSubmit(e){
       const D = ui.empDraft || {}; if ((D.tools || []).some(t => !String(t.name || '').trim())) return fail('Укажите наименование инструмента во всех строках или удалите пустые.');
       const r = await api('PUT', '/api/emp/' + d.id, D); EMP[d.id] = r.item; ui.empDraft = null; closeDrawer(); render(); toast('Сведения о сотруднике сохранены');
     }
+    if (kind === 'mailNew') { await mlSend(fail); return; }
     if (kind === 'vacForm') {
       const body = { userId: val('vf-user'), kind: val('vf-kind'), start: val('vf-start'), end: val('vf-end'), note: val('vf-note') };
       if (!body.userId) return fail('Выберите сотрудника.'); if (!body.start || !body.end) return fail('Укажите даты.'); if (body.end < body.start) return fail('Окончание не может быть раньше начала.');
@@ -11702,6 +11876,8 @@ async function act(el){
     case 'ipbBought': case 'ipbUnbought': try { const r = await api('POST', `/api/ipbuys/${id}/${a === 'ipbBought' ? 'bought' : 'unbought'}`); IPB = IPB.map(x => x.id === id ? r.item : x); await refresh(); render(); return toast(a === 'ipbBought' ? 'Отмечено «куплено» — позиция на бухгалтерском складе' : 'Отметка снята — приход на бух. склад отменён'); } catch(e) { return toast(errText(e)); }
     case 'ipbDel': try { await api('DELETE', '/api/ipbuys/' + id); IPB = IPB.filter(x => x.id !== id); await refresh(); render(); return toast('Позиция удалена'); } catch(e) { return toast(errText(e)); }
     case 'offAdd': return offAdd();
+    case 'mailDel': return mlMove(Number(id), '');
+    case 'mailUnlink': try { await api('DELETE', '/api/mail/acc'); ML.acc = null; ML.folders = null; ML.list = null; ML.msg = null; ML.edit = false; ui.mlSet = null; mlBadge(0); render(); return toast('Почтовый ящик отключён'); } catch(e) { return toast(errText(e)); }
     case 'offMaps': ui.offMaps = !ui.offMaps; return render();
     case 'offMapNew': ui.offMapNew = !ui.offMapNew; return render();
     case 'offMapFromTbl': { const D = ui.offMapD = ui.offMapD || {}; ['name', 'src'].forEach(k => { const e = $('om-' + k); if (e) D[k] = e.value; }); D.nos = OFFM.map(x => String(x.point || '').trim()).filter(Boolean).join(' '); return render(); }
@@ -12765,6 +12941,7 @@ function route(){
   const h = /^eq-/.test(h0) ? 'req' : h0;
   ui.view = me?.sys ? (['orgs', 'server', 'trials'].includes(h) ? h : 'orgs')
     : h === 'msgs' && tabOpen('msgs') ? 'msgs'
+    : h === 'mail' && tabOpen('mail') ? 'mail'
     : h === 'etasks' && !ipMode() && !reqMode() && isHead() && !isWorker() && tabOpen('etasks') ? 'etasks'
     : ipMode() ? (ipNav().includes(h) ? h : 'ipc')
     : transMode() ? (transViews().includes(h) ? h : h === 'stock' && !isWorker() ? 'cps' : transViews()[0])
@@ -12780,6 +12957,7 @@ function route(){
   if (ui.view === 'server') loadStats();
   if (ui.view === 'users' && !ui.usersList) loadUsers();
   if (ui.view === 'msgs') msgLoad();
+  if (ui.view === 'mail' && ML.acc && !ML.list) mailLoad();
   if (ui.view === 'audit') { AUDIT = null; }
   if (ui.view === 'est') estLoad();
   if (ui.view === 'akb') akbLoad();
@@ -12898,7 +13076,7 @@ async function start(u){
   $('blockscr').hidden = true;
   // the system administrator: organizations and the server; field staff: their points; the rest: the work of the organization
   document.querySelectorAll('#views a').forEach(a => { const v = a.dataset.v;
-    a.hidden = v === 'msgs' ? !!u.sys || !tabOpen('msgs') : v === 'etasks' ? !!u.sys || ipMode() || reqMode() || !isHead() || isWorker() || !tabOpen('etasks') : u.sys ? !['orgs', 'server', 'trials'].includes(v) : ipMode() ? !ipNav().includes(v) : transMode() ? !transNav().includes(v) || (VIEW_KEY[v] && !['stock', 'transport'].includes(v) && !tabOpen(VIEW_KEY[v].split(':')[0])) : ['tor', 'disp', 'tmine', 'trep'].includes(v) ? true : !reqMode() && VIEW_KEY[v] && !tabOpen(VIEW_KEY[v].split(':')[0]) ? true : reqMode() ? !(['req', 'reqdocs'].includes(v) || (v === 'reqeq' && isExec()) || (v === 'users' && u.role === 'admin')) : ['req', 'reqeq', 'reqdocs'].includes(v) ? true : isWorker() ? !['wwork', 'wdone', 'wover', 'checks', 'trips', 'refs', 'prodscr'].includes(v) : ['wwork', 'wdone', 'mytasks', 'wover', 'jobs', 'map', 'orgs', 'server', 'trials', ...IP_VIEWS].includes(v) || (v === 'users' && u.role !== 'admin') || (v === 'notes' && isWorker()) || (v === 'wo' && !(isHead() || u.role === 'accountant')) || (['staff', 'staffp', 'transport', 'tparts'].includes(v) && !isHead()) || ['staff', 'staffp', 'checks', 'trips', 'devs', 'cps'].includes(v); });
+    a.hidden = v === 'msgs' ? !!u.sys || !tabOpen('msgs') : v === 'mail' ? !!u.sys || !tabOpen('mail') : v === 'etasks' ? !!u.sys || ipMode() || reqMode() || !isHead() || isWorker() || !tabOpen('etasks') : u.sys ? !['orgs', 'server', 'trials'].includes(v) : ipMode() ? !ipNav().includes(v) : transMode() ? !transNav().includes(v) || (VIEW_KEY[v] && !['stock', 'transport'].includes(v) && !tabOpen(VIEW_KEY[v].split(':')[0])) : ['tor', 'disp', 'tmine', 'trep'].includes(v) ? true : !reqMode() && VIEW_KEY[v] && !tabOpen(VIEW_KEY[v].split(':')[0]) ? true : reqMode() ? !(['req', 'reqdocs'].includes(v) || (v === 'reqeq' && isExec()) || (v === 'users' && u.role === 'admin')) : ['req', 'reqeq', 'reqdocs'].includes(v) ? true : isWorker() ? !['wwork', 'wdone', 'wover', 'checks', 'trips', 'refs', 'prodscr'].includes(v) : ['wwork', 'wdone', 'mytasks', 'wover', 'jobs', 'map', 'orgs', 'server', 'trials', ...IP_VIEWS].includes(v) || (v === 'users' && u.role !== 'admin') || (v === 'notes' && isWorker()) || (v === 'wo' && !(isHead() || u.role === 'accountant')) || (['staff', 'staffp', 'transport', 'tparts'].includes(v) && !isHead()) || ['staff', 'staffp', 'checks', 'trips', 'devs', 'cps'].includes(v); });
   ['orgsTab', 'serverTab', 'trialsTab'].forEach(id => { const t = $(id); if (t && !u.sys) t.hidden = true; });   // the tabs of the system administrator — only his
   // «Планирование и аналитика» and «Задачи» lead to their first open sub-tab
   if (transMode() && !isWorker()) { const st = document.querySelector('#views a[data-v=stock]'); if (st) st.href = '#cps'; }
