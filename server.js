@@ -1698,6 +1698,7 @@ async function apiInner(req, res, url) {
     if (m === 'DELETE') { V.splice(V.indexOf(x), 1); saveDb(); return send(res, 200, { ok: true, rev: db.rev }); }
     return fail(res, 405, 'Метод не поддерживается');
   }
+  const OFFMAP_ICONS = ['dot', 'star', 'flag', 'check', 'cross', 'warn', 'bolt', 'q', 'home', 'tri', 'sq', 'dia', 'circle', 'pin'];
   if (p[1] === 'offmod') {
     if (orgType(user) === 'requests' || !sees(user, 'refs:mods')) return fail(res, 403, 'Этот раздел для вас закрыт');
     const L = db.offmod = Array.isArray(db.offmod) ? db.offmod : [], now = new Date().toISOString(), txt = (v, n) => String(v ?? '').trim().slice(0, n);
@@ -1731,7 +1732,20 @@ async function apiInner(req, res, url) {
         const x = { id: newId(), name, src, srcName: srcName(src), points, missing, at: now, by: user.id };
         M.push(x); saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
       const x = p[3] && M.find(e => e.id === p[3]); if (!x) return fail(res, 404, 'Карта не найдена');
-      if (m === 'PATCH') { const b = await readJsonBody(req) || {}, name = txt(b.name, 120); if (!name) return fail(res, 400, 'Укажите название карты'); x.name = name; x.upd = now; saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
+      // the name, the description, the labels and the style of points (like «Google Мои карты»): a colour and an icon for the chosen points;
+      // color / icon null — back to the colour by the table and the plain pin
+      if (m === 'PATCH') { const b = await readJsonBody(req) || {};
+        if ('name' in b) { const name = txt(b.name, 120); if (!name) return fail(res, 400, 'Укажите название карты'); x.name = name; }
+        if ('desc' in b) x.desc = txt(b.desc, 2000);
+        if ('labels' in b) x.labels = !!b.labels;
+        if (b.style && typeof b.style === 'object') { const st = b.style, nos = new Set((Array.isArray(st.nos) ? st.nos : []).map(String)), all = !!st.all;
+          const col = st.color === null ? null : /^#[0-9a-f]{6}$/i.test(String(st.color || '')) ? String(st.color).toLowerCase() : undefined;
+          const ic = st.icon === null ? null : OFFMAP_ICONS.includes(String(st.icon || '')) ? String(st.icon) : undefined;
+          if (col === undefined && ic === undefined) return fail(res, 400, 'Не указан цвет или значок');
+          let n = 0; x.points.forEach(pt => { if (!all && !nos.has(pt.no)) return; n++;
+            if (col !== undefined) { if (col) pt.color = col; else delete pt.color; } if (ic !== undefined) { if (ic) pt.icon = ic; else delete pt.icon; } });
+          if (!n) return fail(res, 400, 'Точки не выбраны'); }
+        x.upd = now; saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
       if (m === 'DELETE') { if (x.by !== user.id && !HEAD(user)) return fail(res, 403, 'Удалить карту может её автор, руководитель или администратор'); M.splice(M.indexOf(x), 1); saveDb(); return send(res, 200, { ok: true, rev: db.rev }); }
       return fail(res, 405, 'Метод не поддерживается');
     }
