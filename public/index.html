@@ -7624,10 +7624,10 @@ document.addEventListener('input', e => { const t = e.target; if (ui.view !== 'a
   else if (t.id === 'akb-f') { ui.akbF = t.value; const pos = t.selectionStart; $('view').innerHTML = refTabs() + modsBar('akb') + vAkb(); const n = $('akb-f'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch(err) {} } } });
 /* ===== «Модемы не на связи»: the row of input on top of the table (Enter — add), a cell is changed by a double click (Enter — save, Esc — cancel),
    «ping» and «данные в систему» are ticks, the IP address has «копировать» ===== */
-let OFFM = null, OFFMAPS = [];
+let OFFM = null, OFFMAPS = [], OFFJOBS = [];
 const OFF_F = [['point', 'Номер точки'], ['sn', 'SN модема'], ['ip', 'IP-адрес']];
 async function offLoad(){ try { OFFM = (await api('GET', '/api/offmod')).list || []; } catch(e) { OFFM = OFFM || []; toast(errText(e)); }
-  try { OFFMAPS = (await api('GET', '/api/offmod/maps')).list || []; } catch(e) { OFFMAPS = OFFMAPS || []; }
+  try { const r = await api('GET', '/api/offmod/maps'); OFFMAPS = r.list || []; OFFJOBS = r.jobs || []; } catch(e) { OFFMAPS = OFFMAPS || []; }
   try { OFF_LBL = (await api('GET', '/api/snmap')).list || []; } catch(e) { OFF_LBL = []; } if (ui.view === 'offmod') render(); }
 // the modems of «Этикетки для модемов» — the IP address (and the type by the firmware) is taken by the SN
 let OFF_LBL = [];
@@ -7694,7 +7694,9 @@ function vOffMaps(){
   const D = ui.offMapD || (ui.offMapD = { name: '', src: 'dt', nos: '' }), cur = ui.offMapId && OFFMAPS.find(x => x.id === ui.offMapId);
   const form = ui.offMapNew ? `<section class="card"><h3 style="margin:0 0 8px">Новая карта</h3><div class="form">
       <label class="wide">Название<input class="in" id="om-name" value="${esc(D.name)}" placeholder="Например, «Не на связи 14.12»"></label>
-      <label class="wide">Координаты точек брать из карты<select class="in" id="om-src"><option value="dt">Карта объектов</option>${OFFMAPS.map(x => `<option value="${x.id}" ${D.src === x.id ? 'selected' : ''}>${esc(x.name)} (${x.points.length} т.)</option>`).join('')}</select></label>
+      <label class="wide">Координаты точек брать из карты<select class="in" id="om-src"><option value="dt">Карта объектов — все точки</option>
+        ${OFFJOBS.length ? `<optgroup label="Карты работ">${OFFJOBS.map(x => `<option value="${x.id}" ${D.src === x.id ? 'selected' : ''}>${esc(x.name)}${x.done ? ' (выполнена)' : ''} — ${x.n} т.</option>`).join('')}</optgroup>` : ''}
+        ${OFFMAPS.length ? `<optgroup label="Созданные здесь карты">${OFFMAPS.map(x => `<option value="${x.id}" ${D.src === x.id ? 'selected' : ''}>${esc(x.name)} — ${x.points.length} т.</option>`).join('')}</optgroup>` : ''}</select></label>
       <label class="wide">Номера точек — через пробел<textarea class="in mono" id="om-nos" rows="4" placeholder="1001 1002 1003">${esc(D.nos)}</textarea></label></div>
       <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="offMapFromTbl" title="Номера точек всех строк таблицы">⇩ Номера из таблицы (${OFFM.filter(x => x.point).length})</button><span style="flex:1"></span><button class="btn sm" data-act="offMapNew">Отмена</button><button class="btn sm primary" data-act="offMapCreate">🗺 Создать карту</button></div></section>` : '';
   const list = OFFMAPS.length ? `<div class="tblwrap card" style="padding:0"><table class="comp"><thead><tr><th>Карта</th><th>Координаты из</th><th class="r">Точек</th><th>Нет на карте-источнике</th><th>Создана</th><th></th></tr></thead><tbody>
@@ -7703,7 +7705,7 @@ function vOffMaps(){
         <td class="nowrap"><button class="btn sm" data-act="offMapOpen" data-id="${x.id}">Открыть</button> ${x.by === me.id || isHead() ? armBtn('offmd:' + x.id, '✕', 'offMapDel', x.id, 'btn sm ghost') : ''}</td></tr>`).join('')}</tbody></table></div>`
     : (ui.offMapNew ? '' : `<div class="empty"><h3>Карт пока нет</h3>Нажмите «+ Новая карта», вставьте номера точек через пробел и выберите карту, откуда взять координаты.</div>`);
   if (cur) setTimeout(offMapDraw, 0);
-  const view = cur ? `<section class="card"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">🗺 ${esc(cur.name)}</h3><small class="dim">точек: ${cur.points.length}, координаты из «${esc(cur.srcName || '')}»</small><span style="flex:1"></span>
+  const view = cur ? `<section class="card"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">🗺 ${esc(cur.name)}</h3><small class="dim">точек: ${cur.points.length}, координаты из: ${esc(cur.srcName || '')}</small><span style="flex:1"></span>
       <button class="btn sm" data-act="offMapCopy" data-id="${cur.id}" title="Номера точек через пробел">📋 Номера</button><button class="btn sm ghost" data-act="offMapOpen" data-id="">✕ Закрыть</button></div>
       <div class="offleg"><span><i style="background:#d92d20"></i>есть «нет»</span><span><i style="background:#1e8e3e"></i>ping и данные — «да»</span><span><i style="background:#8a8a8a"></i>не отмечено</span><span><i style="background:#2f6fde"></i>нет в таблице</span></div>
       <div id="offmap" class="offmap"></div>${cur.missing.length ? `<p class="dim" style="margin:6px 0 0">Нет на карте-источнике (${cur.missing.length}): <span class="mono">${esc(cur.missing.join(' '))}</span></p>` : ''}</section>` : '';
