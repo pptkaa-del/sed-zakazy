@@ -1,7 +1,7 @@
 FROM node:22-alpine
 ENV NODE_ENV=production PORT=3000 DATA_DIR=/data
 WORKDIR /app
-COPY package.json server.js upr-reports.js ./
+COPY package.json server.js upr-reports.js mail.js ./
 COPY upr-templates ./upr-templates
 COPY public ./public
 COPY docs ./docs
