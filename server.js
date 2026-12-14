@@ -904,7 +904,7 @@ const INLINE = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/gif
 /* ---------- API ---------- */
 /* «История изменений» (the administrator): every successful change made through the API — who, when, in which section,
    what (added / changed / deleted / an action) and the fields; secrets (passwords, keys, the vault) are never written */
-const AUDIT_SKIP = new Set(['seen', 'login', 'logout', 'rev', 'setup', 'trial', 'msgs', 'chat', 'prefs', 'sn-guest', 'audit', 'act-as', 'acting']);
+const AUDIT_SKIP = new Set(['seen', 'seensec', 'login', 'logout', 'rev', 'setup', 'trial', 'msgs', 'chat', 'prefs', 'sn-guest', 'audit', 'act-as', 'acting']);
 const AUDIT_SEC = { preqs: 'Закупка расходников', jobs: 'Работы', orders: 'Заказы', invoices: 'Счета', tasks: 'План-график', counterparties: 'Контрагенты', points: 'Точки', stock: 'Склад', products: 'Продукция', projects: 'Проекты',
   receipts: 'Приходы', d2: 'Отчёты из Д2', akb: 'Жизнь АКБ', offmod: 'Модемы не на связи', m15: 'Накладные М-15', orgreq: 'Реквизиты организации', users: 'Пользователи', files: 'Файлы', notes: 'Мои задачи', etasks: 'Задачи сотрудникам', est: 'Быстрая смета', snmap: 'Этикетки для модемов', dt: 'Карта объектов', vehicles: 'Транспорт',
   parts: 'Запчасти', checks: 'Чеки', ipbuys: 'Закупка у ИП', trips: 'Путевые листы', refs: 'Справочники', labels: 'Печать этикеток', netshare: 'Сетевая папка', ssh: 'SSH-консоль', devs: 'Разработки', jobgroups: 'Группы работ',
@@ -1022,7 +1022,7 @@ async function apiInner(req, res, url) {
   if (user.sys && !['rev', 'password', 'trials'].includes(p[1])) return fail(res, 403, 'Администратор системы управляет организациями. Для работы с данными войдите администратором организации');
   // «Сотрудник» and «Подрядчик» see and change only the work given to them
   // in the requests system an employee makes and does requests and attaches files to them
-  if ((FIELD(user) || user.role === 'executor') && !['rev', 'data', 'password', 'jobs', 'overtime', 'checks', 'trips', 'tor', 'vault', 'netshare', 'snmap', 'akb', 'offmod', 'cal', 'msgs', 'mail', 'preqs', 'feed', 'est', 'etasks', 'seen'].includes(p[1]) && !(orgType(user) === 'requests' && ['requests', 'files'].includes(p[1]))
+  if ((FIELD(user) || user.role === 'executor') && !['rev', 'data', 'password', 'jobs', 'overtime', 'checks', 'trips', 'tor', 'vault', 'netshare', 'snmap', 'akb', 'offmod', 'cal', 'msgs', 'mail', 'preqs', 'feed', 'seensec', 'est', 'etasks', 'seen'].includes(p[1]) && !(orgType(user) === 'requests' && ['requests', 'files'].includes(p[1]))
     && !(p[1] === 'devs' || p[1] === 'notes' || p[1] === 'files')) return fail(res, 403, 'Недостаточно прав');
   if (p[1] === 'users') {
     if (user.role !== 'admin') return fail(res, 403, 'Управлять пользователями может только администратор');
@@ -3314,6 +3314,15 @@ async function apiInner(req, res, url) {
      («своим ходом» or a vehicle of the company); the employee (or a manager) marks it done */
   /* «Новое для вас»: the keys (et:<id>, job:<id>, note:<id>, task:<id>) of the assigned works and tasks the user has seen;
      «init» — the first time: the old ones are marked seen at once */
+  /* «Новое»: when the user last opened a section (Счета, Приходы, Чеки, …): what was added by others after it is highlighted until he opens it */
+  if (p[1] === 'seensec') {
+    db.seenSec = db.seenSec && typeof db.seenSec === 'object' ? db.seenSec : {};
+    const now = new Date().toISOString(), fresh = !db.seenSec[user.id], S0 = db.seenSec[user.id] = db.seenSec[user.id] || { init: now, secs: {} };
+    if (m === 'POST') { const b = await readJsonBody(req) || {}, sec = String(b.sec || ''); if (!/^[a-z]{2,12}$/.test(sec)) return fail(res, 400, 'Неизвестный раздел');
+      S0.secs[sec] = now; { const e = ctx(); writeJSON(e.file, e.db); e.stamp = stamp(e.file); } }   // no new revision: the others need not reload
+    else if (fresh) { const e = ctx(); writeJSON(e.file, e.db); e.stamp = stamp(e.file); }
+    return send(res, 200, { init: S0.init, secs: S0.secs, now });
+  }
   if (p[1] === 'seen' && m === 'POST') {
     const b = await readJsonBody(req) || {}, keys = (Array.isArray(b.keys) ? b.keys : []).map(String).filter(k => /^(et|job|note|task):[\w-]{1,40}$/.test(k)).slice(0, 5000);
     db.seenItems = db.seenItems && typeof db.seenItems === 'object' ? db.seenItems : {};
