@@ -1546,6 +1546,7 @@ body.feed-over .feed{width:min(340px,88vw);z-index:19;box-shadow:-8px 0 30px rgb
 .feed-mine{display:inline-flex;gap:4px;align-items:center;font-size:12px;color:var(--ink-2);cursor:pointer}
 .feed-x{border:1px solid var(--rule);background:var(--paper);color:var(--ink);border-radius:6px;cursor:pointer;font-size:15px;padding:2px 9px}
 .feed-list{flex:1;overflow-y:auto;padding:4px 0 12px}
+.feed-sub{display:flex;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--rule);font-size:12px;color:var(--ink-2);background:var(--mute-soft)}.feed-sub span{flex:1}
 .feed-day{position:sticky;top:0;background:var(--sheet);padding:10px 12px 4px;font-size:12px;font-weight:600;color:var(--ink-2);text-transform:uppercase;letter-spacing:.04em;z-index:1}
 .feed-i{display:flex;gap:8px;width:100%;text-align:left;border:0;background:none;color:inherit;font:inherit;font-size:13px;padding:7px 12px;cursor:pointer;border-left:3px solid transparent;align-items:flex-start}
 .feed-i:hover{background:var(--mute-soft)}.feed-i.new{border-left-color:var(--stamp,#2563eb);background:color-mix(in srgb,var(--stamp,#2563eb) 7%,transparent)}
@@ -7965,13 +7966,15 @@ const feedWide = () => matchMedia('(min-width:1100px)').matches;
 const feedLS = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch(e) { return null; } };
 function feedInit(){
   if (!me || me.sys || reqMode()) return;
-  if (!$('feed')) { document.body.insertAdjacentHTML('beforeend', `<aside class="feed" id="feed" aria-label="Лента событий" hidden><div class="feed-h"><b>📰 Лента событий</b><label class="feed-mine" title="Не показывать ваши собственные действия"><input type="checkbox" id="feed-nomine"> без моих</label><button class="feed-x" data-feed="close" title="Свернуть ленту" aria-label="Свернуть ленту">⟩</button></div><div class="feed-list" id="feedList"><p class="dim" style="padding:12px">Загрузка…</p></div></aside>
+  if (!$('feed')) { document.body.insertAdjacentHTML('beforeend', `<aside class="feed" id="feed" aria-label="Лента событий" hidden><div class="feed-h"><b>📰 Лента событий</b><label class="feed-mine" title="Не показывать ваши собственные действия"><input type="checkbox" id="feed-nomine"> без моих</label><button class="feed-x" data-feed="close" title="Свернуть ленту" aria-label="Свернуть ленту">⟩</button></div>${me.role === 'accountant' ? '<div class="feed-sub" id="feedSub"></div>' : ''}<div class="feed-list" id="feedList"><p class="dim" style="padding:12px">Загрузка…</p></div></aside>
     <button class="feed-tab" id="feedTab" data-feed="open" hidden title="Показать ленту событий"><span>⟨ Лента</span><span class="badge" id="feedBadge" hidden></span></button>`); $('feed-nomine').checked = feedLS('sed-feed-nomine') === '1'; }
   ui.feedOpen = feedWide();   // при каждом открытии страницы лента показана (на телефоне — кнопка «Лента»)
+  ui.feedAll = false;   // бухгалтер: при открытии страницы — только счета, чеки, списания, путевые листы и закупки у ИП
   feedPaint(); feedLoad();
   clearInterval(feedT); feedT = setInterval(() => { if (document.visibilityState === 'visible') feedLoad(); }, 45000);
 }
-async function feedLoad(){ try { FEED = (await api('GET', '/api/feed')).list || []; } catch(e) { FEED = FEED || []; } feedRender(); }
+const feedAcc = () => me?.role === 'accountant' && !ui.feedAll;
+async function feedLoad(){ const want = feedAcc(); try { const L = (await api('GET', '/api/feed' + (want ? '?acc=1' : ''))).list || []; if (want !== feedAcc()) return; FEED = L; } catch(e) { FEED = FEED || []; } feedRender(); }
 function feedPaint(){ const f = $('feed'), t = $('feedTab'); if (!f) return; const on = !!ui.feedOpen;
   f.hidden = !on; t.hidden = on; document.body.classList.toggle('feed-on', on && feedWide()); document.body.classList.toggle('feed-over', on && !feedWide());
   if (on) feedSeenSoon(); }
@@ -7982,18 +7985,20 @@ function feedBadge(){ const b = $('feedBadge'); if (!b || !FEED) return; const s
 const FEED_ICO = a => a === 'Добавил' ? '➕' : a.startsWith('Удалил') ? '🗑' : a === 'Изменил' ? '✎' : '•';
 const FEED_FLD = { status: 'статус', title: 'название', name: 'название', qty: 'количество', price: 'цена', due: 'срок', workers: 'исполнители', leaderId: 'руководитель', places: 'точки', note: 'примечание', comment: 'комментарий', text: 'текст', lines: 'строки', items: 'позиции', amount: 'сумма', date: 'дата', start: 'начало', end: 'окончание', progress: 'выполнение', files: 'файлы' };
 function feedRender(){ const L = $('feedList'); if (!L || !FEED) return; feedBadge(); if (ui.feedOpen) feedSeenSoon();
+  const sub = $('feedSub'); if (sub) sub.innerHTML = ui.feedAll ? `<span>Все события</span><button class="btn sm" data-feed="acc">Только бухгалтерия</button>` : `<span>Счета, чеки, списания, путевые листы, закупки у ИП</span><button class="btn sm" data-feed="all">Показать все</button>`;
   const nomine = $('feed-nomine')?.checked, s = feedSeen(), items = FEED.filter(x => !nomine || x.by !== me.id);
-  if (!items.length) { L.innerHTML = `<p class="dim feed-empty">${FEED.length ? 'Других событий нет.' : 'Событий пока нет — здесь появится, что добавили и изменили в системе.'}</p>`; return; }
+  if (!items.length) { L.innerHTML = `<p class="dim feed-empty">${FEED.length ? 'Других событий нет.' : feedAcc() ? 'Новых счетов, чеков, списаний, путевых листов и закупок у ИП пока нет. «Показать все» — все события системы.' : 'Событий пока нет — здесь появится, что добавили и изменили в системе.'}</p>`; return; }
   const loc = iso => { const z = new Date(iso); return `${z.getFullYear()}-${String(z.getMonth() + 1).padStart(2, '0')}-${String(z.getDate()).padStart(2, '0')}`; };
   const day = iso => { const d = loc(iso), t = today(), y = new Date(Date.now() - 864e5); const ys = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`; return d === t ? 'Сегодня' : d === ys ? 'Вчера' : fmtD(d); };
   let last = '', h = '';
   for (const x of items) { const dd = day(x.at); if (dd !== last) { h += `<div class="feed-day">${dd}</div>`; last = dd; }
     const tm = new Date(x.at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }), mine = x.by === me.id, fl = (x.fields || []).map(f => FEED_FLD[f]).filter(Boolean);
     const attr = x.link?.job ? `data-feedjob="${esc(x.link.job)}"` : `data-feedhash="${esc(x.link?.hash || '')}"`;
-    h += `<button class="feed-i ${x.at > s && !mine ? 'new' : ''}" ${attr} title="Открыть"><span class="feed-ico">${FEED_ICO(x.act)}</span><span class="feed-b"><span><b>${esc(x.name || 'Сотрудник')}</b>${mine ? ' <small class="dim">(вы)</small>' : ''} ${esc(x.verb || String(x.act || '').toLowerCase())}${x.n > 1 ? ` <small class="dim">×${x.n}</small>` : ''}</span>
+    h += `<button class="feed-i ${x.at > s && !mine ? 'new' : ''}" ${attr} title="Открыть"><span class="feed-ico">${({ inv: '📄', check: '🧾', fuel: '⛽', wo: '📦', trip: '🚚', ipb: '🛒' })[x.cat] || FEED_ICO(x.act)}</span><span class="feed-b"><span><b>${esc(x.name || 'Сотрудник')}</b>${mine ? ' <small class="dim">(вы)</small>' : ''} ${esc(x.verb || String(x.act || '').toLowerCase())}${x.n > 1 ? ` <small class="dim">×${x.n}</small>` : ''}</span>
       <span class="feed-o">${esc(x.sec || '')}${x.obj ? (/^(заявка )?№ /.test(x.obj) ? ' · ' + esc(x.obj) : ': «' + esc(x.obj) + '»') : ''}</span>${fl.length && x.act === 'Изменил' ? `<small class="dim">${esc([...new Set(fl)].join(', '))}</small>` : ''}</span><small class="feed-t">${tm}</small></button>`; }
   L.innerHTML = h; }
 document.addEventListener('click', e => { const t = e.target.closest?.('[data-feed],[data-feedjob],[data-feedhash]'); if (!t) return;
+  if (t.dataset.feed === 'all' || t.dataset.feed === 'acc') { ui.feedAll = t.dataset.feed === 'all'; FEED = null; $('feedList').innerHTML = '<p class="dim" style="padding:12px">Загрузка…</p>'; feedRender(); return feedLoad(); }
   if (t.dataset.feed) { ui.feedOpen = t.dataset.feed === 'open'; feedPaint(); if (ui.feedOpen) feedLoad(); setTimeout(() => { if (typeof dtMap !== 'undefined' && dtMap) dtMap.invalidateSize(); }, 250); return; }
   if (!feedWide()) { ui.feedOpen = false; feedPaint(); }
   if (t.dataset.feedjob) { if (jobOf(t.dataset.feedjob)) { const b = document.createElement('button'); b.dataset.act = 'openJob'; b.dataset.id = t.dataset.feedjob; act(b); } else toast('Работа удалена или недоступна'); return; }
