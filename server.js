@@ -1105,28 +1105,37 @@ async function apiInner(req, res, url) {
     if (user.sys || orgType(user) === 'requests') return send(res, 200, { list: [] });
     const KEY = { jobs: 'works', projects: 'works', jobgroups: 'works', orders: 'works', points: 'works', d2: 'works', dt: 'dt', tasks: 'plan', counterparties: 'cps', stock: 'stock:stock', products: 'stock:prods',
       receipts: 'stock:inc', m15: 'stock:inc', invoices: 'stock:pay', ipbuys: 'stock:ipbuy', vehicles: 'transport:cars', tor: 'transport:cars', parts: 'transport:parts', devs: 'devs', etasks: 'etasks',
-      est: 'refs:est', offmod: 'refs:mods', akb: 'refs:mods', snmap: 'refs:labels', labels: 'refs:labels', refs: 'refs:list', preqs: 'preq' };
+      est: 'refs:est', offmod: 'refs:mods', akb: 'refs:mods', snmap: 'refs:labels', labels: 'refs:labels', refs: 'refs:list', preqs: 'preq', checks: 'stock:checks', trips: 'stock:trips' };
     const ACC = HEAD(user) || user.role === 'accountant', F = FIELD(user), A = Array.isArray(db.audit) ? db.audit : [], out = [];
+    // «только для бухгалтера»: загруженные новые счета, чеки, чеки на топливо, сделанные списания, путевые листы, закупки у ИП
+    const onlyAcc = url.searchParams.get('acc') === '1';
+    const accCat = (q, x, fv) => x.m === 'POST' && q.length === 1 && x.act === 'Добавил' ? ({ invoices: 'inv', trips: 'trip', ipbuys: 'ipb', checks: fv.kind === 'fuel' ? 'fuel' : 'check' })[q[0]] || ''
+      : ['orders', 'jobs'].includes(q[0]) && ['writeoff', 'woready'].includes(q[2]) && x.m === 'POST' ? 'wo' : q[0] === 'ipbuys' && q[2] === 'bought' ? 'ipb' : '';
     const onJob = j => j && ((j.workers || []).includes(user.id) || j.leaderId === user.id);
     for (let i = A.length - 1; i >= 0 && i >= A.length - 8000 && out.length < 120; i--) { const x = A[i], q = String(x.path || '').split('/').filter(Boolean), k = KEY[q[0]];
       if (!k || !sees(user, k) || ['wodraft', 'seen'].includes(q[2]) || (q[0] === 'stock' && q[1] === 'acct-file')) continue;
       if (q[0] === 'preqs') { const r = (db.preqs || []).find(e => e.id === q[1]); if (!ACC && !(r && r.by === user.id)) continue; }
       else if (F) { if (q[0] !== 'jobs' || !onJob(db.jobs[q[1]])) continue; }
-      else if (['invoices', 'ipbuys', 'receipts', 'm15'].includes(q[0]) && !ACC) continue;
+      else if (['invoices', 'ipbuys', 'receipts', 'm15', 'checks', 'trips'].includes(q[0]) && !ACC) continue;
+      const fv0 = Object.fromEntries(x.fields || []), cat = accCat(q, x, fv0); if (onlyAcc && !cat) continue;
       else if (q[0] === 'etasks' && !HEAD(user)) continue;
       const link = q[0] === 'jobs' && db.jobs[q[1]] ? { job: q[1] } : q[0] === 'preqs' ? { hash: 'preq' } : { hash: { orders: 'orders', invoices: 'pay', ipbuys: 'ipbuy', stock: 'stock', products: 'prods', receipts: 'inc', m15: 'inc', tasks: 'plan', counterparties: 'cps', devs: 'devs', dt: 'dt', points: 'dt',
-        vehicles: 'transport', tor: 'transport', parts: 'tparts', etasks: 'etasks', est: 'est', offmod: 'offmod', akb: 'akb', snmap: 'labels', labels: 'labels', refs: 'refs' }[q[0]] || 'works' };
+        vehicles: 'transport', tor: 'transport', parts: 'tparts', etasks: 'etasks', checks: 'checks', trips: 'trips', est: 'est', offmod: 'offmod', akb: 'akb', snmap: 'labels', labels: 'labels', refs: 'refs' }[q[0]] || 'works' };
       const prev = out[out.length - 1];
       // the same person changing the same thing one change after another — one line «×N»
-      if (prev && prev.by === x.by && prev.path === x.path && prev.act === x.act && Date.parse(prev.at0) - Date.parse(x.at) < 15 * 60000) { prev.n++; prev.at0 = x.at; continue; }
+      if (prev && prev.by === x.by && prev.path === x.path && prev.act === x.act && prev.cat === cat && !['inv', 'check', 'fuel', 'trip', 'ipb'].includes(cat) && Date.parse(prev.at0) - Date.parse(x.at) < 15 * 60000) { prev.n++; prev.at0 = x.at; continue; }
       const fv = Object.fromEntries(x.fields || []), PST = { new: 'Новая', ok: 'Согласована', order: 'Заказана', done: 'Получена', no: 'Отклонена', cancel: 'Отменена' };
       const SUBV = { status: 'сменил статус', comment: 'написал комментарий', comments: 'написал комментарий', got: 'отметил покупку', done: 'отметил выполнение', places: 'изменил точки', move: 'скорректировал местоположение', income: 'оприходовал',
         writeoff: 'сохранил список списания', woready: 'отметил «Готов к выгрузке»', wofull: 'изменил список на весь объём', reqs: 'изменил заявки', files: 'прикрепил файл', photos: 'добавил фото', bought: 'отметил «Куплено»', unbought: 'снял «Куплено»', reports: 'добавил отчёт' };
       const NOUN = { 'комментарий': 'написал комментарий', 'требования': 'изменил требования', 'список списания': 'сохранил список списания', 'движение по складу': 'изменил движение по складу', 'гостевая страница': 'изменил гостевую страницу', 'прочитано': 'отметил прочитанным' };
       let verb = x.act === 'Действие' ? (SUBV[q[3]] || SUBV[q[2]] || SUBV[q[4]] || 'изменил') : NOUN[x.act] || String(x.act || '').replace(/^Удалил: /, 'удалил ').replace(/^./, c => c.toLowerCase());
+      const CATV = { inv: 'загрузил счёт', check: 'загрузил чек', fuel: 'загрузил чек на топливо', trip: 'загрузил путевой лист', ipb: q[2] === 'bought' ? 'отметил «Куплено» (закупка у ИП)' : 'добавил закупку у ИП', wo: q[2] === 'woready' ? 'сохранил списание, готово к выгрузке' : 'сохранил списание' };
+      if (cat) verb = CATV[cat];
       if (verb === 'сменил статус' && fv.status) verb += ': ' + (q[0] === 'preqs' ? PST[fv.status] || fv.status : fv.status);
-      const obj = /^\d+$/.test(x.obj || '') ? (q[0] === 'preqs' ? 'заявка № ' : '№ ') + x.obj : x.obj;
-      out.push({ at: x.at, at0: x.at, by: x.by, name: x.name, act: x.act, verb, sec: x.sec, obj, path: x.path, n: 1, link, fields: (x.fields || []).map(f => f[0]).filter(f => !/^(id|_|rev)/.test(f)).slice(0, 6) });
+      let obj = /^\d+$/.test(x.obj || '') ? (q[0] === 'preqs' ? 'заявка № ' : '№ ') + x.obj : x.obj;
+      if (!obj && q[0] === 'trips' && fv.jobId && db.jobs[fv.jobId]) obj = db.jobs[fv.jobId].title;
+      if (!obj && q[0] === 'checks') obj = [/^\d{4}-\d{2}-\d{2}$/.test(fv.date || '') ? fv.date.split('-').reverse().join('.') : fv.date, fv.sum || fv.amount ? (fv.sum || fv.amount) + ' ₽' : ''].filter(Boolean).join(' · ');
+      out.push({ at: x.at, at0: x.at, by: x.by, name: x.name, act: x.act, verb, cat, sec: x.sec, obj, path: x.path, n: 1, link, fields: (x.fields || []).map(f => f[0]).filter(f => !/^(id|_|rev)/.test(f)).slice(0, 6) });
     }
     return send(res, 200, { list: out.map(({ at0, path, ...r }) => r) });
   }
