@@ -1513,6 +1513,17 @@ dialog.lbdlg{border:0;padding:0;margin:0;width:100vw;height:100dvh;max-width:non
 @media (max-width:900px){.mailw{grid-template-columns:minmax(0,1fr);height:auto;min-height:0;border:0;background:none;overflow:visible}.mlf{display:none}
   .mlphone{display:flex;gap:6px;margin-bottom:8px}.mlphone select{flex:1;min-width:0}.mll{border:1px solid var(--rule);border-radius:10px;background:var(--sheet);min-height:60vh}.mlitems{max-height:none}
   .mlr{display:none;border:1px solid var(--rule);border-radius:10px;background:var(--sheet)}.mailw.reading .mll{display:none}.mailw.reading .mlr{display:block}}
+/* «Мои задачи»: по центру; каждая задача — отдельная карточка с рамкой и белым фоном */
+.ntabs{display:flex;flex-wrap:wrap;width:fit-content;max-width:100%;margin-inline:auto}
+.notes{margin-inline:auto}
+.notes .note-list{border:0;border-radius:0;background:none;overflow:visible;display:flex;flex-direction:column;gap:10px}
+.notes .note{background:var(--sheet);border:1px solid var(--rule);border-radius:12px;padding:12px 14px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.notes .note:first-child{border-top:1px solid var(--rule)}
+.notes .note.urgent{background:color-mix(in srgb,var(--bad) 7%,var(--sheet));border-color:color-mix(in srgb,var(--bad) 45%,var(--rule))}
+.notes .note-acts{flex-direction:row;flex-wrap:wrap;justify-content:flex-end;align-self:flex-start}
+.notes .note-add textarea{background:var(--sheet)}
+.notes .shnew{background:var(--sheet);border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.notes .note-new{background:var(--sheet);border:1px solid var(--rule);border-radius:12px;padding:12px 14px 4px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,.06)}.notes .note-new .note-hint{margin-bottom:8px}
 </style>
 </head>
 <body>
@@ -9537,9 +9548,10 @@ function vTasksList(){
         <label class="btn ghost sm" title="Прикрепить картинку" aria-label="Прикрепить картинку">📎<input type="file" accept="image/*" data-up="noteFile" data-id="${esc(n.id)}" multiple hidden></label>`}</div>
     </li>`; };
   return `<div class="notes">
+    <div class="note-new">
     <div class="note-add" data-keep><textarea id="note-new" rows="1" maxlength="2000" aria-label="Новая заметка" placeholder="Новая заметка"></textarea><button class="btn primary" type="button" data-act="noteAdd">Добавить</button></div>
     <label class="note-urg note-urg-new"><input type="checkbox" id="note-new-urg" ${ui.noteNewUrg ? 'checked' : ''}> Срочная</label>
-    <div class="dim note-hint">Enter — добавить, Shift+Enter — новая строка. 🖌 — нарисовать и прикрепить рисунок, 📎 — прикрепить картинку. Свои заметки видите только вы.</div>
+    <div class="dim note-hint">Enter — добавить, Shift+Enter — новая строка. 🖌 — нарисовать и прикрепить рисунок, 📎 — прикрепить картинку. Свои заметки видите только вы.</div></div>
     ${TL.length ? '' : '<div class="empty"><h3>Заметок пока нет</h3>Напишите заметку в поле выше или нарисуйте в «Рисовалке».</div>'}
     ${open.length ? `<ul class="note-list">${open.map(row).join('')}</ul>` : TL.length ? '<div class="dim note-hint">Все заметки отмечены выполненными.</div>' : ''}
     ${done.length ? `<h4 class="note-h">Выполненные · ${done.length}${done.length > 1 ? ' <button class="btn ghost sm" type="button" data-act="noteClear">Удалить выполненные</button>' : ''}</h4><ul class="note-list">${done.map(row).join('')}</ul>` : ''}
