@@ -4397,7 +4397,8 @@ function writeoffXlsx(o) {
   out.splice(0, out.length, ...m1.values());
   const goods = [['№', 'Номенклатура', 'Артикул', 'Единица', 'Количество'].map(v => ({ v, s: 1 })),
     ...out.map((L, i) => [{ v: i + 1, s: 3 }, { v: L.name, s: 2 }, { v: L.sku || '', s: 2 }, { v: L.unit, s: 2 }, { v: L.qty, s: 3 }])];
-  const bad = lines.filter(L => L.source !== 'acct');
+  const bad = lines.filter(L => L.source !== 'acct'), inFile = new Set(out.map(L => normName(L.name)));
+  const miss = lines.filter(L => !(L.take > 0) && !inFile.has(normName(L.stockId && db.stock[L.stockId] ? name1c(db.stock[L.stockId]) : L.name)));
   const info = [
     [{ v: 'Списание материалов', s: 10 }],
     [],
@@ -4409,6 +4410,7 @@ function writeoffXlsx(o) {
     ['Строк', out.length],
     ['Бухгалтерские остатки', db.meta.acct ? `из 1С ${fmt(db.meta.acct.at)}${db.meta.acct.file ? ' (' + db.meta.acct.file + ')' : ''}` : 'выгрузка 1С не загружалась'],
     ...(bad.length ? [['Внимание', `не хватает в бухгалтерских остатках: ${bad.length} — см. лист «Проверка остатков»`]] : []),
+    ...(miss.length ? [['Не вошли в файл', `${miss.length} поз. — их нет в бухгалтерских остатках, списывать в 1С нечего: ${miss.map(L => L.name).join('; ')}`.slice(0, 30000)]] : []),
     ['Сформирован', fmt(new Date().toISOString())],
     [],
     ['Как загрузить в 1С:Бухгалтерию 8:'],
