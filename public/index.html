@@ -1630,6 +1630,7 @@ body:has(#w98bar:not([hidden])) #gmView.gmfull{bottom:30px}
 .gm-pin.tmp span{animation:pop .3s ease-out both}
 .gm-vx{background:#fff;border:2px solid #1a73e8;border-radius:50%!important;box-shadow:0 1px 3px rgba(0,0,0,.4);cursor:move}.gm-vx.mid{opacity:.6;transform-origin:center;border-style:dashed}.gm-vx.mid:hover{opacity:1}.gm-vx.rad{background:#1a73e8}
 .leaflet-tooltip.gm-lbl{background:rgba(255,255,255,.88);border:0;box-shadow:none;color:#222;font-weight:600;font-size:12px;padding:1px 4px;text-shadow:0 0 2px #fff}.leaflet-tooltip.gm-lbl::before{display:none}
+.gm-ijob{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:4px}.gm-ijob select{flex:1;min-width:180px}
 .gm-imap{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
 table.comp.gm-prev{min-width:0;font-size:12px}table.comp.gm-prev td{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 table.comp.gm-tbl{font-size:13px}table.comp.gm-tbl td{padding:2px 4px}table.comp.gm-tbl input{width:100%;min-width:110px;padding:3px 6px;font-size:13px}
@@ -8494,14 +8495,38 @@ function gmFromGeo(j){
     if (g.type === 'GeometryCollection') (g.geometries || []).forEach(x => one(x.type, x.coordinates)); else one(g.type, g.coordinates); }
   return out;
 }
+/* импорт из работы: её точки (номер, адрес, исполнитель, статус) и объекты других карт, прикреплённых к ней */
+function gmImpJob(id){
+  const j = jobOf(id), m = gmCur(); if (!j || !m) return toast('Выберите работу');
+  const ptsName = 'Точки работы «' + j.title + '»', geo = []; let noXY = 0;
+  (j.places || []).forEach((pl, i) => { const lat = Number(pl.lat), lng = Number(pl.lng); if (!Number.isFinite(lat) || !Number.isFinite(lng) || (!lat && !lng)) { noXY++; return; }
+    const a = {}; if (pl.dtNo) a['№'] = String(pl.dtNo); if (pl.addr) a['Адрес'] = String(pl.addr); if (pl.assignee) a['Исполнитель'] = who(pl.assignee);
+    a['Статус'] = pl.doneAt ? (pl.notWorking ? 'Закрыта, не работает' : 'Закрыта') : 'Не закрыта'; if (pl.doneAt) a['Дата закрытия'] = fmtDT(pl.doneAt); if (pl.comment && typeof pl.comment === 'string') a['Комментарий'] = pl.comment;
+    geo.push({ t: 'pt', g: [gmRound(lat), gmRound(lng)], n: String(pl.label || pl.dtNo || 'Точка ' + (i + 1)).slice(0, 200), d: '', a, c: '', folder: ptsName }); });
+  (GM || []).filter(x => x.jobId === j.id && x.id !== m.id).forEach(x => x.feats.forEach(f => { const l = gmLayer(x, f.l); geo.push({ ...JSON.parse(JSON.stringify(f)), other: true, map: x.name, folder: x.name + (x.layers.length > 1 && l ? ' · ' + l.name : '') }); }));
+  ui.gmImp = { name: 'Работа «' + j.title + '»', job: j.id, ptsName, geo, noXY, layer: '__new', err: geo.length ? '' : (noXY ? 'У точек работы нет координат' : 'В работе нет точек и других карт') };
+  renderDrawer();
+}
+// the object is already on this map: the same kind and the same coordinates
+function gmImpDup(m, x){ const k = JSON.stringify(x.g); return m.feats.some(f => f.t === x.t && JSON.stringify(f.g) === k); }
 function gmImpHtml(){
   const I = ui.gmImp, m = gmCur();
   const src = `<div class="box"><h4>1. Откуда взять точки</h4>
     <div class="row-g"><label class="btn primary">📄 Выбрать файл<input type="file" data-gmfile="1" accept=".xlsx,.xls,.xlsm,.ods,.csv,.txt,.kml,.geojson,.json" hidden></label><small class="dim">Excel, CSV, а также KML (экспорт из Google Мои карты) и GeoJSON</small></div>
+    <div class="gm-ijob"><span>…или из работы:</span><select class="in" id="gmi-job" aria-label="Работа">${gmJobOpts(I?.job || m.jobId)}</select><button type="button" class="btn" data-act="gmImpJob">🛠 Взять из работы</button></div>
+    <small class="dim">Точки работы — с номерами, адресами, исполнителями и статусом, — а также объекты других карт этой работы.</small>
     <details ${I && I.rows && I.name === 'Вставленные точки' ? 'open' : ''}><summary>…или вставьте строки, скопированные из Excel</summary><textarea class="in" id="gmi-paste" rows="5" placeholder="Название	Широта	Долгота&#10;Опора 1	55.7512	37.6184"></textarea><button type="button" class="btn sm" data-act="gmImpPaste">Разобрать</button></details>
     ${I?.err ? `<p class="err">${esc(I.err)}</p>` : I ? `<p class="ok-t" style="margin:0">Загружено: ${esc(I.name)}</p>` : ''}</div>`;
   if (!I || I.err || (!I.rows && !I.geo)) return src;
   const lay = `<label>Куда добавить <select class="in" id="gmi-layer"><option value="__new">в новый слой «${esc(I.name)}»</option>${m.layers.map(l => `<option value="${l.id}" ${I.layer === l.id ? 'selected' : ''}>в слой «${esc(l.name)}»</option>`).join('')}</select></label>`;
+  if (I.job) { const P = I.geo.filter(x => !x.other), O = I.geo.filter(x => x.other), dup = I.geo.filter(x => gmImpDup(m, x)).length;
+    return src + `<div class="box"><h4>2. Что будет добавлено</h4>
+      <p style="margin:0">Точек работы с координатами: <b>${P.length}</b>${I.noXY ? ` <small class="dim">(без координат: ${I.noXY} — не добавятся)</small>` : ''}</p>
+      ${O.length ? `<label class="chk"><input type="checkbox" id="gmi-other" checked> Объекты других карт этой работы: <b>${O.length}</b> (${[...new Set(O.map(x => x.map))].map(esc).join(', ')})</label>` : ''}
+      ${dup ? `<label class="chk"><input type="checkbox" id="gmi-skip" checked> Пропустить уже нанесённые на эту карту: ${dup}</label>` : ''}
+      ${[...new Set(I.geo.map(x => x.folder))].length > 1 ? `<label class="chk"><input type="checkbox" id="gmi-folders" checked> Каждую карту — отдельным слоем</label>` : ''}${lay}
+      <small class="dim">Точки работы раскрашиваются по статусу (закрыта / не закрыта); стиль слоя можно сменить.</small></div>
+      <p class="err" id="gmi-err"></p><div class="row-g"><button type="button" class="btn primary" data-act="gmImpGo" ${I.geo.length ? '' : 'disabled'}>Добавить на карту</button></div>`; }
   if (I.geo) { const cnt = t => I.geo.filter(x => x.t === t).length;
     return src + `<div class="box"><h4>2. Что будет добавлено</h4><p style="margin:0">Меток: <b>${cnt('pt')}</b> · линий: <b>${cnt('ln')}</b> · многоугольников: <b>${cnt('pg')}</b>${cnt('ci') ? ` · кругов: <b>${cnt('ci')}</b>` : ''}</p>
       ${[...new Set(I.geo.map(x => x.folder).filter(Boolean))].length > 1 ? `<label class="chk"><input type="checkbox" id="gmi-folders" checked> Папки файла — отдельными слоями</label>` : ''}${lay}</div>
@@ -8521,14 +8546,14 @@ function gmImpHtml(){
 async function gmImpGo(){
   const I = ui.gmImp, m = gmCur(); if (!I || !m) return;
   const lsel = $('gmi-layer')?.value || '__new';
-  const mkLayer = (name, cols) => { const l = { id: uid() + uid(), name: name.slice(0, 120) || 'Импорт', on: true, labels: false, by: '', cols: cols || [] }; m.layers.push(l); return l; };
+  const mkLayer = (name, cols) => { const l = { id: uid() + uid(), name: name.slice(0, 120) || 'Импорт', on: true, labels: false, by: I.job && (name === I.ptsName || !$('gmi-folders')?.checked) && I.geo.some(x => !x.other) ? 'Статус' : '', cols: cols || [] }; m.layers.push(l); return l; };
   let items = [], cols = [];
-  if (I.geo) { items = I.geo.map(x => ({ ...x })); cols = [...new Set(items.flatMap(x => Object.keys(x.a || {})))].slice(0, 40); }
+  if (I.geo) { items = I.geo.filter(x => !(x.other && $('gmi-other') && !$('gmi-other').checked) && !($('gmi-skip')?.checked && gmImpDup(m, x))).map(x => ({ ...x })); cols = [...new Set(items.flatMap(x => Object.keys(x.a || {})))].slice(0, 40); }
   else { const R = gmImpRows(); cols = R.cols; items = R.ok.map(x => ({ t: 'pt', g: x.g, n: x.n, d: x.d, a: x.a }));
     if ($('gmi-geo')?.checked && R.bad.length) { const pr = $('gmi-prog'); for (let i = 0; i < R.bad.length; i++) { const x = R.bad[i]; if (!x.addr) continue; if (pr) pr.textContent = `Ищем адреса: ${i + 1} из ${R.bad.length}…`;
         try { const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=ru&q=' + encodeURIComponent(x.addr)); const a = r.ok ? await r.json() : []; if (a[0]) items.push({ t: 'pt', g: [gmRound(+a[0].lat), gmRound(+a[0].lon)], n: x.n || x.addr, d: x.d, a: x.a }); } catch(e) {}
         await new Promise(r => setTimeout(r, 1100)); } if (pr) pr.textContent = ''; } }
-  if (!items.length) { const e = $('gmi-err'); if (e) e.textContent = 'Нет строк с координатами'; return; }
+  if (!items.length) { const e = $('gmi-err'); if (e) e.textContent = I.job ? 'Нечего добавлять: всё уже есть на карте' : 'Нет строк с координатами'; return; }
   if (m.feats.length + items.length > 20000) { const e = $('gmi-err'); if (e) e.textContent = 'На карте может быть не больше 20 000 объектов'; return; }
   gmPush(m);
   const byFolder = I.geo && $('gmi-folders')?.checked, FL = new Map();
@@ -8536,7 +8561,7 @@ async function gmImpGo(){
   if (base && lsel !== '__new') base.cols = [...new Set([...(base.cols || []), ...cols])].slice(0, 40);
   let k = 0; for (const x of items) { const l = byFolder ? (FL.get(x.folder) || (FL.set(x.folder, mkLayer(x.folder || I.name, cols)), FL.get(x.folder))) : base;
     const f = { id: uid() + uid(), l: l.id, t: x.t, g: x.g, n: x.n || (x.t === 'pt' ? 'Точка ' + (++k) : GM_T[x.t]), d: x.d || '', c: /^#[0-9a-f]{6}$/i.test(x.c || '') ? x.c.toLowerCase() : '' };
-    if (x.t === 'ci') f.r = x.r; if (x.t !== 'pt') f.w = 3; if (x.t === 'pg' || x.t === 'ci') f.o = .25; if (x.t === 'pt') f.i = ''; if (x.a && Object.keys(x.a).length) f.a = x.a; m.feats.push(f); }
+    if (x.t === 'ci') f.r = x.r; if (x.t !== 'pt') f.w = x.w || 3; if (x.t === 'pg' || x.t === 'ci') f.o = x.o ?? .25; if (x.t === 'pt') f.i = x.i || ''; if (x.a && Object.keys(x.a).length) f.a = x.a; m.feats.push(f); }
   ui.gmLayer = (base || [...FL.values()][0]).id; ui.gmImp = null; closeDrawer(); gmChanged(m); gmFit(m); toast(`Добавлено объектов: ${items.length}`);
 }
 /* ---------- экспорт ---------- */
@@ -8640,6 +8665,7 @@ async function gmAct(a, id, el){
     case 'gmColAdd': { const c = $('gmt-col')?.value.trim().slice(0, 120); const l = gmLayer(m, id); if (!c || !l) return; if ((l.cols || []).includes(c)) return toast('Такой столбец уже есть'); gmPush(m); l.cols = [...(l.cols || []), c]; gmQueue(m); return renderDrawer(); }
     case 'gmImport': ui.gmImp = null; return openDrawer('gmImport');
     case 'gmImpPaste': return gmImpPaste($('gmi-paste')?.value);
+    case 'gmImpJob': return gmImpJob($('gmi-job')?.value);
     case 'gmImpMode': ui.gmImp.map.mode = id; return renderDrawer();
     case 'gmImpGo': el.disabled = true; try { await gmImpGo(); } finally { el.disabled = false; } return;
     case 'gmExport': ui.gmExp = !ui.gmExp; return gmPaintLeft(true);
