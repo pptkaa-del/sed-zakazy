@@ -625,7 +625,7 @@ function reqNotify(text) {
   } catch (e) { console.error('Telegram:', e.message); }
 }
 /* tabs and sub-tabs of «Все сервисы»: an organization and a user keep a list of the HIDDEN ones (new sections are visible by default) */
-const SECTIONS = { works: ['works'], prodscr: [], stock: ['stock', 'inc', 'wo', 'pay', 'checks', 'trips'], cps: [], staff: [], staffp: [], plan: [], dt: [], devs: [], msgs: [], mail: [], preq: [], etasks: [], notes: ['task', 'shared'], transport: ['cars', 'parts'], refs: ['list', 'draw', 'vault', 'labels', 'netshare', 'ssh', 'est', 'calc', 'mods'] };
+const SECTIONS = { works: ['works'], prodscr: [], stock: ['stock', 'inc', 'wo', 'pay', 'checks', 'trips'], cps: [], staff: [], staffp: [], plan: [], dt: [], gmap: [], devs: [], msgs: [], mail: [], preq: [], etasks: [], notes: ['task', 'shared'], transport: ['cars', 'parts'], refs: ['list', 'draw', 'vault', 'labels', 'netshare', 'ssh', 'est', 'calc', 'mods'] };
 const SECTION_KEYS = Object.entries(SECTIONS).flatMap(([k, subs]) => [k, ...subs.map(x => k + ':' + x)]);
 const cleanHide = a => [...new Set((Array.isArray(a) ? a : []).filter(k => SECTION_KEYS.includes(k)))];
 // what is hidden for a user: hidden for the organization or for him; a hidden tab hides its sub-tabs
@@ -905,7 +905,7 @@ const INLINE = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/gif
 /* «История изменений» (the administrator): every successful change made through the API — who, when, in which section,
    what (added / changed / deleted / an action) and the fields; secrets (passwords, keys, the vault) are never written */
 const AUDIT_SKIP = new Set(['seen', 'seensec', 'login', 'logout', 'rev', 'setup', 'trial', 'msgs', 'chat', 'prefs', 'sn-guest', 'audit', 'act-as', 'acting']);
-const AUDIT_SEC = { preqs: 'Закупка расходников', jobs: 'Работы', orders: 'Заказы', invoices: 'Счета', tasks: 'План-график', counterparties: 'Контрагенты', points: 'Точки', stock: 'Склад', products: 'Продукция', projects: 'Проекты',
+const AUDIT_SEC = { gmaps: 'Карта', preqs: 'Закупка расходников', jobs: 'Работы', orders: 'Заказы', invoices: 'Счета', tasks: 'План-график', counterparties: 'Контрагенты', points: 'Точки', stock: 'Склад', products: 'Продукция', projects: 'Проекты',
   receipts: 'Приходы', d2: 'Отчёты из Д2', akb: 'Жизнь АКБ', offmod: 'Модемы не на связи', m15: 'Накладные М-15', orgreq: 'Реквизиты организации', users: 'Пользователи', files: 'Файлы', notes: 'Мои задачи', etasks: 'Задачи сотрудникам', est: 'Быстрая смета', snmap: 'Этикетки для модемов', dt: 'Карта объектов', vehicles: 'Транспорт',
   parts: 'Запчасти', checks: 'Чеки', ipbuys: 'Закупка у ИП', trips: 'Путевые листы', refs: 'Справочники', labels: 'Печать этикеток', netshare: 'Сетевая папка', ssh: 'SSH-консоль', devs: 'Разработки', jobgroups: 'Группы работ',
   cal: 'Мой календарь', overtime: 'Ненорм. день', vault: 'Личное хранилище', orgs: 'Организации', password: 'Пароль', requests: 'Заявки', reqEquip: 'Оборудование', staffMarks: 'Отметки сотрудников', workCal: 'График работы', tor: 'Заказы транспорта' };
@@ -1105,7 +1105,7 @@ async function apiInner(req, res, url) {
     if (user.sys || orgType(user) === 'requests') return send(res, 200, { list: [] });
     const KEY = { jobs: 'works', projects: 'works', jobgroups: 'works', orders: 'works', points: 'works', d2: 'works', dt: 'dt', tasks: 'plan', counterparties: 'cps', stock: 'stock:stock', products: 'stock:prods',
       receipts: 'stock:inc', m15: 'stock:inc', invoices: 'stock:pay', ipbuys: 'stock:ipbuy', vehicles: 'transport:cars', tor: 'transport:cars', parts: 'transport:parts', devs: 'devs', etasks: 'etasks',
-      est: 'refs:est', offmod: 'refs:mods', akb: 'refs:mods', snmap: 'refs:labels', labels: 'refs:labels', refs: 'refs:list', preqs: 'preq', checks: 'stock:checks', trips: 'stock:trips' };
+      est: 'refs:est', offmod: 'refs:mods', akb: 'refs:mods', snmap: 'refs:labels', labels: 'refs:labels', refs: 'refs:list', preqs: 'preq', gmaps: 'gmap', checks: 'stock:checks', trips: 'stock:trips' };
     const ACC = HEAD(user) || user.role === 'accountant', F = FIELD(user), A = Array.isArray(db.audit) ? db.audit : [], out = [];
     // «только для бухгалтера»: загруженные новые счета, чеки, чеки на топливо, сделанные списания, путевые листы, закупки у ИП
     const onlyAcc = url.searchParams.get('acc') === '1';
@@ -1119,7 +1119,7 @@ async function apiInner(req, res, url) {
       else if (['invoices', 'ipbuys', 'receipts', 'm15', 'checks', 'trips'].includes(q[0]) && !ACC) continue;
       const fv0 = Object.fromEntries(x.fields || []), cat = accCat(q, x, fv0); if (onlyAcc && !cat) continue;
       else if (q[0] === 'etasks' && !HEAD(user)) continue;
-      const link = q[0] === 'jobs' && db.jobs[q[1]] ? { job: q[1] } : q[0] === 'preqs' ? { hash: 'preq' } : { hash: { orders: 'orders', invoices: 'pay', ipbuys: 'ipbuy', stock: 'stock', products: 'prods', receipts: 'inc', m15: 'inc', tasks: 'plan', counterparties: 'cps', devs: 'devs', dt: 'dt', points: 'dt',
+      const link = q[0] === 'jobs' && db.jobs[q[1]] ? { job: q[1] } : q[0] === 'preqs' ? { hash: 'preq' } : q[0] === 'gmaps' ? { hash: 'gmap' } : { hash: { orders: 'orders', invoices: 'pay', ipbuys: 'ipbuy', stock: 'stock', products: 'prods', receipts: 'inc', m15: 'inc', tasks: 'plan', counterparties: 'cps', devs: 'devs', dt: 'dt', points: 'dt',
         vehicles: 'transport', tor: 'transport', parts: 'tparts', etasks: 'etasks', checks: 'checks', trips: 'trips', est: 'est', offmod: 'offmod', akb: 'akb', snmap: 'labels', labels: 'labels', refs: 'refs' }[q[0]] || 'works' };
       const prev = out[out.length - 1];
       // the same person changing the same thing one change after another — one line «×N»
@@ -2127,6 +2127,52 @@ async function apiInner(req, res, url) {
      the quantity and the price; the accountant marks a position bought — it goes to the accounting balance of the warehouse */
   /* «Закупка расходников»: a request for consumables — what (lines from the warehouse or new), how many, by when, for which work;
      the head, the office or the accountant agree it, mark it ordered and received; the author sees his requests, they see all */
+  /* «Карта» — карты в стиле «Google Мои карты»: слои, точки, линии, многоугольники, круги; каждая карта прикреплена к работе.
+     Карта сохраняется целиком; «ver» не даёт затереть чужую правку (409 — в ответе последняя версия) */
+  if (p[1] === 'gmaps') {
+    if (orgType(user) === 'requests' || FIELD(user) || user.role === 'contractor') return fail(res, 403, 'Недоступно');
+    if (!sees(user, 'gmap')) return fail(res, 403, 'Раздел «Карта» скрыт');
+    const L = db.gmaps = Array.isArray(db.gmaps) ? db.gmaps : [], now = new Date().toISOString(), txt = (v, n) => String(v ?? '').trim().slice(0, n);
+    const jobOk = id => (db.jobs[id] ? String(id) : '');
+    const col = v => /^#[0-9a-f]{6}$/i.test(String(v || '')) ? String(v).toLowerCase() : '';
+    const ll = a => Array.isArray(a) && a.length === 2 && a.every(Number.isFinite) && Math.abs(a[0]) <= 90 && Math.abs(a[1]) <= 180 ? [Math.round(a[0] * 1e7) / 1e7, Math.round(a[1] * 1e7) / 1e7] : null;
+    const cleanMap = (b, o) => {
+      const name = txt(b.name ?? o.name, 200); if (!name) return 'Укажите название карты';
+      const jobId = jobOk(b.jobId ?? o.jobId); if (!jobId) return 'Выберите работу, к которой прикрепляется карта';
+      const layers = [], ids = new Set();
+      for (const l of (Array.isArray(b.layers) ? b.layers : o.layers || []).slice(0, 100)) { if (!l || typeof l !== 'object') continue;
+        const id = txt(l.id, 40) || newId(); if (ids.has(id)) continue; ids.add(id);
+        layers.push({ id, name: txt(l.name, 120) || 'Слой', on: l.on !== false, labels: !!l.labels, by: txt(l.by, 120), cols: (Array.isArray(l.cols) ? l.cols : []).slice(0, 40).map(c => txt(c, 120)).filter(Boolean) }); }
+      if (!layers.length) layers.push({ id: newId(), name: 'Слой без названия', on: true, labels: false, by: '', cols: [] });
+      const feats = [], fids = new Set(), T = ['pt', 'ln', 'pg', 'ci'];
+      for (const f of (Array.isArray(b.feats) ? b.feats : o.feats || []).slice(0, 20000)) { if (!f || typeof f !== 'object' || !T.includes(f.t)) continue;
+        let g;
+        if (f.t === 'pt' || f.t === 'ci') g = ll(f.g); else { g = (Array.isArray(f.g) ? f.g : []).slice(0, 5000).map(ll).filter(Boolean); if (g.length < (f.t === 'pg' ? 3 : 2)) g = null; }
+        if (!g) continue;
+        const id = txt(f.id, 40) || newId(); if (fids.has(id)) continue; fids.add(id);
+        const a = {}; if (f.a && typeof f.a === 'object') for (const [k, v] of Object.entries(f.a).slice(0, 40)) { const kk = txt(k, 120); if (kk) a[kk] = txt(v, 1000); }
+        const x = { id, l: ids.has(f.l) ? f.l : layers[0].id, t: f.t, g, n: txt(f.n, 200), d: txt(f.d, 4000), c: col(f.c) };
+        if (f.t === 'ci') { const r = Number(f.r); if (!(r > 0 && r < 2e7)) continue; x.r = Math.round(r * 10) / 10; }
+        if (f.t !== 'pt') { const w = Number(f.w); x.w = w >= 1 && w <= 12 ? Math.round(w) : 3; }
+        if (f.t === 'pg' || f.t === 'ci') { const op = Number(f.o); x.o = op >= 0 && op <= 1 ? Math.round(op * 100) / 100 : 0.25; }
+        if (f.t === 'pt') x.i = txt(f.i, 8);
+        if (Object.keys(a).length) x.a = a;
+        feats.push(x); }
+      const v = b.view && ll([Number(b.view.lat), Number(b.view.lng)]), z = Number(b.view && b.view.z);
+      return { name, jobId, desc: txt(b.desc ?? o.desc, 4000), layers, feats, view: v && z >= 1 && z <= 20 ? { lat: v[0], lng: v[1], z: Math.round(z) } : (o.view || null) };
+    };
+    if (m === 'GET' && !p[2]) return send(res, 200, { list: L });
+    if (m === 'POST' && !p[2]) { const b = await readJsonBody(req) || {}, c = cleanMap(b, {}); if (typeof c === 'string') return fail(res, 400, c);
+      const x = { id: newId(), ...c, by: user.id, at: now, upd: now, updBy: user.id, ver: 1 }; L.push(x); saveDb(); return send(res, 200, { item: x }); }
+    const x = p[2] && L.find(e => e.id === p[2]); if (!x) return fail(res, 404, 'Карта не найдена');
+    if (m === 'PATCH' && !p[3]) { const b = await readJsonBody(req) || {};
+      if (b.ver != null && Number(b.ver) !== x.ver) return send(res, 409, { error: 'Карту только что изменил ' + (users.find(u => u.id === x.updBy)?.name || 'другой пользователь') + ' — загружена последняя версия', item: x });
+      const c = cleanMap(b, x); if (typeof c === 'string') return fail(res, 400, c);
+      Object.assign(x, c, { upd: now, updBy: user.id, ver: (x.ver || 1) + 1 }); saveDb(); return send(res, 200, { item: x }); }
+    if (m === 'DELETE' && !p[3]) { if (!(HEAD(user) || x.by === user.id)) return fail(res, 403, 'Удалить карту может её автор или руководитель');
+      L.splice(L.indexOf(x), 1); saveDb(); return send(res, 200, { ok: true }); }
+    return fail(res, 405, 'Метод не поддерживается');
+  }
   if (p[1] === 'preqs') {
     if (orgType(user) === 'requests' || user.role === 'contractor') return fail(res, 403, 'Недоступно');
     if (!sees(user, 'preq')) return fail(res, 403, 'Раздел «Закупка расходников» скрыт');
