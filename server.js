@@ -625,7 +625,7 @@ function reqNotify(text) {
   } catch (e) { console.error('Telegram:', e.message); }
 }
 /* tabs and sub-tabs of «Все сервисы»: an organization and a user keep a list of the HIDDEN ones (new sections are visible by default) */
-const SECTIONS = { works: ['works'], prodscr: [], stock: ['stock', 'inc', 'wo', 'pay', 'checks', 'trips'], cps: [], staff: [], staffp: [], plan: [], dt: [], devs: [], msgs: [], mail: [], etasks: [], notes: ['task', 'shared'], transport: ['cars', 'parts'], refs: ['list', 'draw', 'vault', 'labels', 'netshare', 'ssh', 'est', 'calc', 'mods'] };
+const SECTIONS = { works: ['works'], prodscr: [], stock: ['stock', 'inc', 'wo', 'pay', 'checks', 'trips'], cps: [], staff: [], staffp: [], plan: [], dt: [], devs: [], msgs: [], mail: [], preq: [], etasks: [], notes: ['task', 'shared'], transport: ['cars', 'parts'], refs: ['list', 'draw', 'vault', 'labels', 'netshare', 'ssh', 'est', 'calc', 'mods'] };
 const SECTION_KEYS = Object.entries(SECTIONS).flatMap(([k, subs]) => [k, ...subs.map(x => k + ':' + x)]);
 const cleanHide = a => [...new Set((Array.isArray(a) ? a : []).filter(k => SECTION_KEYS.includes(k)))];
 // what is hidden for a user: hidden for the organization or for him; a hidden tab hides its sub-tabs
@@ -905,7 +905,7 @@ const INLINE = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/gif
 /* «История изменений» (the administrator): every successful change made through the API — who, when, in which section,
    what (added / changed / deleted / an action) and the fields; secrets (passwords, keys, the vault) are never written */
 const AUDIT_SKIP = new Set(['seen', 'login', 'logout', 'rev', 'setup', 'trial', 'msgs', 'chat', 'prefs', 'sn-guest', 'audit', 'act-as', 'acting']);
-const AUDIT_SEC = { jobs: 'Работы', orders: 'Заказы', invoices: 'Счета', tasks: 'План-график', counterparties: 'Контрагенты', points: 'Точки', stock: 'Склад', products: 'Продукция', projects: 'Проекты',
+const AUDIT_SEC = { preqs: 'Закупка расходников', jobs: 'Работы', orders: 'Заказы', invoices: 'Счета', tasks: 'План-график', counterparties: 'Контрагенты', points: 'Точки', stock: 'Склад', products: 'Продукция', projects: 'Проекты',
   receipts: 'Приходы', d2: 'Отчёты из Д2', akb: 'Жизнь АКБ', offmod: 'Модемы не на связи', m15: 'Накладные М-15', orgreq: 'Реквизиты организации', users: 'Пользователи', files: 'Файлы', notes: 'Мои задачи', etasks: 'Задачи сотрудникам', est: 'Быстрая смета', snmap: 'Этикетки для модемов', dt: 'Карта объектов', vehicles: 'Транспорт',
   parts: 'Запчасти', checks: 'Чеки', ipbuys: 'Закупка у ИП', trips: 'Путевые листы', refs: 'Справочники', labels: 'Печать этикеток', netshare: 'Сетевая папка', ssh: 'SSH-консоль', devs: 'Разработки', jobgroups: 'Группы работ',
   cal: 'Мой календарь', overtime: 'Ненорм. день', vault: 'Личное хранилище', orgs: 'Организации', password: 'Пароль', requests: 'Заявки', reqEquip: 'Оборудование', staffMarks: 'Отметки сотрудников', workCal: 'График работы', tor: 'Заказы транспорта' };
@@ -1022,7 +1022,7 @@ async function apiInner(req, res, url) {
   if (user.sys && !['rev', 'password', 'trials'].includes(p[1])) return fail(res, 403, 'Администратор системы управляет организациями. Для работы с данными войдите администратором организации');
   // «Сотрудник» and «Подрядчик» see and change only the work given to them
   // in the requests system an employee makes and does requests and attaches files to them
-  if ((FIELD(user) || user.role === 'executor') && !['rev', 'data', 'password', 'jobs', 'overtime', 'checks', 'trips', 'tor', 'vault', 'netshare', 'snmap', 'akb', 'offmod', 'cal', 'msgs', 'mail', 'est', 'etasks', 'seen'].includes(p[1]) && !(orgType(user) === 'requests' && ['requests', 'files'].includes(p[1]))
+  if ((FIELD(user) || user.role === 'executor') && !['rev', 'data', 'password', 'jobs', 'overtime', 'checks', 'trips', 'tor', 'vault', 'netshare', 'snmap', 'akb', 'offmod', 'cal', 'msgs', 'mail', 'preqs', 'est', 'etasks', 'seen'].includes(p[1]) && !(orgType(user) === 'requests' && ['requests', 'files'].includes(p[1]))
     && !(p[1] === 'devs' || p[1] === 'notes' || p[1] === 'files')) return fail(res, 403, 'Недостаточно прав');
   if (p[1] === 'users') {
     if (user.role !== 'admin') return fail(res, 403, 'Управлять пользователями может только администратор');
@@ -2085,6 +2085,64 @@ async function apiInner(req, res, url) {
   /* «Загрузить чек»: a refuelling (photo of the receipt, the vehicle) and a purchase (the work, photo, date, seller, goods with quantity and price, sum) */
   /* «Закупка у ИП» («Учётка»): the positions bought from an individual entrepreneur — the name, for which work or production,
      the quantity and the price; the accountant marks a position bought — it goes to the accounting balance of the warehouse */
+  /* «Закупка расходников»: a request for consumables — what (lines from the warehouse or new), how many, by when, for which work;
+     the head, the office or the accountant agree it, mark it ordered and received; the author sees his requests, they see all */
+  if (p[1] === 'preqs') {
+    if (orgType(user) === 'requests' || user.role === 'contractor') return fail(res, 403, 'Недоступно');
+    if (!sees(user, 'preq')) return fail(res, 403, 'Раздел «Закупка расходников» скрыт');
+    const L = db.preqs = Array.isArray(db.preqs) ? db.preqs : [], now = new Date().toISOString(), txt = (v, n) => String(v ?? '').trim().slice(0, n);
+    const MAN = HEAD(user) || user.role === 'accountant', ST = ['new', 'ok', 'order', 'done', 'no', 'cancel'];
+    const num = v => { const n = Number(String(v ?? '').replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : NaN; };
+    const forOk = f => { const [k, id] = String(f || '').split(':'); return (k === 'job' && db.jobs[id]) || (k === 'order' && db.orders[id]) ? k + ':' + id : ''; };
+    const vis = x => MAN || x.by === user.id;
+    const clean = (b, o = {}) => {
+      const lines = [];
+      for (const [i, l] of (Array.isArray(b.lines) ? b.lines : o.lines || []).slice(0, 200).entries()) {
+        const name = txt(l && l.name, 300), qty = num(l && l.qty); if (!name && !(qty > 0)) continue;
+        if (!name) return `Строка ${i + 1}: укажите, что купить`; if (!(qty > 0) || qty > 1e9) return `Строка ${i + 1}: количество больше нуля`;
+        const sid = l.stockId && db.stock[l.stockId] ? l.stockId : (Object.entries(db.stock || {}).find(([, it]) => normName(it.name) === normName(name)) || [])[0] || null;
+        lines.push({ id: txt(l.id, 40) || newId(), name, qty: r3(qty), unit: txt(l.unit, 20) || (sid && db.stock[sid].unit) || 'шт', stockId: sid, note: txt(l.note, 300), got: !!l.got });
+      }
+      if (!lines.length) return 'Добавьте хотя бы одну позицию';
+      const need = txt(b.need ?? o.need, 10);
+      return { lines, urgent: !!(b.urgent ?? o.urgent), need: /^\d{4}-\d{2}-\d{2}$/.test(need) ? need : '', for: forOk(b.for ?? o.for), note: txt(b.note ?? o.note, 2000) };
+    };
+    const hist = (x, what) => { (x.hist = x.hist || []).push({ at: now, by: user.id, what }); if (x.hist.length > 100) x.hist.splice(0, x.hist.length - 100); };
+    if (m === 'GET' && !p[2]) return send(res, 200, { list: L.filter(vis).slice(-2000), man: MAN });
+    if (m === 'POST' && !p[2]) { const b = await readJsonBody(req) || {}, c = clean(b); if (typeof c === 'string') return fail(res, 400, c);
+      const x = { id: newId(), no: Math.max(0, ...L.map(e => e.no || 0)) + 1, ...c, status: 'new', at: now, by: user.id, comments: [], hist: [] }; hist(x, 'создал заявку');
+      L.push(x); saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
+    const x = p[2] && L.find(e => e.id === p[2]); if (!x || !vis(x)) return fail(res, 404, 'Заявка не найдена');
+    const own = x.by === user.id;
+    if (m === 'PATCH' && !p[3]) {
+      if (!(MAN && x.status !== 'done') && !(own && x.status === 'new')) return fail(res, 403, own ? 'Заявку уже взяли в работу — напишите комментарий, если нужно что-то изменить' : 'Недостаточно прав');
+      const b = await readJsonBody(req) || {}, c = clean(b, x); if (typeof c === 'string') return fail(res, 400, c);
+      Object.assign(x, c, { upd: now, updBy: user.id }); hist(x, 'изменил заявку'); saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
+    if (m === 'POST' && p[3] === 'status') {
+      const b = await readJsonBody(req) || {}, st = String(b.status || ''); if (!ST.includes(st)) return fail(res, 400, 'Неизвестный статус');
+      const mayAuthor = own && ((x.status === 'new' && st === 'cancel') || (x.status === 'cancel' && st === 'new'));
+      if (!MAN && !mayAuthor) return fail(res, 403, 'Статус меняет руководитель, офис или бухгалтер');
+      if (st === 'no' && !txt(b.reason, 500)) return fail(res, 400, 'Укажите причину отказа');
+      const was = x.status; x.status = st; x.stAt = now; x.stBy = user.id;
+      if (st === 'no') x.reason = txt(b.reason, 500); else delete x.reason;
+      if (st === 'done') x.lines.forEach(l => { l.got = true; });
+      hist(x, `статус: ${{ new: 'Новая', ok: 'Согласована', order: 'Заказана', done: 'Получена', no: 'Отклонена', cancel: 'Отменена' }[st]}${st === 'no' ? ' — ' + x.reason : ''}`);
+      if (was !== st && x.by !== user.id) { x.unseen = true; }
+      saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
+    if (m === 'POST' && p[3] === 'got') {   // a line is bought / received
+      if (!MAN) return fail(res, 403, 'Отмечает руководитель, офис или бухгалтер');
+      const b = await readJsonBody(req) || {}, l = x.lines.find(e => e.id === b.line); if (!l) return fail(res, 404, 'Позиция не найдена');
+      l.got = !!b.got; hist(x, `${l.got ? 'отметил' : 'снял отметку'} «${l.name}»`); saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
+    if (m === 'POST' && p[3] === 'comment') {
+      const b = await readJsonBody(req) || {}, t = txt(b.text, 2000); if (!t) return fail(res, 400, 'Напишите комментарий');
+      (x.comments = x.comments || []).push({ id: newId(), at: now, by: user.id, text: t }); if (x.by !== user.id) x.unseen = true;
+      saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
+    if (m === 'POST' && p[3] === 'seen') { if (own && x.unseen) { delete x.unseen; saveDb(); } return send(res, 200, { item: x, rev: db.rev }); }
+    if (m === 'DELETE' && !p[3]) {
+      if (!(user.role === 'admin' || (own && ['new', 'cancel'].includes(x.status)))) return fail(res, 403, 'Удалить можно свою новую или отменённую заявку');
+      L.splice(L.indexOf(x), 1); saveDb(); return send(res, 200, { ok: true, rev: db.rev }); }
+    return fail(res, 405, 'Метод не поддерживается');
+  }
   if (p[1] === 'ipbuys') {
     if (user.sys || orgType(user) === 'requests') return fail(res, 403, 'Недоступно');
     const may = HEAD(user) || user.role === 'accountant', acc = user.role === 'admin' || user.role === 'accountant';

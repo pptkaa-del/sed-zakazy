@@ -1524,6 +1524,19 @@ dialog.lbdlg{border:0;padding:0;margin:0;width:100vw;height:100dvh;max-width:non
 .notes .note-add textarea{background:var(--sheet)}
 .notes .shnew{background:var(--sheet);border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
 .notes .note-new{background:var(--sheet);border:1px solid var(--rule);border-radius:12px;padding:12px 14px 4px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,.06)}.notes .note-new .note-hint{margin-bottom:8px}
+/* «Закупка расходников» */
+.prqw{max-width:1000px;margin-inline:auto}.prq-f{flex-wrap:wrap;margin:4px 0 6px}.prq-hint{font-size:13px;margin:4px 2px 12px}
+.prq{gap:8px}.prq-h{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}.prq-who{margin-left:auto;font-size:13px}
+.prq.urgent{border-color:color-mix(in srgb,var(--bad) 50%,var(--rule));box-shadow:inset 4px 0 0 var(--bad)}.prq.unseen{box-shadow:inset 4px 0 0 var(--info,#2563eb)}
+.prq.done,.prq.cancel,.prq.no{opacity:.85}.prq-t{margin:2px 0}.prq-t tr.got td{color:var(--ink-2)}table.comp.prq-t{width:100%;min-width:0}.prq-t td.prn{min-width:140px}.prq-t tr.got .prn{text-decoration:line-through}
+.prq-note{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;background:var(--mute-soft);border-radius:8px;padding:6px 10px}
+.prq-cm{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--rule);padding-top:6px}.prq-cm div{white-space:pre-wrap;overflow-wrap:anywhere}
+.prq-cmadd .in{flex:1 1 200px;min-width:0}.prq-acts{align-items:center}.prq-hist ul{margin:4px 0;padding-left:18px;font-size:13px}
+.prq-edw{flex:none}table.comp.prq-ed .in{border:1px solid var(--rule);background:var(--sheet)}.prq-ed td{vertical-align:middle}.prq-ed .in{width:100%}
+@media (max-width:640px){.prq-who{margin-left:0;width:100%}
+  table.comp.prq-ed,.prq-ed tbody{display:block;min-width:0}.prq-ed thead{display:none}.prq-ed tr{display:grid;grid-template-columns:22px 1fr 1fr 40px;gap:6px;padding:8px 0;border-bottom:1px solid var(--rule)}.prq-ed td{display:block;padding:0;border:0}
+  .prq-ed td:nth-child(1){padding-top:10px}.prq-ed td:nth-child(2){grid-column:2/5}.prq-ed td:nth-child(3){grid-column:2;grid-row:2}.prq-ed td:nth-child(4){grid-column:3;grid-row:2}.prq-ed td:nth-child(6){grid-column:4;grid-row:2}.prq-ed td:nth-child(5){grid-column:2/5;grid-row:3}
+  .prq-ed .in{min-width:0 !important;width:100% !important}}
 </style>
 </head>
 <body>
@@ -1624,6 +1637,7 @@ dialog.lbdlg{border:0;padding:0;margin:0;width:100vw;height:100dvh;max-width:non
       <a href="#refs" data-v="refs" id="refsTab" hidden>Справочники и инструменты</a>
       <a href="#msgs" data-v="msgs" id="msgsTab" hidden>💬 Сообщения <span class="badge" id="msgBadge" hidden></span></a>
       <a href="#mail" data-v="mail" id="mailTab" hidden>✉️ Почта <span class="badge" id="mailBadge" hidden></span></a>
+      <a href="#preq" data-v="preq" id="preqTab" hidden>🛒 Закупка расходников <span class="badge" id="preqBadge" hidden></span></a>
       <a href="#users" data-v="users" id="usersTab" hidden>Администрирование</a>
       <a href="#orgs" data-v="orgs" id="orgsTab" hidden>Организации</a>
       <a href="#server" data-v="server" id="serverTab" hidden>Сервер</a>
@@ -2004,11 +2018,11 @@ function animateView(el){
 }
 /* tabs and sub-tabs that an organization (and a user) may be shown; hidden ones are kept as a list of keys «tab» / «tab:sub» */
 const SECTIONS_UI = [['works', 'Работы', [['works', 'Работы']]], ['prodscr', 'Экран производства', []], ['stock', 'Учётка', [['stock', 'Склад'], ['prods', 'Изделия'], ['inc', 'Приходы'], ['ipbuy', 'Закупка у ИП'], ['wo', 'Списание материалов'], ['pay', 'Счета'], ['emps', 'Сотрудники'], ['vac', 'Отпуска'], ['checks', 'Чеки'], ['trips', 'Путевые листы']]],
-  ['cps', 'Контрагенты'], ['staff', 'Сотрудники'], ['staffp', 'По проектам'], ['plan', 'План-график'], ['dt', 'Карта объектов'], ['devs', 'Разработки'], ['etasks', 'Задачи сотрудникам'], ['msgs', 'Сообщения'], ['mail', 'Почта'], ['notes', 'Мои задачи', [['task', 'Собственные'], ['shared', 'Общие задачи']]], ['transport', 'Транспорт', [['cars', 'Транспорт'], ['parts', 'Запчасти']]], ['refs', 'Справочники и инструменты', [['list', 'Справочники'], ['draw', 'Рисовалка'], ['vault', 'Личное хранилище'], ['labels', 'Печать этикеток'], ['netshare', 'Сетевая папка'], ['ssh', 'SSH-консоль'], ['est', 'Быстрая смета'], ['calc', 'Калькуляторы'], ['mods', 'Дополнительные модули']]]];
+  ['cps', 'Контрагенты'], ['staff', 'Сотрудники'], ['staffp', 'По проектам'], ['plan', 'План-график'], ['dt', 'Карта объектов'], ['devs', 'Разработки'], ['etasks', 'Задачи сотрудникам'], ['msgs', 'Сообщения'], ['mail', 'Почта'], ['preq', 'Закупка расходников'], ['notes', 'Мои задачи', [['task', 'Собственные'], ['shared', 'Общие задачи']]], ['transport', 'Транспорт', [['cars', 'Транспорт'], ['parts', 'Запчасти']]], ['refs', 'Справочники и инструменты', [['list', 'Справочники'], ['draw', 'Рисовалка'], ['vault', 'Личное хранилище'], ['labels', 'Печать этикеток'], ['netshare', 'Сетевая папка'], ['ssh', 'SSH-консоль'], ['est', 'Быстрая смета'], ['calc', 'Калькуляторы'], ['mods', 'Дополнительные модули']]]];
 const can = key => { const H = (me && me.hide) || [], top = key.split(':')[0]; return !H.includes(key) && !H.includes(top); };
 // a tab of the menu is shown when it is open and at least one of its sub-tabs is
 const tabOpen = top => { const g = SECTIONS_UI.find(x => x[0] === top); return can(top) && (!g || !g[2] || !g[2].length || g[2].some(([s]) => can(top + ':' + s))); };   // a tab without sub-tabs is open by itself
-const VIEW_KEY = { etasks: 'etasks', msgs: 'msgs', mail: 'mail', prodscr: 'prodscr', works: 'works:works', orders: 'works:works', labels: 'refs:labels', stock: 'stock:stock', prods: 'stock:prods', inc: 'stock:inc', ipbuy: 'stock:ipbuy', wo: 'stock:wo', pay: 'stock:pay', emps: 'stock:emps', vac: 'stock:vac', cps: 'cps', staff: 'staff', staffp: 'staffp', plan: 'plan', dt: 'dt', devs: 'devs', notes: 'notes', transport: 'transport:cars', tparts: 'transport:parts', refs: 'refs:list', draw: 'refs:draw', vault: 'refs:vault', netshare: 'refs:netshare', est: 'refs:est', calc: 'refs:calc', ssh: 'refs:ssh', snmap: 'refs:mods', match: 'refs:mods', d2: 'refs:mods', akb: 'refs:mods', offmod: 'refs:mods', mods: 'refs:mods' };
+const VIEW_KEY = { etasks: 'etasks', msgs: 'msgs', mail: 'mail', preq: 'preq', prodscr: 'prodscr', works: 'works:works', orders: 'works:works', labels: 'refs:labels', stock: 'stock:stock', prods: 'stock:prods', inc: 'stock:inc', ipbuy: 'stock:ipbuy', wo: 'stock:wo', pay: 'stock:pay', emps: 'stock:emps', vac: 'stock:vac', cps: 'cps', staff: 'staff', staffp: 'staffp', plan: 'plan', dt: 'dt', devs: 'devs', notes: 'notes', transport: 'transport:cars', tparts: 'transport:parts', refs: 'refs:list', draw: 'refs:draw', vault: 'refs:vault', netshare: 'refs:netshare', est: 'refs:est', calc: 'refs:calc', ssh: 'refs:ssh', snmap: 'refs:mods', match: 'refs:mods', d2: 'refs:mods', akb: 'refs:mods', offmod: 'refs:mods', mods: 'refs:mods' };
 // «Чеки» and «Путевые листы» of field staff and of a transport organization are always theirs; an office user may have them hidden
 const ckView = v => (v === 'checks' || v === 'trips') && !isWorker() && !transMode();
 const viewOk = v => ckView(v) ? can('stock:' + v) : !VIEW_KEY[v] || (v === 'notes' ? tabOpen('notes') : can(VIEW_KEY[v]));
@@ -2051,7 +2065,7 @@ const ROLE_HIDE = {
   office: ['staff', 'staffp', 'transport', 'refs:ssh'],
   accountant: ['works', 'prodscr', 'staff', 'staffp', 'plan', 'dt', 'devs', 'etasks', 'transport', 'refs:draw', 'refs:labels', 'refs:netshare', 'refs:ssh', 'refs:mods'],
   worker: ['works', 'stock:stock', 'stock:inc', 'stock:wo', 'stock:pay', 'cps', 'staff', 'staffp', 'plan', 'dt', 'etasks', 'transport', 'refs:labels', 'refs:ssh'],
-  contractor: ['mail', 'works', 'prodscr', 'stock', 'cps', 'staff', 'staffp', 'plan', 'dt', 'devs', 'etasks', 'transport', 'refs:draw', 'refs:vault', 'refs:labels', 'refs:netshare', 'refs:ssh', 'refs:est', 'refs:mods'],
+  contractor: ['preq', 'mail', 'works', 'prodscr', 'stock', 'cps', 'staff', 'staffp', 'plan', 'dt', 'devs', 'etasks', 'transport', 'refs:draw', 'refs:vault', 'refs:labels', 'refs:netshare', 'refs:ssh', 'refs:est', 'refs:mods'],
 };
 const roleHide = r => (ROLE_HIDE[r] || []).slice();
 /* «Поделиться»: the address, the login and the password — to a messenger (the share menu of the phone, Telegram, WhatsApp, Viber) or to the clipboard */
@@ -2205,7 +2219,7 @@ function render(){
   if (onMap) { V.innerHTML = ''; if (changed) animateView($('mapView')); return renderMap(); }
   if (onDt) { V.innerHTML = ''; if (changed) animateView($('dtView')); return renderDt(); }
   if (onW) { V.innerHTML = ''; if (changed) { animateView($('wView')); wFitted = false; } return renderW(); }
-  V.innerHTML = IP_VIEWS.includes(ui.view) ? vIp(ui.view) : (inStockGroup(ui.view) ? stockTabs() : PLAN_VIEWS.includes(ui.view) && !isWorker() ? planTabs() : ui.view === 'devs' && !isWorker() ? notesTabsBar('devs') : ADMIN_VIEWS.includes(ui.view) ? adminTabs() : TR_VIEWS.includes(ui.view) ? trTabs() : REF_VIEWS.includes(ui.view) ? refTabs() : '') + (ui.view === 'mail' ? vMail() : ui.view === 'draw' ? vDraw() : ui.view === 'vault' ? vVault() : ui.view === 'netshare' ? vNetshare() : ui.view === 'ssh' ? vSsh() : ui.view === 'snmap' ? modsBar('snmap') + vSnmap() : ui.view === 'match' ? modsBar('match') + vMatch() : ui.view === 'akb' ? modsBar('akb') + vAkb() : ui.view === 'offmod' ? modsBar('offmod') + vOffmod() : ui.view === 'emps' ? vEmps() : ui.view === 'vac' ? vVac() : ui.view === 'd2' ? modsBar('d2') + (isHead() ? vD2() : '<div class="empty">Модуль для руководителя</div>') : ui.view === 'mods' ? vMods() : ui.view === 'admInit' ? vAdmInit() : ui.view === 'reqeq' ? vReqEq() : ui.view === 'tor' ? vTor() : ui.view === 'disp' ? vDisp() : ui.view === 'trep' ? vTrep() : ui.view === 'tmine' ? vTmine() : ui.view === 'trips' ? vTrips() : ui.view === 'refs' ? vRefs() : ui.view === 'checks' ? vChecks() : ui.view === 'transport' ? vTransport() : ui.view === 'tparts' ? vParts() : ui.view === 'wover' ? vWOver() : ui.view === 'reqdocs' ? vReqDocs() : ui.view === 'mytasks' ? vWorkerMy() : ui.view === 'msgs' ? vMsgs() : ui.view === 'etasks' ? vETasks() : ui.view === 'est' ? vEst() : ui.view === 'calc' ? vCalc() : ui.view === 'prodscr' ? vProdScr() : ui.view === 'admFiles' ? vAdmFiles() : ui.view === 'audit' ? vAudit() : ui.view === 'orgreq' ? vOrgReq() : ui.view === 'pay' ? vPay() : ui.view === 'plan' ? vPlan() : ui.view === 'users' ? vUsers() : ui.view === 'cps' ? vCps() : ui.view === 'works' ? vWorkList() : ui.view === 'stock' ? vStock() : ui.view === 'orgs' ? vOrgs() : ui.view === 'trials' ? vTrials() : ui.view === 'server' ? vServer() : ui.view === 'notes' ? vNotes() : ui.view === 'wo' ? vWoList() : ui.view === 'staff' ? vStaff() : ui.view === 'staffp' ? vStaffProj() : ui.view === 'req' ? vReq() : ui.view === 'labels' ? vLabels() : ui.view === 'devs' ? vDevs() : ui.view === 'prods' ? vProds() : ui.view === 'ipbuy' ? vIpBuy() : ui.view === 'inc' ? vIncView() : vOrders());
+  V.innerHTML = IP_VIEWS.includes(ui.view) ? vIp(ui.view) : (inStockGroup(ui.view) ? stockTabs() : PLAN_VIEWS.includes(ui.view) && !isWorker() ? planTabs() : ui.view === 'devs' && !isWorker() ? notesTabsBar('devs') : ADMIN_VIEWS.includes(ui.view) ? adminTabs() : TR_VIEWS.includes(ui.view) ? trTabs() : REF_VIEWS.includes(ui.view) ? refTabs() : '') + (ui.view === 'mail' ? vMail() : ui.view === 'preq' ? vPreq() : ui.view === 'draw' ? vDraw() : ui.view === 'vault' ? vVault() : ui.view === 'netshare' ? vNetshare() : ui.view === 'ssh' ? vSsh() : ui.view === 'snmap' ? modsBar('snmap') + vSnmap() : ui.view === 'match' ? modsBar('match') + vMatch() : ui.view === 'akb' ? modsBar('akb') + vAkb() : ui.view === 'offmod' ? modsBar('offmod') + vOffmod() : ui.view === 'emps' ? vEmps() : ui.view === 'vac' ? vVac() : ui.view === 'd2' ? modsBar('d2') + (isHead() ? vD2() : '<div class="empty">Модуль для руководителя</div>') : ui.view === 'mods' ? vMods() : ui.view === 'admInit' ? vAdmInit() : ui.view === 'reqeq' ? vReqEq() : ui.view === 'tor' ? vTor() : ui.view === 'disp' ? vDisp() : ui.view === 'trep' ? vTrep() : ui.view === 'tmine' ? vTmine() : ui.view === 'trips' ? vTrips() : ui.view === 'refs' ? vRefs() : ui.view === 'checks' ? vChecks() : ui.view === 'transport' ? vTransport() : ui.view === 'tparts' ? vParts() : ui.view === 'wover' ? vWOver() : ui.view === 'reqdocs' ? vReqDocs() : ui.view === 'mytasks' ? vWorkerMy() : ui.view === 'msgs' ? vMsgs() : ui.view === 'etasks' ? vETasks() : ui.view === 'est' ? vEst() : ui.view === 'calc' ? vCalc() : ui.view === 'prodscr' ? vProdScr() : ui.view === 'admFiles' ? vAdmFiles() : ui.view === 'audit' ? vAudit() : ui.view === 'orgreq' ? vOrgReq() : ui.view === 'pay' ? vPay() : ui.view === 'plan' ? vPlan() : ui.view === 'users' ? vUsers() : ui.view === 'cps' ? vCps() : ui.view === 'works' ? vWorkList() : ui.view === 'stock' ? vStock() : ui.view === 'orgs' ? vOrgs() : ui.view === 'trials' ? vTrials() : ui.view === 'server' ? vServer() : ui.view === 'notes' ? vNotes() : ui.view === 'wo' ? vWoList() : ui.view === 'staff' ? vStaff() : ui.view === 'staffp' ? vStaffProj() : ui.view === 'req' ? vReq() : ui.view === 'labels' ? vLabels() : ui.view === 'devs' ? vDevs() : ui.view === 'prods' ? vProds() : ui.view === 'ipbuy' ? vIpBuy() : ui.view === 'inc' ? vIncView() : vOrders());
   if (changed) animateView(V);
   if (ui.view === 'draw') setTimeout(initDraw, 0);
   if (V.querySelector('.wtable')) wlClamp();
@@ -7819,6 +7833,97 @@ document.addEventListener('keydown', e => { if (ui.view !== 'mail') return; if (
 document.addEventListener('change', e => { const t = e.target; if (t.id === 'ml-move' && t.value && ML.msg) return mlMove(ML.msg.uid, t.value); if (t.id === 'ml-fsel') { ML.folder = t.value; ML.msg = null; mailList(true); return render(); }
   if (t.id === 'mlc-files') { const D = ui.mlD; [...t.files].forEach(f => D.files.push({ name: f.name, type: f.type, size: f.size, file: f })); t.value = ''; $('mlc-att').innerHTML = mlAttChips(); }
   if (t.id === 'mls-email' && ui.mlSet) { const k = mlPreOf(t.value); if (k && k !== ui.mlSet.pre) mlPreApply(k); } });
+/* ===== «Закупка расходников»: заявки сотрудников на расходные материалы ===== */
+let PRQ = null, PRQ_MAN = false;
+const PR_ST = { new: 'Новая', ok: 'Согласована', order: 'Заказана', done: 'Получена', no: 'Отклонена', cancel: 'Отменена' };
+const PR_CHIP = { new: 'c-info', ok: 'c-work', order: 'c-warn', done: 'c-ok', no: 'c-bad', cancel: '' };
+const prFor = f => { if (!f) return ''; const [k, id] = String(f).split(':'); if (k === 'job') { const j = jobOf(id); return j ? '📁 ' + j.title : 'работа'; } const o = ord(id); return o ? '🏭 ' + ordName(o) : 'производство'; };
+async function prLoad(quiet){ try { const r = await api('GET', '/api/preqs'); PRQ = r.list || []; PRQ_MAN = !!r.man; } catch(e) { PRQ = PRQ || []; if (!quiet) toast(errText(e)); } prBadge(); if (ui.view === 'preq') render(); }
+function prBadge(){ const b = $('preqBadge'); if (!b || !PRQ) return; const n = PRQ_MAN ? PRQ.filter(x => x.status === 'new').length : PRQ.filter(x => x.by === me?.id && x.unseen).length; b.hidden = !n; b.textContent = n; b.title = PRQ_MAN ? 'Новые заявки' : 'Есть ответы по вашим заявкам'; }
+setInterval(() => { if (me && !me.sys && document.visibilityState === 'visible' && !$('preqTab')?.hidden) prLoad(true); }, 180000);
+setTimeout(() => { if (me && !me.sys && !$('preqTab')?.hidden) prLoad(true); }, 5000);
+const prUp = r => { PRQ = (PRQ || []).map(x => x.id === r.item.id ? r.item : x); prBadge(); };
+const prLate = x => x.need && !['done', 'no', 'cancel'].includes(x.status) && x.need < today();
+function vPreq(){
+  if (PRQ == null) return '<p class="dim">Загрузка заявок…</p>';
+  const F = ui.prF || 'open', q = (ui.prQ || '').trim().toLowerCase(), mine = ui.prMine && PRQ_MAN;
+  const base = PRQ.filter(x => !mine || x.by === me.id);
+  const n = k => base.filter(x => k === 'open' ? ['new', 'ok', 'order'].includes(x.status) : k === 'all' || x.status === k).length;
+  const L = base.filter(x => (F === 'all' || (F === 'open' ? ['new', 'ok', 'order'].includes(x.status) : x.status === F))
+      && (!q || [x.no, who(x.by), prFor(x.for), x.note, ...x.lines.map(l => l.name)].join(' ').toLowerCase().includes(q)))
+    .sort((a, b) => (b.urgent && !['done', 'no', 'cancel'].includes(b.status)) - (a.urgent && !['done', 'no', 'cancel'].includes(a.status)) || (b.no || 0) - (a.no || 0));
+  const card = x => { const own = x.by === me.id, got = x.lines.filter(l => l.got).length, edit = (PRQ_MAN && x.status !== 'done') || (own && x.status === 'new');
+    const btn = (st, l, cls = '') => `<button class="btn sm ${cls}" data-pr="st" data-id="${x.id}" data-st="${st}">${l}</button>`;
+    const acts = PRQ_MAN ? ({ new: btn('ok', '✓ Согласовать', 'ok') + btn('no', '✕ Отклонить'), ok: btn('order', '🛒 Заказана', 'primary') + btn('new', '↩ В новые'), order: btn('done', '📦 Получена', 'ok') + btn('ok', '↩ Согласована'), done: btn('order', '↩ Не получена'), no: btn('new', '↩ Вернуть в новые'), cancel: btn('new', '↩ Восстановить') })[x.status]
+      : own ? ({ new: btn('cancel', 'Отменить заявку'), cancel: btn('new', '↩ Восстановить') })[x.status] || '' : '';
+    return `<li class="memo prq ${x.status} ${x.urgent && !['done', 'no', 'cancel'].includes(x.status) ? 'urgent' : ''} ${own && x.unseen ? 'unseen' : ''}" data-prid="${x.id}">
+      <div class="prq-h"><b>Заявка № ${x.no}</b> <span class="chip ${PR_CHIP[x.status]}">${PR_ST[x.status]}</span>${x.urgent ? ' <span class="chip c-bad">Срочно</span>' : ''}${x.need ? ` <span class="${prLate(x) ? 'bad-t' : 'dim'}">нужно к ${fmtD(x.need)}${prLate(x) ? ' · просрочено' : ''}</span>` : ''}
+        <span class="prq-who dim">${esc(who(x.by))} · ${esc(fmtDT(x.at))}</span></div>
+      ${x.for ? `<div class="dim">Для: ${esc(prFor(x.for))}</div>` : ''}
+      <div class="tscroll"><table class="comp prq-t"><thead><tr>${PRQ_MAN ? '<th title="Куплено / получено">✓</th>' : ''}<th>Что</th><th class="r">Кол-во</th><th>Ед.</th><th>Примечание</th>${PRQ_MAN ? '<th class="r">На складе</th>' : ''}</tr></thead><tbody>
+        ${x.lines.map(l => { const it = l.stockId && S.stock.find(s2 => s2.id === l.stockId); return `<tr class="${l.got ? 'got' : ''}">${PRQ_MAN ? `<td><input type="checkbox" data-prgot="${x.id}|${l.id}" ${l.got ? 'checked' : ''} ${x.status === 'done' ? 'disabled' : ''} aria-label="Куплено"></td>` : ''}<td class="prn">${esc(l.name)}${!PRQ_MAN && l.got ? ' <span class="ok-t">✓</span>' : ''}</td><td class="r mono">${fmtQty(l.qty)}</td><td>${esc(l.unit || 'шт')}</td><td class="dim">${esc(l.note || '')}</td>${PRQ_MAN ? `<td class="r mono">${it ? fmtQty(it.qty) : '<span class="dim">нет</span>'}</td>` : ''}</tr>`; }).join('')}</tbody></table></div>
+      ${x.status !== 'new' && got ? `<small class="dim">Куплено позиций: ${got} из ${x.lines.length}</small>` : ''}
+      ${x.note ? `<div class="prq-note">${esc(x.note)}</div>` : ''}
+      ${x.status === 'no' && x.reason ? `<div class="bad-t">Причина отказа: ${esc(x.reason)}</div>` : ''}
+      ${(x.comments || []).length ? `<ul class="prq-cm">${x.comments.map(c => `<li><b>${esc(who(c.by))}</b> <small class="dim">${esc(fmtDT(c.at))}</small><div>${esc(c.text)}</div></li>`).join('')}</ul>` : ''}
+      <div class="row-g prq-cmadd" data-keep><input class="in" data-prcm="${x.id}" placeholder="Комментарий…" maxlength="2000"><button class="btn sm" data-pr="cm" data-id="${x.id}">Отправить</button></div>
+      <div class="row-g prq-acts">${acts}${edit ? `<button class="btn sm" data-pr="edit" data-id="${x.id}">✎ Изменить</button>` : ''}<button class="btn sm ghost" data-pr="copy" data-id="${x.id}" title="Скопировать список позиций — для заказа поставщику">📋 Копировать список</button>
+        ${(x.hist || []).length ? `<details class="prq-hist"><summary class="dim">История</summary><ul>${x.hist.slice().reverse().map(h => `<li><small class="dim">${esc(fmtDT(h.at))}</small> ${esc(who(h.by))} — ${esc(h.what)}</li>`).join('')}</ul></details>` : ''}
+        <span style="flex:1"></span>${isAdmin() || (own && ['new', 'cancel'].includes(x.status)) ? armBtn('prd:' + x.id, '🗑 Удалить', 'preqDel', x.id, 'btn sm ghost') : ''}</div></li>`; };
+  return `<div class="prqw"><div class="toolbar"><button class="btn primary" data-pr="new">＋ Новая заявка</button>
+      <span data-keep style="display:contents"><input class="in" id="pr-q" type="search" value="${esc(ui.prQ || '')}" placeholder="Поиск: номер, позиция, автор, работа" style="flex:1 1 220px"></span>
+      ${PRQ_MAN ? `<label class="chk"><input type="checkbox" id="pr-mine" ${ui.prMine ? 'checked' : ''}> только мои</label>` : ''}</div>
+    <div class="seg prq-f">${[['open', 'В работе'], ['new', 'Новые'], ['ok', 'Согласованы'], ['order', 'Заказаны'], ['done', 'Получены'], ['no', 'Отклонены'], ['cancel', 'Отменены'], ['all', 'Все']].map(([k, l]) => `<button data-pr="f" data-id="${k}" class="${F === k ? 'on' : ''}">${l} ${n(k)}</button>`).join('')}</div>
+    <p class="dim prq-hint">${PRQ_MAN ? 'Вы видите заявки всех сотрудников: согласуйте, отметьте «Заказана», потом «Получена»; галочки в строках — что уже куплено.' : 'Напишите, какие расходники нужны: заявку согласует руководитель, офис или бухгалтер. Вы видите только свои заявки и ответы по ним.'}</p>
+    ${L.length ? `<ul class="memo-list">${L.map(card).join('')}</ul>` : `<div class="empty"><h3>${PRQ.length ? 'Заявок по фильтру нет' : 'Заявок пока нет'}</h3>${PRQ.length ? 'Измените фильтр или поиск.' : 'Нажмите «＋ Новая заявка» и перечислите, что нужно купить.'}</div>`}</div>`;
+}
+// the form of a request (drawer «preq»): the lines — what, how many, the unit, a note
+function prOpen(x){ ui.prD = x ? { id: x.id, lines: x.lines.map(l => ({ ...l })), urgent: !!x.urgent, need: x.need || '', for: x.for || '', note: x.note || '' } : { lines: [{ id: uid(), name: '', qty: '', unit: 'шт', note: '' }], urgent: false, need: '', for: '', note: '' }; openDrawer('preq'); }
+function prFormHtml(){ const D = ui.prD;
+  const jobs = (S.jobs || []).filter(j => j.status !== 'done' || 'job:' + j.id === D.for).slice().sort((a, b) => a.title.localeCompare(b.title, 'ru')), ords = (S.orders || []).filter(o => o.status !== 'closed' || 'order:' + o.id === D.for);
+  return `<form class="d-body" data-form="preq"><datalist id="pr-stock">${(S.stock || []).map(it => `<option value="${esc(it.name)}"></option>`).join('')}</datalist>
+    <div class="tscroll prq-edw"><table class="comp prq-ed"><thead><tr><th>№</th><th>Что купить *</th><th class="r">Кол-во *</th><th>Ед.</th><th>Примечание</th><th></th></tr></thead><tbody id="pr-rows">${prRows()}</tbody></table></div>
+    <div class="row-g"><button type="button" class="btn sm" data-pr="addl">＋ Строка</button><small class="dim">Enter в количестве — новая строка. Название можно выбрать из склада.</small></div>
+    <div class="form" style="margin-top:10px">
+      <label>Нужно к дате<input class="in" type="date" id="pr-need" value="${esc(D.need)}"></label>
+      <label class="chk" style="align-self:end"><input type="checkbox" id="pr-urg" ${D.urgent ? 'checked' : ''}> Срочно</label>
+      ${jobs.length || ords.length ? `<label class="wide">Для чего <small class="dim">(необязательно)</small><select class="in" id="pr-for"><option value="">— общие нужды —</option>${jobs.length ? `<optgroup label="Работы">${jobs.map(j => `<option value="job:${j.id}" ${'job:' + j.id === D.for ? 'selected' : ''}>${esc(j.title)}</option>`).join('')}</optgroup>` : ''}${ords.length ? `<optgroup label="Производство">${ords.map(o => `<option value="order:${o.id}" ${'order:' + o.id === D.for ? 'selected' : ''}>${esc(ordName(o))}</option>`).join('')}</optgroup>` : ''}</select></label>` : ''}
+      <label class="wide">Комментарий<textarea class="in" id="pr-note" rows="3" maxlength="2000" placeholder="Где купить, ссылка, аналоги, кому передать…">${esc(D.note)}</textarea></label></div>
+    <div class="err" id="ferr"></div>
+    <div class="row-g"><button class="btn primary" type="submit">${D.id ? '💾 Сохранить' : '📨 Отправить заявку'}</button><button class="btn" type="button" data-act="close">Отмена</button></div></form>`; }
+const prRows = () => ui.prD.lines.map((l, i) => `<tr><td class="dim">${i + 1}</td><td><input class="in" data-prl="${i}|name" list="pr-stock" value="${esc(l.name)}" aria-label="Что купить, строка ${i + 1}" placeholder="Что купить" style="min-width:220px"></td><td><input class="in mono" data-prl="${i}|qty" value="${esc(l.qty)}" inputmode="decimal" aria-label="Количество" placeholder="Кол-во" style="width:90px;text-align:right"></td><td><input class="in" data-prl="${i}|unit" value="${esc(l.unit || 'шт')}" aria-label="Единица" style="width:70px"></td><td><input class="in" data-prl="${i}|note" value="${esc(l.note || '')}" aria-label="Примечание" placeholder="Примечание" style="min-width:140px"></td><td><button type="button" class="btn sm ghost" data-pr="dell" data-id="${i}" aria-label="Убрать строку">✕</button></td></tr>`).join('');
+function prRowsPaint(focus){ const t = $('pr-rows'); if (!t) return; t.innerHTML = prRows(); if (focus != null) document.querySelector(`[data-prl="${focus}|name"]`)?.focus(); }
+async function prSubmit(fail){ const D = ui.prD; D.need = $('pr-need')?.value || ''; D.urgent = !!$('pr-urg')?.checked; D.for = $('pr-for')?.value || ''; D.note = $('pr-note')?.value || '';
+  const body = { lines: D.lines.map(l => ({ id: l.id, name: l.name, qty: l.qty, unit: l.unit, note: l.note, stockId: (S.stock || []).find(it => normName(it.name) === normName(l.name))?.id || null, got: !!l.got })), need: D.need, urgent: D.urgent, for: D.for, note: D.note };
+  if (!body.lines.some(l => String(l.name).trim())) return fail('Добавьте хотя бы одну позицию.');
+  const r = await api(D.id ? 'PATCH' : 'POST', '/api/preqs' + (D.id ? '/' + D.id : ''), body);
+  if (D.id) prUp(r); else { (PRQ = PRQ || []).push(r.item); prBadge(); }
+  ui.prD = null; closeDrawer(); render(); toast(D.id ? 'Заявка сохранена' : `Заявка № ${r.item.no} отправлена`); }
+async function prStatus(id, st){ let reason = '';
+  if (st === 'no') { reason = prompt('Причина отказа:') || ''; if (!reason.trim()) return; }
+  try { prUp(await api('POST', `/api/preqs/${id}/status`, { status: st, reason })); render(); toast(`Заявка: ${PR_ST[st].toLowerCase()}`); } catch(e) { toast(errText(e)); } }
+async function prComment(id){ const i = document.querySelector(`[data-prcm="${id}"]`), t = (i?.value || '').trim(); if (!t) return i?.focus();
+  try { prUp(await api('POST', `/api/preqs/${id}/comment`, { text: t })); document.activeElement?.blur(); render(); } catch(e) { toast(errText(e)); } }
+document.addEventListener('click', e => { const t = e.target.closest?.('[data-pr]'); if (!t) return; const k = t.dataset.pr, id = t.dataset.id, x = id && (PRQ || []).find(r => r.id === id);
+  if (k === 'new') return prOpen(null);
+  if (k === 'edit' && x) return prOpen(x);
+  if (k === 'f') { ui.prF = id; return render(); }
+  if (k === 'st' && x) return prStatus(id, t.dataset.st);
+  if (k === 'cm') return prComment(id);
+  if (k === 'copy' && x) { const s = x.lines.map((l, i) => `${i + 1}. ${l.name} — ${fmtQty(l.qty)} ${l.unit || 'шт'}${l.note ? ' (' + l.note + ')' : ''}`).join('\n'); navigator.clipboard?.writeText(s).then(() => toast('Список скопирован'), () => toast('Не удалось скопировать')); return; }
+  if (k === 'addl') { ui.prD.lines.push({ id: uid(), name: '', qty: '', unit: 'шт', note: '' }); return prRowsPaint(ui.prD.lines.length - 1); }
+  if (k === 'dell') { ui.prD.lines.splice(Number(id), 1); if (!ui.prD.lines.length) ui.prD.lines.push({ id: uid(), name: '', qty: '', unit: 'шт', note: '' }); return prRowsPaint(); } });
+document.addEventListener('input', e => { const t = e.target, k = t.dataset?.prl; if (k && ui.prD) { const [i, f] = k.split('|'), l = ui.prD.lines[Number(i)]; if (l) { l[f] = t.value; if (f === 'name') { const it = (S.stock || []).find(s2 => normName(s2.name) === normName(t.value)); if (it && it.unit) { l.unit = it.unit; const u = document.querySelector(`[data-prl="${i}|unit"]`); if (u) u.value = it.unit; } } } return; }
+  if (t.id === 'pr-q') { ui.prQ = t.value; clearTimeout(prQT); prQT = setTimeout(render, 250); } });
+let prQT = 0;
+document.addEventListener('change', async e => { const t = e.target;
+  if (t.id === 'pr-mine') { ui.prMine = t.checked; return render(); }
+  const g = t.dataset?.prgot; if (g) { const [id, line] = g.split('|'); try { prUp(await api('POST', `/api/preqs/${id}/got`, { line, got: t.checked })); render(); } catch(err) { t.checked = !t.checked; toast(errText(err)); } } });
+document.addEventListener('keydown', e => { const t = e.target;
+  if (t.dataset?.prcm && e.key === 'Enter') { e.preventDefault(); return prComment(t.dataset.prcm); }
+  if (t.dataset?.prl && e.key === 'Enter') { e.preventDefault(); const [i] = t.dataset.prl.split('|').map(Number); if (i === ui.prD.lines.length - 1) ui.prD.lines.push({ id: uid(), name: '', qty: '', unit: 'шт', note: '' }); prRowsPaint(i + 1); } });
+// the author opened his requests: the answers are read
+function prSeen(){ (PRQ || []).filter(x => x.by === me?.id && x.unseen).forEach(x => { x.unseen = false; api('POST', `/api/preqs/${x.id}/seen`).catch(() => {}); }); setTimeout(prBadge, 0); }
 const MODULES = [['match', '🎯', 'Поиск совпадений', 'Вставьте список номеров в столбик и сканируйте — при совпадении экран становится красным.'], ['snmap', '🔗', 'Этикетки для модемов', 'IMEI и SN устройства со сканера, ICCID сим-карты и IP-адрес — в одной таблице; этикетки с QR-кодом, Excel, JSON и доступ для другого сервера.'], ['d2', '📥', 'Отчёты из Д2', 'Загрузите таблицу отчётов из Д2 — точки со статусом «Работы приняты» или «Заявка закрыта» отмечаются выполненными сотрудником бригады, с датой и временем отчёта.'], ['akb', '🔋', 'Жизнь АКБ', 'Серийный номер АКБ со сканера, дата и комментарий — таблица всех записей и история каждого аккумулятора.'], ['offmod', '📵', 'Модемы не на связи', 'Номер точки, SN модема, IP-адрес, отметки «ping» и «данные в систему», комментарий — таблица с правкой по двойному щелчку.']];
 const MOD_VIEWS = MODULES.map(m => m[0]);
 /* ===== «Поиск совпадений»: the list of numbers (one in a line) is kept in the browser; every scan is looked for in it — a match turns the screen red ===== */
@@ -9805,7 +9910,7 @@ function vPlan(){
 /* ---------- drawer ---------- */
 function openDrawer(kind, id, ctx){ const full = kind === 'wdo' || (isWorker() && phoneLayout()); const WIN = k => k === 'job' || k === 'prodWin'; if (WIN(kind)) ui.drawerBack = null; else if (ui.drawer && WIN(ui.drawer.kind) && ui.drawer.ctx !== 'full') ui.drawerBack = { ...ui.drawer };   // a form opened from the window returns to it
   /* every window opens in the middle, as the window of a work (not the ones on the whole screen and not on the phone of a worker) */
-  const bigWin = (kind === 'job' && ctx !== 'full') || ['mailNew', 'empCard', 'prodWin', 'jobForm', 'm15', 'jobToCp', 'writeoff', 'jobPlan', 'dev', 'devForm', 'acctImport', 'income', 'receipt', 'invoiceForm', 'jobReport', 'jobDone', 'catEdit', 'catalog', 'ipContract', 'ipInvoice'].includes(kind) || (['orderProduct', 'product'].includes(kind) && !!ui.drawerBack && WIN(ui.drawerBack.kind));
+  const bigWin = (kind === 'job' && ctx !== 'full') || ['preq', 'mailNew', 'empCard', 'prodWin', 'jobForm', 'm15', 'jobToCp', 'writeoff', 'jobPlan', 'dev', 'devForm', 'acctImport', 'income', 'receipt', 'invoiceForm', 'jobReport', 'jobDone', 'catEdit', 'catalog', 'ipContract', 'ipInvoice'].includes(kind) || (['orderProduct', 'product'].includes(kind) && !!ui.drawerBack && WIN(ui.drawerBack.kind));
   $('drawer').classList.toggle('jobwin', !full && !((kind === 'job' && ctx === 'full') || kind === 'refView' || kind === 'eqCard' || kind === 'helpDoc')); $('drawer').classList.toggle('jwsm', !bigWin);   /* a new work — the same window as an opened one */ const whole = (kind === 'job' && ctx === 'full') || kind === 'refView' || kind === 'eqCard' || kind === 'helpDoc';
   if (kind === 'ipContract' || kind === 'ipInvoice') $('drawer').classList.add('wide'); $('drawer').classList.toggle('whole', whole); $('scrim').classList.toggle('whole', whole); $('drawer').classList.toggle('full', full); $('scrim').classList.toggle('full', full); $('drawer').classList.toggle('wide', kind === 'dev' || kind === 'devForm' || kind === 'writeoff' || kind === 'acctImport' || kind === 'income' || kind === 'receipt' || kind === 'invoiceForm' || kind === 'jobReport' || kind === 'jobDone' || kind === 'catEdit' || kind === 'catalog');
   if (kind === 'jobForm') { const j = id && jobOf(id); ui.jPlaces = j ? (j.places || []).map(x => ({ ...x })) : []; }
@@ -10306,6 +10411,7 @@ function renderDrawer(){
   const D = $('drawer'), d = ui.drawer; if (!d) return;
   if (d.kind === 'empCard') { D.innerHTML = empCardHtml(d.id); return; }
   if (d.kind === 'vacForm') { D.innerHTML = vacFormHtml(d.id, d.ctx); setTimeout(vacDays, 0); return; }
+  if (d.kind === 'preq') { D.innerHTML = dh(ui.prD?.id ? 'Заявка на закупку № ' + ((PRQ || []).find(x => x.id === ui.prD.id)?.no || '') : 'Новая заявка на закупку расходников') + prFormHtml(); return; }
   if (d.kind === 'mailNew') { const D0 = ui.mlD || {}; D.innerHTML = dh(D0.fwd ? 'Переслать письмо' : D0.reply ? 'Ответ' : 'Новое письмо') + mlComposeHtml(); setTimeout(() => (D0.reply ? $('mlc-text') : $('mlc-to'))?.focus(), 50); if (D0.reply) setTimeout(() => { const t = $('mlc-text'); if (t) t.setSelectionRange(0, 0); }, 60); return; }
   if (d.kind === 'prodWin') { const o = ord(d.id); if (!o) return closeDrawer(); const j = S.jobs.find(x => x.orderId === o.id || x.id === o.jobId);
     D.innerHTML = dh(`Производство · ${esc(o.number)}`) + `<div class="d-body prodwin">${orderDetail(o, j)}</div>`; return; }
@@ -11148,7 +11254,7 @@ function parsePaste(text){
    what is typed into a form of the drawer is saved on the server at once (as the write-off list) and comes back when the form
    is opened again: a banner «✎ Черновик» and «Вернуть как было»; «Сохранить» (a successful submit) drops the draft */
 let FD = null, fdT = null;
-const FD_SKIP = new Set(['mailNew', 'kPay', 'kCheck', 'empCard', 'vacForm', 'acctImport', 'addrImport', 'dtAssign', 'dtCopy', 'wdo', 'staffMark']);
+const FD_SKIP = new Set(['preq', 'mailNew', 'kPay', 'kCheck', 'empCard', 'vacForm', 'acctImport', 'addrImport', 'dtAssign', 'dtCopy', 'wdo', 'staffMark']);
 const FD_UI = { m15: ['m15Lines', 'm15Vat'], jobToCp: ['m15Lines'], receipt: ['incLines'], invoiceForm: ['invItems', 'invSplits'] };
 async function fdLoad(){ try { FD = (await api('GET', '/api/drafts')).drafts || {}; } catch(e) { FD = {}; } }
 const fdKeyOf = dr => dr ? [dr.kind, dr.id ?? '', dr.ctx == null ? '' : typeof dr.ctx === 'string' ? dr.ctx : JSON.stringify(dr.ctx)].join(':') : '';
@@ -11536,6 +11642,7 @@ async function onSubmit(e){
       const r = await api('PUT', '/api/emp/' + d.id, D); EMP[d.id] = r.item; ui.empDraft = null; closeDrawer(); render(); toast('Сведения о сотруднике сохранены');
     }
     if (kind === 'mailNew') { await mlSend(fail); return; }
+    if (kind === 'preq') { await prSubmit(fail); return; }
     if (kind === 'vacForm') {
       const body = { userId: val('vf-user'), kind: val('vf-kind'), start: val('vf-start'), end: val('vf-end'), note: val('vf-note') };
       if (!body.userId) return fail('Выберите сотрудника.'); if (!body.start || !body.end) return fail('Укажите даты.'); if (body.end < body.start) return fail('Окончание не может быть раньше начала.');
@@ -11904,6 +12011,7 @@ async function act(el){
     case 'ipbDel': try { await api('DELETE', '/api/ipbuys/' + id); IPB = IPB.filter(x => x.id !== id); await refresh(); render(); return toast('Позиция удалена'); } catch(e) { return toast(errText(e)); }
     case 'offAdd': return offAdd();
     case 'mailDel': return mlMove(Number(id), '');
+    case 'preqDel': try { await api('DELETE', '/api/preqs/' + id); PRQ = (PRQ || []).filter(x => x.id !== id); prBadge(); render(); return toast('Заявка удалена'); } catch(e) { return toast(errText(e)); }
     case 'mailUnlink': try { await api('DELETE', '/api/mail/acc'); ML.acc = null; ML.folders = null; ML.list = null; ML.msg = null; ML.edit = false; ui.mlSet = null; mlBadge(0); render(); return toast('Почтовый ящик отключён'); } catch(e) { return toast(errText(e)); }
     case 'offMaps': ui.offMaps = !ui.offMaps; return render();
     case 'offMapNew': ui.offMapNew = !ui.offMapNew; return render();
@@ -12968,6 +13076,7 @@ function route(){
   ui.view = me?.sys ? (['orgs', 'server', 'trials'].includes(h) ? h : 'orgs')
     : h === 'msgs' && tabOpen('msgs') ? 'msgs'
     : h === 'mail' && tabOpen('mail') ? 'mail'
+    : h === 'preq' && tabOpen('preq') && !reqMode() && !ipMode() && me?.role !== 'contractor' ? 'preq'
     : h === 'etasks' && !ipMode() && !reqMode() && isHead() && !isWorker() && tabOpen('etasks') ? 'etasks'
     : ipMode() ? (ipNav().includes(h) ? h : 'ipc')
     : transMode() ? (transViews().includes(h) ? h : h === 'stock' && !isWorker() ? 'cps' : transViews()[0])
@@ -12984,6 +13093,7 @@ function route(){
   if (ui.view === 'users' && !ui.usersList) loadUsers();
   if (ui.view === 'msgs') msgLoad();
   if (ui.view === 'mail' && ML.acc && !ML.list) mailLoad();
+  if (ui.view === 'preq') prLoad(true).then(() => setTimeout(prSeen, 4000));
   if (ui.view === 'audit') { AUDIT = null; }
   if (ui.view === 'est') estLoad();
   if (ui.view === 'akb') akbLoad();
@@ -13102,7 +13212,7 @@ async function start(u){
   $('blockscr').hidden = true;
   // the system administrator: organizations and the server; field staff: their points; the rest: the work of the organization
   document.querySelectorAll('#views a').forEach(a => { const v = a.dataset.v;
-    a.hidden = v === 'msgs' ? !!u.sys || !tabOpen('msgs') : v === 'mail' ? !!u.sys || !tabOpen('mail') : v === 'etasks' ? !!u.sys || ipMode() || reqMode() || !isHead() || isWorker() || !tabOpen('etasks') : u.sys ? !['orgs', 'server', 'trials'].includes(v) : ipMode() ? !ipNav().includes(v) : transMode() ? !transNav().includes(v) || (VIEW_KEY[v] && !['stock', 'transport'].includes(v) && !tabOpen(VIEW_KEY[v].split(':')[0])) : ['tor', 'disp', 'tmine', 'trep'].includes(v) ? true : !reqMode() && VIEW_KEY[v] && !tabOpen(VIEW_KEY[v].split(':')[0]) ? true : reqMode() ? !(['req', 'reqdocs'].includes(v) || (v === 'reqeq' && isExec()) || (v === 'users' && u.role === 'admin')) : ['req', 'reqeq', 'reqdocs'].includes(v) ? true : isWorker() ? !['wwork', 'wdone', 'wover', 'checks', 'trips', 'refs', 'prodscr'].includes(v) : ['wwork', 'wdone', 'mytasks', 'wover', 'jobs', 'map', 'orgs', 'server', 'trials', ...IP_VIEWS].includes(v) || (v === 'users' && u.role !== 'admin') || (v === 'notes' && isWorker()) || (v === 'wo' && !(isHead() || u.role === 'accountant')) || (['staff', 'staffp', 'transport', 'tparts'].includes(v) && !isHead()) || ['staff', 'staffp', 'checks', 'trips', 'devs', 'cps'].includes(v); });
+    a.hidden = v === 'msgs' ? !!u.sys || !tabOpen('msgs') : v === 'mail' ? !!u.sys || !tabOpen('mail') : v === 'preq' ? !!u.sys || reqMode() || ipMode() || u.role === 'contractor' || !tabOpen('preq') : v === 'etasks' ? !!u.sys || ipMode() || reqMode() || !isHead() || isWorker() || !tabOpen('etasks') : u.sys ? !['orgs', 'server', 'trials'].includes(v) : ipMode() ? !ipNav().includes(v) : transMode() ? !transNav().includes(v) || (VIEW_KEY[v] && !['stock', 'transport'].includes(v) && !tabOpen(VIEW_KEY[v].split(':')[0])) : ['tor', 'disp', 'tmine', 'trep'].includes(v) ? true : !reqMode() && VIEW_KEY[v] && !tabOpen(VIEW_KEY[v].split(':')[0]) ? true : reqMode() ? !(['req', 'reqdocs'].includes(v) || (v === 'reqeq' && isExec()) || (v === 'users' && u.role === 'admin')) : ['req', 'reqeq', 'reqdocs'].includes(v) ? true : isWorker() ? !['wwork', 'wdone', 'wover', 'checks', 'trips', 'refs', 'prodscr'].includes(v) : ['wwork', 'wdone', 'mytasks', 'wover', 'jobs', 'map', 'orgs', 'server', 'trials', ...IP_VIEWS].includes(v) || (v === 'users' && u.role !== 'admin') || (v === 'notes' && isWorker()) || (v === 'wo' && !(isHead() || u.role === 'accountant')) || (['staff', 'staffp', 'transport', 'tparts'].includes(v) && !isHead()) || ['staff', 'staffp', 'checks', 'trips', 'devs', 'cps'].includes(v); });
   ['orgsTab', 'serverTab', 'trialsTab'].forEach(id => { const t = $(id); if (t && !u.sys) t.hidden = true; });   // the tabs of the system administrator — only his
   // «Планирование и аналитика» and «Задачи» lead to their first open sub-tab
   if (transMode() && !isWorker()) { const st = document.querySelector('#views a[data-v=stock]'); if (st) st.href = '#cps'; }
