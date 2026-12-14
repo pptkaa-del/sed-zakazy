@@ -2180,6 +2180,8 @@ function render(){
   $('payBadge').hidden = !n; $('payBadge').textContent = n;
   const V = $('view');
   const onMap = ui.view === 'map', onDt = ui.view === 'dt', onW = ui.view === 'wwork' || ui.view === 'wdone';
+  if (onDt && ui.dtPrevView !== 'dt') ui.dtFull = true;   // «Карта объектов» always opens on the whole screen
+  ui.dtPrevView = ui.view;
   V.hidden = onMap || onDt || onW; $('mapView').hidden = !onMap; $('dtView').hidden = !onDt; $('wView').hidden = !onW; document.body.classList.toggle('dtfull-on', onDt && !!ui.dtFull);
   if (mode === 'loading') { V.hidden = false; $('mapView').hidden = true; $('dtView').hidden = true; $('wView').hidden = true; V.innerHTML = `<div class="empty"><h3>Загружаем данные…</h3>Подключаемся к общему хранилищу.</div>`; return; }
   const changed = lastView !== ui.view || ui.animNext; lastView = ui.view; ui.animNext = false;
