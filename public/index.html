@@ -1557,6 +1557,13 @@ body.feed-over .feed{width:min(340px,88vw);z-index:19;box-shadow:-8px 0 30px rgb
 body:has(#w98bar:not([hidden])) .feed{bottom:30px}
 body.dtfull-on .feed,body.dtfull-on .feed-tab{display:none}body.dtfull-on.feed-on{padding-right:0}
 @media print{.feed,.feed-tab{display:none !important}body.feed-on{padding-right:0}}
+/* «Новое» с последнего просмотра */
+.nwb{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:#2563EB;color:#fff;font-size:11px;font-weight:700;line-height:1.5;vertical-align:middle;white-space:nowrap}
+.nwrow{background:color-mix(in srgb,#2563EB 9%,var(--sheet)) !important;box-shadow:inset 4px 0 0 #2563EB}
+tr.nwrow td{background:color-mix(in srgb,#2563EB 9%,var(--sheet))}tr.nwrow td:first-child{box-shadow:inset 4px 0 0 #2563EB}
+.nwrow::after{content:"новое";position:absolute;top:6px;right:8px;font-size:10.5px;font-weight:700;color:#fff;background:#2563EB;border-radius:999px;padding:0 7px;line-height:1.6;pointer-events:none}
+.irow.nwrow,.incrow.nwrow,.ckcard.nwrow,.worow.nwrow,.wjr.nwrow,.memo.nwrow{position:relative}
+.wjr.nwrow::after{top:4px;right:6px}
 </style>
 </head>
 <body>
@@ -2189,7 +2196,7 @@ function vIpBuy(){
     <div class="toolbar" style="margin-top:12px"><span data-keep style="display:contents"><input class="in" id="ipb-q" type="search" value="${esc(ui.ipbQ || '')}" placeholder="Поиск: позиция, работа" style="flex:1 1 220px"></span>
       <div class="seg">${[['all', `Все ${IPB.length}`], ['new', `Не куплено ${n('new')}`], ['bought', `Куплено ${n('bought')}`]].map(([k, l]) => `<button data-act="ipbF" data-id="${k}" class="${F === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
     ${L.length ? `<div class="tblwrap card" style="padding:0"><table class="comp"><thead><tr><th>№</th><th>Наименование</th><th>Для</th><th class="r">Кол-во</th><th>Ед.</th><th class="r" title="Минимальная стоимость за единицу">Мин. цена за ед., ₽</th><th class="r">Сумма, ₽</th><th>Статус</th><th></th></tr></thead><tbody>
-      ${L.map(x => `<tr><td class="mono dim">${x.no}</td><td>${esc(x.name)}${x.note ? `<small class="dim" style="display:block">${esc(x.note)}</small>` : ''}</td><td>${esc(ipbFor(x.for))}</td><td class="r mono">${fmtQty(x.qty)}</td><td>${esc(x.unit || 'шт')}</td><td class="r mono">${money(x.price)}</td><td class="r mono">${money(sum(x))}</td>
+      ${L.map(x => `<tr class="${nwc('ipbuy', x.at, x.by)}"><td class="mono dim">${x.no}</td><td>${esc(x.name)}${x.note ? `<small class="dim" style="display:block">${esc(x.note)}</small>` : ''}</td><td>${esc(ipbFor(x.for))}</td><td class="r mono">${fmtQty(x.qty)}</td><td>${esc(x.unit || 'шт')}</td><td class="r mono">${money(x.price)}</td><td class="r mono">${money(sum(x))}</td>
         <td>${x.status === 'bought' ? `<span class="chip c-ok">Куплено</span><small class="dim" style="display:block">${esc(who(x.boughtBy))}, ${esc(fmtDT(x.boughtAt))} · на бух. склад${x.stockNew ? ', новая позиция' : ''}</small>` : '<span class="chip c-warn">Не куплено</span>'}</td>
         <td class="nowrap">${ipbAcc() ? (x.status === 'bought' ? armBtn('ipbu:' + x.id, '↩ Не куплено', 'ipbUnbought', x.id, 'btn sm') : `<button class="btn sm primary" data-act="ipbBought" data-id="${x.id}">✓ Куплено</button>`) : ''} ${x.status !== 'bought' || isAdmin() ? armBtn('ipbd:' + x.id, '✕', 'ipbDel', x.id, 'btn sm ghost') : ''}</td></tr>`).join('')}
       <tr><td colspan="6" class="r"><b>Итого</b></td><td class="r mono"><b>${money(L.reduce((a, x) => a + sum(x), 0))}</b></td><td colspan="2"></td></tr></tbody></table></div>`
@@ -2222,6 +2229,7 @@ setInterval(() => { if (document.documentElement.dataset.theme === 'w98') w98Upd
 // the taskbar follows the login and the logout (the window of the program is shown or hidden)
 new MutationObserver(() => w98Update()).observe(document.getElementById('app') || document.body, { attributes: true, attributeFilter: ['hidden'] });
 function render(){
+  queueMicrotask(nwPaint);
   if (document.activeElement?.closest('[data-keep]')) { pending = true; return; }
   pending = false;
   const navV = inStockGroup(ui.view) ? 'stock' : PLAN_VIEWS.includes(ui.view) ? 'plan' : ui.view === 'devs' && !isWorker() ? 'notes' : ADMIN_VIEWS.includes(ui.view) ? 'users' : TR_VIEWS.includes(ui.view) ? 'transport' : REF_VIEWS.includes(ui.view) ? 'refs' : ui.view;
@@ -2761,12 +2769,12 @@ function vIncomes(q){
   if (!L.length) return top + `<div class="empty"><h3>${q ? 'Ничего не найдено' : 'Приходов пока нет'}</h3>Приход делается на основании накладной: «+ Приход по накладной» или «Оприходовать на склад» у счёта со строками товаров.</div>`;
   return top + `<section class="card" style="padding:0;overflow:hidden">${L.map(x => {
     if (x.kind === 'rc') { const r = x.r, o = ord(r.orderId);
-      return `<div class="incrow click" data-act="openReceipt" data-id="${r.id}" role="button" tabindex="0">
+      return `<div class="incrow click${nwc('inc', r.at, r.by)}" data-act="openReceipt" data-id="${r.id}" role="button" tabindex="0">
       <div><b>Накладная № ${esc(r.number || '—')}${r.date ? ' от ' + fmtD(r.date) : ''}</b><small>${esc(r.supplier || '')}${o ? ' · ' + esc(ordName(o)) : ''}</small></div>
       <div class="dim">${(r.lines || []).length} стр.</div>
       <div><span class="chip c-ok">Оприходован ${esc(fmtD(r.at.slice(0, 10)))}</span></div><div class="acts">${dl1c(`/api/receipts/${r.id}/receipt.xlsx`)}</div></div>`; }
     const i = x.i, o = ord(i.orderId), st = incState(i), n = (i.income ? i.income.lines : i.items).length, wb = i.income?.waybill;
-    return `<div class="incrow click" data-act="openIncome" data-id="${i.id}" role="button" tabindex="0">
+    return `<div class="incrow click${i.income ? nwc('inc', i.income.at, i.income.by) : nwc('inc', i.createdAt, i.createdBy)}" data-act="openIncome" data-id="${i.id}" role="button" tabindex="0">
       <div><b>${(i.income?.parts || []).filter(x => x.waybill).length > 1 ? `Накладные № ${esc(i.income.parts.filter(x => x.waybill).map(x => x.waybill.number || '—').join(', '))}` : wb ? `Накладная № ${esc(wb.number || '—')}${wb.date ? ' от ' + fmtD(wb.date) : ''}` : `Счёт № ${esc(i.number)} от ${fmtD(i.date)}`}</b><small>${esc(i.supplier)}${wb ? ` · счёт № ${esc(i.number)}` : ''}${i.income?.edo ? ' · документы в ЭДО' : ''}${o ? ' · ' + esc(ordName(o)) : ''}</small></div>
       <div class="dim">${n} стр. · ${money(i.amount)}</div>
       <div>${st === 'done' ? `<span class="chip c-ok">Оприходован ${esc(fmtD(i.income.at.slice(0, 10)))}</span>` : st === 'part' ? `<span class="chip c-warn">Ожидает накладную на остаток</span><small class="dim" style="display:block">${incPartTxt(i)}</small>` : '<span class="chip c-warn">Ожидает накладную</span>'}</div>
@@ -3451,7 +3459,7 @@ function invRow(i, withPay){
   const seenNote = !i.file ? '' : i.seenAt
     ? `<span class="seen" title="Бухгалтер скачал ${esc(fmtDT(i.seenAt))} · ${esc(who(i.seenBy))}">✓ скачан ${esc(fmtDT(i.seenAt).slice(0,5))}</span>`
     : i.status === 'topay' ? (isAccountant() ? '<span class="chip c-info">новый</span>' : '<span class="unseen-note">не скачан</span>') : '';
-  return `<div class="irow ${isAccountant() && unseen(i) ? 'unseen' : ''}" data-act="openInvoice" data-id="${i.id}" role="button" tabindex="0">
+  return `<div class="irow ${isAccountant() && unseen(i) ? 'unseen' : ''}${nwc('pay', i.createdAt, i.createdBy)}" data-act="openInvoice" data-id="${i.id}" role="button" tabindex="0">
     <span class="ist"><span class="chip ${cc}">${cl}</span></span>
     <span class="inum"><b>№ <span class="mono">${esc(i.number)}</span></b><small>от ${fmtD(i.date)}</small></span>
     <span class="isup"><b>${esc(i.supplier)}${exTag(i)}</b><small>${i.forNote ? esc('для: ' + i.forNote) + (i.purpose ? ' · ' : '') : ''}${esc(i.purpose||'')}${!withPay||!o?'':''}</small></span>
@@ -4686,7 +4694,7 @@ function wlRow(j, t){
   const left = j.due && j.status !== 'done' ? Math.round((Date.parse(j.due) - Date.parse(today())) / 864e5) : null;
   // a click opens the card of the work as a window over the list — everything is seen and changed there
   const tree = t?.kids ? `data-act="wlTree" data-id="${j.id}" role="button" tabindex="0" aria-expanded="${!!t.open}" title="${t.open ? 'Свернуть' : 'Раскрыть'} дополнительные задачи"` : '';
-  return `<div class="wjr click ${t?.sub ? 'wsub' + (t.last ? ' wsub-last' : '') : ''} ${t?.kids ? 'wtree' + (t.open ? ' wtree-open' : '') : ''}" data-act="openJob" data-id="${j.id}" role="button" tabindex="0" title="Открыть работу">
+  return `<div class="wjr click${nwc('works', j.createdAt, j.createdBy)} ${t?.sub ? 'wsub' + (t.last ? ' wsub-last' : '') : ''} ${t?.kids ? 'wtree' + (t.open ? ' wtree-open' : '') : ''}" data-act="openJob" data-id="${j.id}" role="button" tabindex="0" title="Открыть работу">
     <div class="wl-name ${jobPrio(j) ? 'isprio' : ''}" ${tree}>${t?.kids ? `<span class="wtr-arr" aria-hidden="true">${t.open ? '▾' : '▸'}</span>` : ''}${t?.sub ? '<span class="wtr-sub" aria-hidden="true">↳</span>' : ''}${prioMark(j)}<span class="chip ${WORK_CHIP[j.kind || 'mount']}">${esc(WORK_KIND[j.kind || 'mount'])}</span><b>${t?.main ? 'Основная задача' : esc(j.title)}${j.kind === 'prod' && j.qty ? ` <span class="wlqty">· ${fmtQty(j.qty)} шт</span>` : ''}</b><small>${t?.main ? '' : t?.sub ? '<span class="wtr-tag">дополнительная задача</span> · ' : ''}${t?.main ? '' : cp ? esc(cp.name) : 'контрагент не указан'}${jgOf(j.groupId) && ui.wlByGroup === false && !t?.main ? ` · 📁 ${esc(jgOf(j.groupId).name)}` : ''}${t?.kids && !t.open ? ` · <span class="wtr-n">＋ ${t.kids} ${plural(t.kids, 'дополнительная задача', 'дополнительные задачи', 'дополнительных задач')}</span>` : ''}${par && !t?.sub ? ` · ↳ доп. задача к «${esc(par.title)}»` : ''}</small></div>
     <div class="wl-happen wl-ed" data-l="Что происходит" data-act="wlCell" ${canEdit() ? edAttr('jobs', j.id, 'happening', true) : ''}>${j.happening ? esc(j.happening) : '<span class="dim">—</span>'}</div>
     <div class="wl-list wl-ed" data-l="Сделать" data-act="wlCell" ${mayEditJob(j) || onJob(j) ? `data-wlist="${j.id}|todo" title="Дважды щёлкните, чтобы изменить или добавить пункт"` : ''}>${wlBrief(j.todo, 'сделано')}</div>
@@ -6882,9 +6890,10 @@ function ckPhotos(){
     <label class="phdrop" style="flex:1 1 240px"><input type="file" accept="image/*" data-up="ckFile" multiple hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg><span><b>${(ui.ckFiles || []).length ? 'Добавить ещё фото' : 'Сфотографировать или выбрать чек'}</b><small>Фото или картинка чека — поля заполнятся сами</small></span></label></div>
     <small class="ckocr" id="ck-ocr">${ui.ckOcr || ''}</small>`;
 }
+function ckNw(k){ const n = CHECKS.filter(x => x.kind === k && nwIs('checks', x.at, x.by)).length; return n ? ` <span class="nwb">${n} нов.</span>` : ''; }
 function vChecks(){
   const tab = ui.ckTab || 'fuel', mine = ckSeeAll() && ui.ckWho !== 'me' ? CHECKS : CHECKS.filter(x => x.by === me.id);
-  const tabs = `<div class="seg ntabs" role="tablist"><button role="tab" data-act="ckTab" data-id="fuel" class="${tab === 'fuel' ? 'on' : ''}">⛽ Заправка</button><button role="tab" data-act="ckTab" data-id="buy" class="${tab === 'buy' ? 'on' : ''}">🧾 Чек за покупку</button></div>`;
+  const tabs = `<div class="seg ntabs" role="tablist"><button role="tab" data-act="ckTab" data-id="fuel" class="${tab === 'fuel' ? 'on' : ''}">⛽ Заправка${ckNw('fuel')}</button><button role="tab" data-act="ckTab" data-id="buy" class="${tab === 'buy' ? 'on' : ''}">🧾 Чек за покупку${ckNw('buy')}</button></div>`;
   const jobs = S.jobs.filter(j => j.status !== 'done').sort((a, b) => jobNo(b) - jobNo(a));
   const form = tab === 'fuel' ? `<section class="card ckform" data-keep>
       <h3>Заправка</h3>${ckPhotos()}
@@ -6910,7 +6919,7 @@ function vChecks(){
   const total = L.reduce((a, x) => a + (x.sum || 0), 0);
   const list = `<div class="toolbar" style="margin-top:16px"><h3 style="margin:0">${ckSeeAll() && ui.ckWho !== 'me' ? 'Все чеки' : 'Мои чеки'} <span class="dim">${L.length}${total ? ' · ' + ckMoney(total) + ' ₽' : ''}</span></h3>
       ${ckSeeAll() ? `<div class="seg"><button data-act="ckWho" data-id="all" class="${ui.ckWho !== 'me' ? 'on' : ''}">Все</button><button data-act="ckWho" data-id="me" class="${ui.ckWho === 'me' ? 'on' : ''}">Мои</button></div>` : ''}</div>
-    ${L.length ? `<div class="cklist">${L.map(x => `<div class="card ckcard">
+    ${L.length ? `<div class="cklist">${L.map(x => `<div class="card ckcard${nwc('checks', x.at, x.by)}">
       <div class="ckph">${(x.files || []).map(f => `<a href="/files/${esc(f.id)}" target="_blank" rel="noopener"><img src="/files/${esc(f.id)}" alt="Чек" loading="lazy"></a>`).join('')}</div>
       <div class="ckb"><div class="row-g" style="justify-content:space-between"><b>${fmtD(x.date)}${x.sum != null ? ' · ' + ckMoney(x.sum) + ' ₽' : ''}</b>${x.by === me.id || isHead() ? armBtn('ckd:' + x.id, '✕', 'ckDel', x.id, 'btn sm ghost') : ''}</div>
         ${x.kind === 'fuel' ? `<div>⛽ ${esc(vehLabel(x.vehicleId))}${x.liters ? ` · ${String(x.liters).replace('.', ',')} л` : ''}</div>`
@@ -7876,7 +7885,7 @@ function vPreq(){
     const btn = (st, l, cls = '') => `<button class="btn sm ${cls}" data-pr="st" data-id="${x.id}" data-st="${st}">${l}</button>`;
     const acts = PRQ_MAN ? ({ new: btn('ok', '✓ Согласовать', 'ok') + btn('no', '✕ Отклонить'), ok: btn('order', '🛒 Заказана', 'primary') + btn('new', '↩ В новые'), order: btn('done', '📦 Получена', 'ok') + btn('ok', '↩ Согласована'), done: btn('order', '↩ Не получена'), no: btn('new', '↩ Вернуть в новые'), cancel: btn('new', '↩ Восстановить') })[x.status]
       : own ? ({ new: btn('cancel', 'Отменить заявку'), cancel: btn('new', '↩ Восстановить') })[x.status] || '' : '';
-    return `<li class="memo prq ${x.status} ${x.urgent && !['done', 'no', 'cancel'].includes(x.status) ? 'urgent' : ''} ${own && x.unseen ? 'unseen' : ''}" data-prid="${x.id}">
+    return `<li class="memo prq${nwc('preq', x.at, x.by)} ${x.status} ${x.urgent && !['done', 'no', 'cancel'].includes(x.status) ? 'urgent' : ''} ${own && x.unseen ? 'unseen' : ''}" data-prid="${x.id}">
       <div class="prq-h"><b>Заявка № ${x.no}</b> <span class="chip ${PR_CHIP[x.status]}">${PR_ST[x.status]}</span>${x.urgent ? ' <span class="chip c-bad">Срочно</span>' : ''}${x.need ? ` <span class="${prLate(x) ? 'bad-t' : 'dim'}">нужно к ${fmtD(x.need)}${prLate(x) ? ' · просрочено' : ''}</span>` : ''}
         <span class="prq-who dim">${esc(who(x.by))} · ${esc(fmtDT(x.at))}</span></div>
       ${x.for ? `<div class="dim">Для: ${esc(prFor(x.for))}</div>` : ''}
@@ -8006,6 +8015,39 @@ document.addEventListener('click', e => { const t = e.target.closest?.('[data-fe
 document.addEventListener('change', e => { if (e.target.id === 'feed-nomine') { feedLS('sed-feed-nomine', e.target.checked ? '1' : '0'); feedRender(); } });
 addEventListener('resize', () => { if ($('feed')) feedPaint(); });
 document.addEventListener('pointerdown', e => { if (ui.feedOpen && document.body.classList.contains('feed-over') && !e.target.closest?.('#feed,#feedTab')) { ui.feedOpen = false; feedPaint(); } });
+/* ===== «Новое»: что внесли другие после последнего просмотра раздела — подсвечено, пока пользователь не откроет раздел;
+   на вкладках — «N нов.» ===== */
+let NWS = null, NW_CUR = null; const NWSNAP = {};
+const NW_ITEMS = {
+  pay: () => S.invoices.map(i => [i.createdAt, i.createdBy]),
+  inc: () => S.invoices.filter(i => incState(i)).map(i => i.income ? [i.income.at, i.income.by] : [i.createdAt, i.createdBy]).concat(S.receipts.map(r => [r.at, r.by])),
+  checks: () => CHECKS.map(x => [x.at, x.by]),
+  trips: () => TRIPS.map(x => [x.at, x.by]),
+  ipbuy: () => (IPB || []).map(x => [x.at, x.by]),
+  wo: () => [...S.jobs, ...S.orders].filter(x => x.woReady).map(x => [x.woReady.at, x.woReady.by]),
+  notes: () => NOTES.filter(n => n.type === 'shared').map(n => [n.at, n.by]),
+  works: () => S.jobs.map(j => [j.createdAt, j.createdBy]),
+  preq: () => (PRQ || []).map(x => [x.at, x.by]),
+};
+const NW_TAB = { pay: 'a[href="#pay"]', inc: 'a[href="#inc"]', checks: '.stabs a[href="#checks"]', trips: '.stabs a[href="#trips"]', ipbuy: 'a[href="#ipbuy"]', wo: 'a[href="#wo"]', notes: '#notesTab', works: '#views a[data-v=works]', preq: '#preqTab' };
+const NW_STOCK = ['pay', 'inc', 'checks', 'trips', 'ipbuy', 'wo'];
+const nwThr = (sec, snap) => !NWS ? null : (snap && NWSNAP[sec]) || NWS.secs[sec] || NWS.init;
+const nwIs = (sec, at, by) => { const t = nwThr(sec, true); return !!(t && at && by && me && by !== me.id && at > t); };
+const nwc = (sec, at, by) => nwIs(sec, at, by) ? ' nwrow' : '';
+const nwOk = sec => sec === 'wo' ? canWo() : sec === 'notes' ? !$('notesTab')?.hidden : sec === 'preq' ? !$('preqTab')?.hidden : sec === 'works' ? !$('views')?.querySelector('a[data-v=works]')?.hidden : viewOk(sec);
+function nwCount(sec){ if (!NWS || !me || sec === NW_CUR || !nwOk(sec)) return 0; const t = nwThr(sec, false); try { return NW_ITEMS[sec]().filter(([at, by]) => at && by && by !== me.id && at > t).length; } catch(e) { return 0; } }
+function nwPaint(){ if (!NWS || !me) return; const C = {};
+  for (const sec of Object.keys(NW_ITEMS)) C[sec] = nwCount(sec);
+  const put = (a, n, title) => { if (!a) return; let b = a.querySelector(':scope > .nwb'); if (!n) { b?.remove(); return; } if (!b) { b = document.createElement('span'); b.className = 'nwb'; a.appendChild(b); } b.textContent = n > 99 ? '99+ нов.' : n + ' нов.'; b.title = title; };
+  for (const [sec, sel] of Object.entries(NW_TAB)) document.querySelectorAll(sel).forEach(a => { if (a.closest('#views') && NW_STOCK.includes(sec)) return; put(a, C[sec], 'Новое с вашего последнего просмотра'); });
+  put($('views')?.querySelector('a[data-v=stock]'), NW_STOCK.reduce((s2, k) => s2 + C[k], 0), 'Новое в «Учётке» с вашего последнего просмотра'); }
+// the user opens a section: what is new stays highlighted during this visit; the section counts as seen
+function nwEnter(v){
+  if (NW_CUR && NW_CUR !== v) { const old = NW_CUR; delete NWSNAP[old]; api('POST', '/api/seensec', { sec: old }).then(r => { if (NWS) NWS.secs = r.secs; nwPaint(); }).catch(() => {}); }
+  NW_CUR = NW_ITEMS[v] ? v : null; if (!NWS || !NW_CUR) return nwPaint();
+  if (!(v in NWSNAP)) { NWSNAP[v] = NWS.secs[v] || NWS.init; api('POST', '/api/seensec', { sec: v }).then(r => { NWS.secs = r.secs; nwPaint(); }).catch(() => {}); }
+}
+async function nwLoad(){ if (!me || me.sys || reqMode()) return; try { NWS = await api('GET', '/api/seensec'); } catch(e) { return; } nwEnter(ui.view); render(); }
 const MODULES = [['match', '🎯', 'Поиск совпадений', 'Вставьте список номеров в столбик и сканируйте — при совпадении экран становится красным.'], ['snmap', '🔗', 'Этикетки для модемов', 'IMEI и SN устройства со сканера, ICCID сим-карты и IP-адрес — в одной таблице; этикетки с QR-кодом, Excel, JSON и доступ для другого сервера.'], ['d2', '📥', 'Отчёты из Д2', 'Загрузите таблицу отчётов из Д2 — точки со статусом «Работы приняты» или «Заявка закрыта» отмечаются выполненными сотрудником бригады, с датой и временем отчёта.'], ['akb', '🔋', 'Жизнь АКБ', 'Серийный номер АКБ со сканера, дата и комментарий — таблица всех записей и история каждого аккумулятора.'], ['offmod', '📵', 'Модемы не на связи', 'Номер точки, SN модема, IP-адрес, отметки «ping» и «данные в систему», комментарий — таблица с правкой по двойному щелчку.']];
 const MOD_VIEWS = MODULES.map(m => m[0]);
 /* ===== «Поиск совпадений»: the list of numbers (one in a line) is kept in the browser; every scan is looked for in it — a match turns the screen red ===== */
@@ -8752,7 +8794,7 @@ function vTrips(){
       <select class="f" id="tp-fjob" aria-label="Работа"><option value="">${transMode() ? 'Все заказы' : 'Все работы'}</option>${(transMode() ? TORDERS.slice().sort((a, b) => b.no - a.no).map(o => [o.id, `Заказ № ${o.no} · ${o.clientName}`]) : S.jobs.slice().sort((a, b) => jobNo(b) - jobNo(a)).map(j => [j.id, j.title])).map(([id, l]) => `<option value="${id}" ${ui.tpFJob === id ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
       <select class="f" id="tp-fwho" aria-label="Сотрудник"><option value="">Все сотрудники</option>${authors.map(id => `<option value="${id}" ${ui.tpFWho === id ? 'selected' : ''}>${esc(who(id))}</option>`).join('')}</select></div>`
     : `<h3 style="margin:16px 0 8px">Мои путевые листы <span class="dim">${L.length}</span></h3>`;
-  const list = L.length ? `<div class="cklist">${L.map(x => { const j = jobOf(x.jobId); return `<div class="card ckcard">
+  const list = L.length ? `<div class="cklist">${L.map(x => { const j = jobOf(x.jobId); return `<div class="card ckcard${nwc('trips', x.at, x.by)}">
       <div class="ckph">${(x.files || []).map(f => /^image\//.test(f.type || '') ? `<a href="/files/${esc(f.id)}" target="_blank" rel="noopener"><img src="/files/${esc(f.id)}" alt="Путевой лист" loading="lazy"></a>` : `<a href="/files/${esc(f.id)}" target="_blank" rel="noopener" class="chip c-mute">📄 ${esc(f.name)}</a>`).join('')}</div>
       <div class="ckb"><div class="row-g" style="justify-content:space-between"><b>${fmtD(x.date)}</b>${x.by === me.id || isHead() ? armBtn('tpd:' + x.id, '✕', 'tpDel', x.id, 'btn sm ghost') : ''}</div>
         <div>${x.orderId ? '🚚' : '🏗'} ${tripRef(x) ? esc(tripRef(x)) : `<span class="dim">${x.orderId ? 'заказ удалён' : 'работа удалена'}</span>`}</div>
@@ -9252,7 +9294,7 @@ function vWoList(){
   const head = `<div class="toolbar"><div class="seg">${(canEdit() ? [['all', 'Все'], ['ready', 'Готовы к выгрузке'], ['open', 'Не готовы']] : [['all', 'Готовые к выгрузке']]).map(([k, l]) => `<button data-act="woF" data-id="${k}" class="${f === k ? 'on' : ''}">${l}</button>`).join('')}</div>
     <span class="dim">Списки строятся по бухгалтерским остаткам${META.acct ? ' (загружены ' + esc(fmtDT(META.acct.at)) + ')' : ''}.</span></div>`;
   if (!rows.length) return head + `<div class="empty"><h3>Списков для списания нет</h3>${canEdit() ? 'Список для списания делается на весь объём работы или производства — «Список для списания» в карточке.' : 'Здесь появляются списки, отмеченные «Готов к выгрузке».'}</div>`;
-  return head + `<section class="card" style="padding:0;overflow:hidden">${rows.map(r => `<div class="worow">
+  return head + `<section class="card" style="padding:0;overflow:hidden">${rows.map(r => `<div class="worow${r.src.woReady ? nwc('wo', r.src.woReady.at, r.src.woReady.by) : ''}">
       <div><span class="chip ${r.col === 'jobs' ? 'c-info' : 'c-mute'}">${r.kind}</span> <b>${esc(r.title)}</b>${woFullOn(r.src) ? ' <span class="chip c-info">на весь объём</span>' : ''}${r.sub ? `<small class="dim">${esc(r.sub)}</small>` : ''}</div>
       <div><small class="dim">позиций</small>${r.n}</div>
       <div>${r.src.woReady ? `<span class="chip c-ok">Готов к выгрузке</span><small class="dim">${esc(fmtDT(r.src.woReady.at))} · ${esc(who(r.src.woReady.by))}</small>` : r.src.writeoff ? `<span class="chip c-info">Сохранён, не готов</span><small class="dim">${esc(fmtDT(r.src.writeoff.at))} · ${esc(who(r.src.writeoff.by))}</small>` : r.bad ? `<span class="chip c-bad">Не хватает: ${r.bad}</span>` : '<span class="chip c-warn">Не сохранён</span>'}</div>
@@ -9269,8 +9311,9 @@ function myWorkBox(){
 function notesTabsBar(tab){
   const open = NOTE_TABS.filter(([k]) => can('notes:' + k)).map(([k]) => k);
   const cnt = k => k === 'task' ? NOTES.filter(n => ntype(n) === 'task' && !n.done).length : k === 'shared' ? NOTES.filter(n => ntype(n) === 'shared' && !n.done).length : k === 'devs' ? DEVS.length : k === 'mine' ? myAssignedCount() : 0;
+  const nwN = NOTES.filter(n => n.type === 'shared' && nwIs('notes', n.at, n.by)).length;
   const T = [...NOTE_TABS.filter(([k]) => open.includes(k)), ...(tabOpen('notes') ? [['mine', 'Назначенные мне']] : []), ['cal', '📅 Мой календарь'], ...(can('devs') && !reqMode() ? [['devs', 'Разработки']] : [])];
-  return `<div class="seg ntabs" role="tablist">${T.map(([k, l]) => `<button role="tab" data-act="ntab" data-id="${k}" class="${tab === k ? 'on' : ''}" aria-selected="${tab === k}">${l}${cnt(k) ? ` <span class="dim">${cnt(k)}</span>` : ''}</button>`).join('')}</div>`;
+  return `<div class="seg ntabs" role="tablist">${T.map(([k, l]) => `<button role="tab" data-act="ntab" data-id="${k}" class="${tab === k ? 'on' : ''}" aria-selected="${tab === k}">${l}${cnt(k) ? ` <span class="dim">${cnt(k)}</span>` : ''}${k === 'shared' && nwN ? ` <span class="nwb">${nwN} нов.</span>` : ''}</button>`).join('')}</div>`;
 }
 const NOTE_TABS = [['task', 'Собственные'], ['shared', 'Общие задачи']];
 const ntype = n => n.type || 'task';
@@ -9382,7 +9425,7 @@ function vShared(){
       ${shAssign()}
       <span style="font-size:13px;color:var(--ink-2)">Кто ещё видит и может комментировать</span><div class="tstaff">${pick('sh-users', ui.shUsers || []) || '<span class="dim">Других пользователей нет</span>'}</div>
       <div class="row-g"><button class="btn primary" data-act="sharedAdd">Создать общую задачу</button></div></div>
-    ${L.length ? `<ul class="memo-list">${L.map(n => { const own = n.by === me.id; return `<li class="memo shared ${n.done ? 'done' : ''} ${shLate(n) ? 'late' : ''} ${n.assignee === me.id ? 'tome' : ''}">
+    ${L.length ? `<ul class="memo-list">${L.map(n => { const own = n.by === me.id; return `<li class="memo${nwc('notes', n.at, n.by)} shared ${n.done ? 'done' : ''} ${shLate(n) ? 'late' : ''} ${n.assignee === me.id ? 'tome' : ''}">
       <div class="sh-h"><label class="note-cb"><input type="checkbox" data-note="${esc(n.id)}" ${n.done ? 'checked' : ''} aria-label="Выполнено"></label><div class="memo-t" ${own ? edAttr('notes', n.id, 'text', true) : ''}>${esc(n.text)}</div>${own ? `<button class="btn ghost sm" data-act="noteDel" data-id="${esc(n.id)}" aria-label="Удалить">✕</button>` : ''}</div>
       <small class="dim">Автор: ${esc(who(n.by))} · ${esc(fmtDT(n.at))}${n.done && n.doneAt ? ` · выполнено ${esc(fmtDT(n.doneAt))} (${esc(who(n.doneBy))})` : ''}</small>
       ${own ? shAssign(n) : ''}<div class="sh-meta">${own ? (shLate(n) ? '<span class="chip late">Просрочено</span>' : '') : shMeta(n)}</div>
@@ -13176,6 +13219,7 @@ function route(){
   if (ui.view === 'msgs') msgLoad();
   if (ui.view === 'mail' && ML.acc && !ML.list) mailLoad();
   if (ui.view === 'preq') prLoad(true).then(() => setTimeout(prSeen, 4000));
+  nwEnter(ui.view);
   if (ui.view === 'audit') { AUDIT = null; }
   if (ui.view === 'est') estLoad();
   if (ui.view === 'akb') akbLoad();
@@ -13274,7 +13318,7 @@ function showLogin(){
   setTimeout(() => (setupMode ? $('l-name') : $('l-login')).focus(), 30);
 }
 async function start(u){
-  me = u; setTimeout(feedInit, 0); PREFS = u.prefs || {}; applyPrefs();
+  me = u; setTimeout(feedInit, 0); setTimeout(nwLoad, 300); PREFS = u.prefs || {}; applyPrefs();
   $('uname').textContent = u.name; $('uname2').textContent = u.name; $('urole').textContent = u.roleName + ' · ' + u.login;
   $('uav').textContent = (u.name || u.login).split(/\s+/).filter(Boolean).slice(0,2).map(w => w[0]).join('').toUpperCase();
   $('ubtn').title = u.name + ' — ' + u.roleName;
