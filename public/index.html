@@ -577,7 +577,31 @@ dialog.askdel{border:0;border-radius:12px;padding:0;max-width:min(440px,calc(100
 .ntabs{margin-bottom:14px}.memo-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}.memo{display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid var(--rule);border-radius:12px;background:var(--sheet)}.memo-t{white-space:pre-wrap;overflow-wrap:anywhere}.memo small{display:block}.memo.done .memo-t{text-decoration:line-through;color:var(--ink-2)}
 .shnew{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}.sh-h{display:flex;gap:10px;align-items:flex-start}.sh-h .memo-t{flex:1}.sh-c{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--rule-2);padding-top:8px}.cmt1 div{white-space:pre-wrap}.shedit{display:inline-block}.shedit .tstaff{margin-top:4px}.sh-as .fl{display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--ink-2)}.sh-meta{display:flex;gap:6px;flex-wrap:wrap}.sh-meta:empty{display:none}.sh-meta .chip{font-size:12px;padding:2px 8px;border-radius:10px;background:var(--rule-2)}.sh-meta .chip.mine{background:var(--accent,#1f6feb);color:#fff}.sh-meta .chip.late{background:#d92d20;color:#fff}.memo.shared.late{border-left:3px solid #d92d20}.memo.shared.tome{border-left:3px solid var(--accent,#1f6feb)}
 .drawbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}.dcolors{display:flex;gap:4px}.dcol{width:28px;height:28px;border-radius:50%;border:2px solid var(--rule);background:var(--c);cursor:pointer}.dcol.on{box-shadow:0 0 0 3px var(--stamp)}
-.drawwrap{border:1px solid var(--rule);border-radius:12px;overflow:hidden;background:#fff}#drawc{display:block;width:100%;height:auto;touch-action:none;cursor:crosshair}
+.paint{display:flex;flex-direction:column;border:1px solid #c5cdd8;border-radius:8px;overflow:hidden;background:#f5f6f7;color:#222;font-size:13px}
+.ptfile{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:4px 8px;background:#fff;border-bottom:1px solid #dde2e8}.ptfile .f{max-width:260px}
+.ptsep{width:1px;height:22px;background:#dde2e8;margin:0 4px}
+.ptribbon{display:flex;flex-wrap:wrap;align-items:stretch;background:#f5f6f7;border-bottom:1px solid #c5cdd8;padding:4px 2px 0}
+.ptg{display:flex;flex-direction:column;padding:2px 8px 0;border-right:1px solid #dde2e8}.ptg-b{display:flex;align-items:flex-start;gap:4px;flex:1}.ptg-l{text-align:center;color:#666;font-size:11px;padding:2px 0 3px}
+.ptb{min-width:26px;height:26px;padding:0 5px;border:1px solid transparent;border-radius:3px;background:none;color:#222;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:3px;font:inherit;white-space:nowrap}
+.ptb:hover,.ptbig:hover{background:#e5f1fb;border-color:#cce4f7}.ptb.on,.ptbig.on{background:#cce4f7;border-color:#99c9ef}.ptw{justify-content:flex-start}
+.ptbig{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:54px;height:72px;border:1px solid transparent;border-radius:3px;background:none;color:#222;cursor:pointer;font-size:22px;padding:2px 4px;position:relative}.ptbig span{font-size:12px}
+.ptcol{display:flex;flex-direction:column;gap:1px}.ptgrid3{display:grid;grid-template-columns:repeat(3,28px);gap:2px}.ptgrid3 .ptb{height:28px;font-size:15px}
+.ptshapes{display:grid;grid-template-columns:repeat(7,24px);gap:1px;max-height:76px;overflow-y:auto;background:#fff;border:1px solid #dde2e8;padding:2px}.ptshapes .ptb{min-width:22px;height:22px;padding:0}
+.ptsel{display:flex;align-items:center;gap:4px;font-size:12px}.ptsel select{font:inherit;font-size:12px}
+.ptchk{display:flex;align-items:center;gap:4px;font-size:12px;white-space:nowrap;cursor:pointer}
+.ptsize{height:76px;font:inherit;font-size:12px;width:76px}
+.ptslot{display:flex;flex-direction:column;align-items:center;gap:3px;border:1px solid transparent;border-radius:3px;background:none;padding:3px;cursor:pointer;font-size:11px;color:#222;height:72px;width:48px}.ptslot i{display:block;width:30px;height:30px;border:1px solid #888;box-shadow:inset 0 0 0 2px #fff}.ptslot.on{background:#cce4f7;border-color:#99c9ef}
+.ptpal{display:grid;grid-template-columns:repeat(10,20px);gap:3px;align-content:start}.ptpc{width:20px;height:20px;border:1px solid #888;padding:0;cursor:pointer;box-shadow:inset 0 0 0 1px #fff}.ptpc.empty{background:#fff;border-color:#d0d0d0;box-shadow:none;cursor:default}.ptpc:hover:not(.empty){outline:1px solid #0078d7}
+.ptedit input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.pttext{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:4px 8px;background:#fff8dc;border-bottom:1px solid #e6d9a8}.pttext[hidden]{display:none}.pttext select{font:inherit}
+.ptwork{position:relative;overflow:auto;background:#c8d1dc;padding:6px;height:calc(100vh - 360px);min-height:360px}
+.ptcanv{position:relative;box-shadow:0 1px 4px #0005;background:#fff}.ptcanv canvas{position:absolute;inset:0;width:100%;height:100%;display:block}.ptcanv.pix canvas{image-rendering:pixelated}
+#drawo{touch-action:none}
+.pthandle{position:absolute;right:-7px;bottom:-7px;width:8px;height:8px;background:#fff;border:1px solid #555;cursor:nwse-resize;touch-action:none}
+.pttxt{position:absolute;z-index:3;border:1px dashed #333;padding:0;margin:0;resize:both;overflow:hidden;outline:none;white-space:pre;min-height:1.2em}
+.ptstatus{display:flex;align-items:center;gap:16px;padding:2px 10px;background:#f0f0f0;border-top:1px solid #c5cdd8;font-size:12px;color:#333;min-height:26px}.ptstatus .ptb{height:22px;min-width:22px}#pst-zoom{min-width:42px;text-align:center}
+.ptdlg{border:1px solid #888;border-radius:8px;padding:14px 18px;min-width:300px}.ptdlg h3{margin:0 0 10px}.ptdl{display:flex;gap:12px;flex-wrap:wrap;margin:4px 0}.ptdl label{display:flex;flex-direction:column;gap:2px;font-size:13px}.ptdl label:has(input[type=radio]){flex-direction:row;align-items:center}.ptdl .in{width:110px}
+@media (max-width:700px){.ptwork{height:62vh;min-height:0}.ptg{padding:2px 4px 0}.ptpal{grid-template-columns:repeat(10,18px)}.ptpc{width:18px;height:18px}}
 .shortbox{display:flex;flex-direction:column;gap:6px;margin-bottom:12px;padding:10px 12px;border:1px solid var(--warn);border-radius:10px;background:var(--warn-soft)}.shortbox small{display:block}
 .catlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.catlist li{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;padding:10px 12px;border:1px solid var(--rule);border-radius:10px;background:var(--sheet)}.catlist small{display:block}
 .cpres{display:flex;flex-direction:column;gap:4px;max-height:280px;overflow:auto;margin-top:6px}.cphit{display:flex;justify-content:space-between;gap:10px;align-items:center;text-align:left;padding:8px 10px;border:1px solid var(--rule-2);border-radius:8px;background:var(--sheet);cursor:pointer;font:inherit;color:inherit}.cphit:hover{border-color:var(--stamp)}.cphit small{display:block}.cphit.new{border-style:dashed}
@@ -8942,7 +8966,6 @@ function vShared(){
       : '<div class="empty"><h3>Общих задач пока нет</h3>Создайте задачу, назначьте исполнителя и срок.</div>'}</div>`;
 }
 /* «Рисовалка»: draw, insert a picture, attach the drawing to a note or a task */
-const DRAW = { img: null, undo: [], color: '#111111', width: 4, eraser: false };
 /* where a drawing goes: own tasks, shared tasks, developments, the notes of the personal vault */
 function drTargets(){
   const sel = ui.drawTarget || '', o = (v, l) => `<option value="${esc(v)}" ${sel === v ? 'selected' : ''}>${esc(l)}</option>`, cut = t => (t || '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'без текста';
@@ -8954,38 +8977,299 @@ function drTargets(){
     + (devs.length ? `<optgroup label="Разработки">${devs.map(d => o('d:' + d.id, '№ ' + (d.no || '') + ' · ' + cut(d.name))).join('')}</optgroup>` : '')
     + (vault ? `<optgroup label="Заметки личного хранилища">${o('vn:new', '＋ Новая заметка в хранилище')}${vault.map(x => o('vn:' + x.id, cut(x.title || x.text))).join('')}</optgroup>` : '');
 }
+/* «Рисовалка» — like Paint: the ribbon (Файл, Буфер обмена, Изображение, Инструменты, Кисти, Фигуры, Толщина, Цвета), the canvas with a handle
+   to resize it, the status bar (the cursor, the selection, the size, the zoom). Colour 1 — the left button, colour 2 — the right button;
+   the shapes: the outline is colour 1, the fill is colour 2. The picture is kept in DRAW.img between the visits */
+const DRAW = { img: null, undo: [], redo: [], color: '#000000', color2: '#ffffff', slot: 1, width: 3, tool: 'pencil', prev: 'pencil', shape: 'rect', brush: 'round', outline: 'solid', fill: 'none',
+  zoom: 0, w: 1600, h: 1000, font: 'Arial', fsize: 24, bold: false, italic: false, under: false, tbg: false, transp: false, custom: [] };
+const PT = { sel: null, clip: null, poly: null, curve: null, text: null, air: null, op: null };   // what is going on now (not kept)
+const PT_PAL = ['#000000', '#7f7f7f', '#880015', '#ed1c24', '#ff7f27', '#fff200', '#22b14c', '#00a2e8', '#3f48cc', '#a349a4', '#ffffff', '#c3c3c3', '#b97a57', '#ffaec9', '#ffc90e', '#efe4b0', '#b5e61d', '#99d9ea', '#7092be', '#c8bfe7'];
+const PT_TOOLS = [['select', '⬚', 'Выделение (Ctrl+A — всё)'], ['pencil', '✏️', 'Карандаш'], ['fill', '🪣', 'Заливка цветом'], ['text', 'A', 'Текст'], ['eraser', '▭', 'Ластик (рисует цветом 2)'], ['picker', '💧', 'Палитра — взять цвет с рисунка'], ['zoom', '🔍', 'Масштаб: щелчок — крупнее, правой кнопкой — мельче']];
+const PT_BRUSH = [['round', 'Кисть'], ['square', 'Квадратная кисть'], ['calli', 'Каллиграфическая кисть'], ['air', 'Распылитель'], ['marker', 'Маркер'], ['crayon', 'Мелок']];
+// the shapes in the box 0..1: polygons by points, the rest are drawn by their own code
+const ptReg = (n, r0 = 0) => [...Array(n)].map((_, i) => { const a = -Math.PI / 2 + i * 2 * Math.PI / n; return [.5 + .5 * Math.cos(a), .5 + .5 * Math.sin(a)]; });
+const ptStar = (n, k) => [...Array(n * 2)].map((_, i) => { const a = -Math.PI / 2 + i * Math.PI / n, r = i % 2 ? .5 * k : .5; return [.5 + r * Math.cos(a), .5 + r * Math.sin(a)]; });
+const PT_AR = [[0, .25], [.6, .25], [.6, 0], [1, .5], [.6, 1], [.6, .75], [0, .75]];
+const PT_SH = { line: 'Линия', curve: 'Кривая', poly: 'Многоугольник', rect: 'Прямоугольник', rrect: 'Скруглённый прямоугольник', ellipse: 'Овал', tri: 'Треугольник', rtri: 'Прямоугольный треугольник', diamond: 'Ромб', penta: 'Пятиугольник', hexa: 'Шестиугольник',
+  arR: 'Стрелка вправо', arL: 'Стрелка влево', arU: 'Стрелка вверх', arD: 'Стрелка вниз', star4: 'Звезда (4)', star5: 'Звезда (5)', star6: 'Звезда (6)', heart: 'Сердце', bolt: 'Молния', callout: 'Выноска' };
+const PT_PTS = { tri: [[.5, 0], [1, 1], [0, 1]], rtri: [[0, 0], [0, 1], [1, 1]], diamond: [[.5, 0], [1, .5], [.5, 1], [0, .5]], penta: ptReg(5), hexa: ptReg(6),
+  arR: PT_AR, arL: PT_AR.map(([x, y]) => [1 - x, y]), arU: PT_AR.map(([x, y]) => [y, 1 - x]), arD: PT_AR.map(([x, y]) => [y, x]), star4: ptStar(4, .4), star5: ptStar(5, .38), star6: ptStar(6, .55),
+  bolt: [[.4, 0], [.75, 0], [.55, .38], [.85, .38], [.25, 1], [.42, .55], [.15, .55]], callout: [[0, 0], [1, 0], [1, .7], [.45, .7], [.2, 1], [.25, .7], [0, .7]] };
+function ptShIcon(k){ const s = 16, P = PT_PTS[k], a = 'fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"';
+  const body = P ? `<polygon ${a} points="${P.map(([x, y]) => (1 + x * (s - 2)).toFixed(1) + ',' + (1 + y * (s - 2)).toFixed(1)).join(' ')}"/>`
+    : k === 'line' ? `<line ${a} x1="2" y1="14" x2="14" y2="2"/>` : k === 'curve' ? `<path ${a} d="M2 14Q4 0 14 6"/>` : k === 'poly' ? `<polygon ${a} points="2,6 8,2 14,6 12,14 5,12"/>`
+    : k === 'rect' ? `<rect ${a} x="1.5" y="3" width="13" height="10"/>` : k === 'rrect' ? `<rect ${a} x="1.5" y="3" width="13" height="10" rx="3"/>` : k === 'ellipse' ? `<ellipse ${a} cx="8" cy="8" rx="6.5" ry="5"/>`
+    : `<path ${a} d="M8 14C3 10 1 7.5 1 5a3.5 3.5 0 0 1 7-1 3.5 3.5 0 0 1 7 1c0 2.5-2 5-7 9z"/>`;
+  return `<svg width="16" height="16" viewBox="0 0 16 16">${body}</svg>`; }
+const ptBtn = (attr, on, ic, t, cls = 'ptb') => `<button class="${cls} ${on ? 'on' : ''}" ${attr} title="${esc(t)}" aria-label="${esc(t)}">${ic}</button>`;
+const ptGroup = (label, body, cls = '') => `<div class="ptg ${cls}"><div class="ptg-b">${body}</div><div class="ptg-l">${label}</div></div>`;
 function vDraw(){
   if (!isWorker() && can('refs:vault') && !VAULT && !ui.vLoading) { ui.vLoading = true; loadVault().finally(() => { ui.vLoading = false; }); }
-  return `<div class="drawbar">
-      <div class="dcolors">${['#111111', '#E02424', '#1F6FEB', '#2E9E4F', '#F57C00', '#7B2CBF', '#FFFFFF'].map(c => `<button class="dcol ${DRAW.color === c && !DRAW.eraser ? 'on' : ''}" style="--c:${c}" data-act="drColor" data-id="${c}" aria-label="Цвет ${c}"></button>`).join('')}</div>
-      <select class="f" id="dr-w" aria-label="Толщина">${[2, 4, 8, 16, 28].map(w => `<option value="${w}" ${DRAW.width === w ? 'selected' : ''}>Толщина ${w}</option>`).join('')}</select>
-      <button class="btn sm ${DRAW.eraser ? 'primary' : ''}" data-act="drEraser">Ластик</button><button class="btn sm" data-act="drUndo">↶ Отменить</button><button class="btn sm" data-act="drClear">Очистить</button>
-      <label class="btn sm">Вставить картинку<input type="file" accept="image/*" id="dr-img" hidden></label>
-      <span class="dtsep"></span>
-      ${isWorker() ? '' : `<select class="f" id="dr-target" aria-label="Куда прикрепить">${drTargets()}</select>
-      <button class="btn primary" data-act="drAttach">Прикрепить рисунок</button>`}<button class="btn" data-act="drSave">💾 Скачать PNG</button></div>
-    <div class="drawwrap"><canvas id="drawc" width="1600" height="1000"></canvas></div>`;
+  const D = DRAW, cmd = (c, ic, t, big) => `<button class="${big ? 'ptbig' : 'ptb ptw'}" data-pcmd="${c}" title="${esc(t)}">${ic}${big || ''}</button>`;
+  const file = `<div class="ptfile"><button class="ptb ptw" data-pcmd="new" title="Создать (новый белый лист)">📄 Создать</button><button class="ptb ptw" data-pcmd="open" title="Открыть картинку (размер листа — по картинке)">📂 Открыть</button>
+      <button class="ptb ptw" data-pcmd="save" title="Скачать PNG (Ctrl+S)">💾 PNG</button><button class="ptb ptw" data-pcmd="savejpg" title="Скачать JPG">💾 JPG</button><span class="ptsep"></span>
+      <button class="ptb" data-pcmd="undo" title="Отменить (Ctrl+Z)">↶</button><button class="ptb" data-pcmd="redo" title="Вернуть (Ctrl+Y)">↷</button><span style="flex:1"></span>
+      ${isWorker() ? '' : `<select class="f" id="dr-target" aria-label="Куда прикрепить">${drTargets()}</select><button class="btn sm primary" data-act="drAttach">📎 Прикрепить рисунок</button>`}
+      <input type="file" accept="image/*" id="pt-open" hidden><input type="file" accept="image/*" id="pt-pastef" hidden></div>`;
+  const ribbon = `<div class="ptribbon">
+    ${ptGroup('Буфер обмена', `${cmd('paste', '📋', 'Вставить (Ctrl+V)', '<span>Вставить</span>')}<div class="ptcol">${cmd('cut', '✂️ Вырезать', 'Вырезать выделение (Ctrl+X)')}${cmd('copy', '⧉ Копировать', 'Копировать выделение (Ctrl+C)')}${cmd('pastefile', '🖼 Из файла', 'Вставить картинку из файла как выделение')}</div>`)}
+    ${ptGroup('Изображение', `${ptBtn('data-pt="select"', D.tool === 'select', '⬚<span>Выделить</span>', 'Выделение прямоугольником', 'ptbig')}<div class="ptcol">${cmd('crop', '⌗ Обрезать', 'Обрезать лист по выделению')}${cmd('resize', '⤡ Размер', 'Изменить размер и наклон')}${cmd('canvas', '▢ Холст', 'Размер листа в пикселях')}</div>
+      <div class="ptcol">${cmd('rotR', '↻ 90°', 'Повернуть вправо на 90°')}${cmd('rotL', '↺ 90°', 'Повернуть влево на 90°')}${cmd('rot180', '⟲ 180°', 'Повернуть на 180°')}</div><div class="ptcol">${cmd('flipH', '⇋ Отразить', 'Отразить слева направо')}${cmd('flipV', '⇵ Отразить', 'Отразить сверху вниз')}<label class="ptchk" title="Цвет 2 в выделении становится прозрачным"><input type="checkbox" id="pt-transp" ${D.transp ? 'checked' : ''}> Прозрачное</label></div>`)}
+    ${ptGroup('Инструменты', `<div class="ptgrid3">${PT_TOOLS.filter(t => t[0] !== 'select').map(([k, ic, t]) => ptBtn(`data-pt="${k}"`, D.tool === k, ic, t)).join('')}</div>`)}
+    ${ptGroup('Кисти', `<div class="ptgrid3">${PT_BRUSH.map(([k, t]) => ptBtn(`data-pbrush="${k}"`, D.tool === 'brush' && D.brush === k, ptBrushIc(k), t)).join('')}</div>`)}
+    ${ptGroup('Фигуры', `<div class="ptshapes">${Object.entries(PT_SH).map(([k, t]) => ptBtn(`data-pshape="${k}"`, D.tool === 'shape' && D.shape === k, ptShIcon(k), t)).join('')}</div>
+      <div class="ptcol"><label class="ptsel" title="Контур (цвет 1)">Контур <select id="pt-outline"><option value="solid" ${D.outline === 'solid' ? 'selected' : ''}>сплошной</option><option value="dash" ${D.outline === 'dash' ? 'selected' : ''}>пунктир</option><option value="none" ${D.outline === 'none' ? 'selected' : ''}>нет</option></select></label>
+        <label class="ptsel" title="Заливка (цвет 2)">Заливка <select id="pt-fill"><option value="none" ${D.fill === 'none' ? 'selected' : ''}>нет</option><option value="solid" ${D.fill === 'solid' ? 'selected' : ''}>сплошная</option></select></label></div>`)}
+    ${ptGroup('Толщина', `<select id="pt-size" class="ptsize" size="5" aria-label="Толщина">${[1, 2, 3, 5, 8, 12, 16, 24, 32, 48].map(w => `<option value="${w}" ${D.width === w ? 'selected' : ''}>${w} пкс</option>`).join('')}</select>`)}
+    ${ptGroup('Цвета', `<button class="ptslot ${D.slot === 1 ? 'on' : ''}" data-pslot="1" title="Цвет 1 — левая кнопка мыши, контур фигур, текст"><i style="background:${D.color}" id="pt-c1"></i><span>Цвет 1</span></button>
+      <button class="ptslot ${D.slot === 2 ? 'on' : ''}" data-pslot="2" title="Цвет 2 — правая кнопка мыши, заливка фигур, ластик"><i style="background:${D.color2}" id="pt-c2"></i><span>Цвет 2</span></button>
+      <div class="ptpal">${[...PT_PAL, ...[...Array(10)].map((_, i) => D.custom[i] || '')].map(c => c ? `<button class="ptpc" data-pc="${c}" style="background:${c}" title="${c}: щелчок — в выбранный цвет, правой кнопкой — в цвет 2"></button>` : '<span class="ptpc empty"></span>').join('')}</div>
+      <label class="ptbig ptedit" title="Свой цвет — добавляется в палитру">🎨<span>Изменить цвета</span><input type="color" id="pt-custom" value="${D.slot === 2 ? D.color2 : D.color}"></label>
+      <button class="ptb" data-pcmd="swap" title="Поменять цвета 1 и 2 местами">⇄</button>`)}
+  </div>
+  <div class="pttext" id="pt-textbar" ${D.tool === 'text' ? '' : 'hidden'}><b>Текст:</b><select id="pt-font">${['Arial', 'Times New Roman', 'Courier New', 'Verdana', 'Georgia', 'Tahoma', 'Comic Sans MS', 'Impact'].map(f => `<option ${D.font === f ? 'selected' : ''} style="font-family:'${f}'">${f}</option>`).join('')}</select>
+    <select id="pt-fsize">${[8, 10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 60, 72, 96].map(n => `<option ${D.fsize === n ? 'selected' : ''}>${n}</option>`).join('')}</select>
+    ${ptBtn('data-ptx="bold"', D.bold, '<b>Ж</b>', 'Жирный')}${ptBtn('data-ptx="italic"', D.italic, '<i>К</i>', 'Курсив')}${ptBtn('data-ptx="under"', D.under, '<u>Ч</u>', 'Подчёркнутый')}
+    <label class="ptchk"><input type="checkbox" id="pt-tbg" ${D.tbg ? 'checked' : ''}> Непрозрачный фон (цвет 2)</label><small class="dim">Щёлкните по листу и пишите; щелчок мимо рамки или другой инструмент — текст ложится на рисунок, Esc — отмена.</small></div>`;
+  return `<div class="paint">${file}${ribbon}<div class="ptwork" id="ptwork"><div class="ptcanv" id="ptcanv"><canvas id="drawc"></canvas><canvas id="drawo"></canvas><div class="pthandle" id="pthandle" title="Потяните, чтобы изменить размер листа"></div></div></div>
+    <div class="ptstatus"><span id="pst-pos">✛</span><span id="pst-sel"></span><span id="pst-size">▢ ${D.w} × ${D.h} пкс</span><span style="flex:1"></span>
+      <button class="ptb" data-pcmd="zfit" title="По размеру окна">⤢</button><button class="ptb" data-pcmd="z100" title="100 %">1:1</button><button class="ptb" data-pcmd="zout" title="Мельче">−</button><span id="pst-zoom">100%</span><button class="ptb" data-pcmd="zin" title="Крупнее">+</button></div></div>`;
 }
+function ptBrushIc(k){ const s = { round: '<circle cx="8" cy="8" r="4" fill="currentColor"/>', square: '<rect x="4" y="4" width="8" height="8" fill="currentColor"/>', calli: '<line x1="3" y1="13" x2="13" y2="3" stroke="currentColor" stroke-width="2"/><line x1="5" y1="13" x2="13" y2="5" stroke="currentColor" stroke-width="1"/>',
+  air: [...Array(14)].map((_, i) => `<circle cx="${8 + 5 * Math.cos(i * 2.4) * ((i % 5) / 5 + .2)}" cy="${8 + 5 * Math.sin(i * 2.4) * ((i % 5) / 5 + .2)}" r=".8" fill="currentColor"/>`).join(''), marker: '<path d="M2 11C5 6 9 12 14 5" stroke="currentColor" stroke-opacity=".45" stroke-width="5" fill="none"/>',
+  crayon: '<path d="M2 11C5 6 9 12 14 5" stroke="currentColor" stroke-width="3" stroke-dasharray="1 1.3" fill="none"/>' }[k]; return `<svg width="16" height="16" viewBox="0 0 16 16">${s}</svg>`; }
+/* the canvas: the picture (drawc) and over it the preview (drawo): shapes before the release, the selection with its frame */
 function initDraw(){
-  const c = $('drawc'); if (!c || c._ready) return; c._ready = true;
-  const x = c.getContext('2d');
-  const paintBg = () => { x.fillStyle = '#ffffff'; x.fillRect(0, 0, c.width, c.height); };
-  paintBg();
-  if (DRAW.img) { const im = new Image(); im.onload = () => x.drawImage(im, 0, 0); im.src = DRAW.img; }
-  const pos = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
-  let drawing = false, last = null;
-  c.addEventListener('pointerdown', e => { e.preventDefault(); c.setPointerCapture(e.pointerId); drawing = true; last = pos(e); DRAW.undo.push(c.toDataURL()); if (DRAW.undo.length > 20) DRAW.undo.shift();
-    x.beginPath(); x.fillStyle = DRAW.eraser ? '#ffffff' : DRAW.color; x.arc(last[0], last[1], (DRAW.eraser ? DRAW.width * 3 : DRAW.width) / 2, 0, Math.PI * 2); x.fill(); });
-  c.addEventListener('pointermove', e => { if (!drawing) return; e.preventDefault(); const p = pos(e); x.strokeStyle = DRAW.eraser ? '#ffffff' : DRAW.color; x.lineWidth = DRAW.eraser ? DRAW.width * 3 : DRAW.width; x.lineCap = 'round'; x.lineJoin = 'round';
-    x.beginPath(); x.moveTo(last[0], last[1]); x.lineTo(p[0], p[1]); x.stroke(); last = p; });
-  const end = () => { if (!drawing) return; drawing = false; DRAW.img = c.toDataURL(); };
-  c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end); c.addEventListener('pointerleave', end);
-  c._clear = () => { DRAW.undo.push(c.toDataURL()); paintBg(); DRAW.img = c.toDataURL(); };
-  c._undo = () => { const u = DRAW.undo.pop(); if (!u) return toast('Отменять нечего'); const im = new Image(); im.onload = () => { paintBg(); x.drawImage(im, 0, 0); DRAW.img = c.toDataURL(); }; im.src = u; };
-  c._image = file => { const rd = new FileReader(); rd.onload = () => { const im = new Image(); im.onload = () => { DRAW.undo.push(c.toDataURL()); const k = Math.min(c.width / im.width, c.height / im.height, 1), w = im.width * k, h = im.height * k; x.drawImage(im, (c.width - w) / 2, (c.height - h) / 2, w, h); DRAW.img = c.toDataURL(); toast('Картинка вставлена — можно рисовать поверх'); }; im.src = rd.result; }; rd.readAsDataURL(file); };
+  const c = $('drawc'), o = $('drawo'); if (!c || c._ready) return; c._ready = true;
+  const x = c.getContext('2d', { willReadFrequently: true }), ox = o.getContext('2d'), D = DRAW;
+  c.width = o.width = D.w; c.height = o.height = D.h; x.fillStyle = '#ffffff'; x.fillRect(0, 0, D.w, D.h);
+  Object.assign(PT, { c, x, o, ox, poly: null, curve: null, text: null, op: null }); if (!D.img) PT.sel = null;
+  if (D.img) { const im = new Image(); im.onload = () => { x.drawImage(im, 0, 0); ptOver(); }; im.src = D.img; }
+  if (!D.zoom) D.zoom = ptFitZoom(); ptZoomApply();
+  const pos = e => { const r = c.getBoundingClientRect(); return [Math.floor((e.clientX - r.left) * c.width / r.width), Math.floor((e.clientY - r.top) * c.height / r.height)]; };
+  o.addEventListener('contextmenu', e => e.preventDefault());
+  o.addEventListener('pointerdown', e => { if (e.button > 2 || e.button === 1) return; e.preventDefault(); o.setPointerCapture(e.pointerId); ptDown(pos(e), e); });
+  o.addEventListener('pointermove', e => { const p = pos(e); $('pst-pos').textContent = `✛ ${p[0]}, ${p[1]} пкс`; ptMove(p, e); });
+  o.addEventListener('pointerup', e => ptUp(pos(e), e)); o.addEventListener('pointercancel', e => ptUp(pos(e), e));
+  o.addEventListener('pointerleave', () => { $('pst-pos').textContent = '✛'; });
+  o.addEventListener('dblclick', e => { if (DRAW.tool === 'shape' && DRAW.shape === 'poly' && PT.poly) { ptPolyDone(); } });
+  // the handle at the corner — the size of the sheet
+  const h = $('pthandle'); h.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); h.setPointerCapture(e.pointerId); PT.rs = { x0: e.clientX, y0: e.clientY, w: D.w, h: D.h }; });
+  h.addEventListener('pointermove', e => { if (!PT.rs) return; const z = D.zoom, w = Math.max(1, Math.round(PT.rs.w + (e.clientX - PT.rs.x0) / z)), hh = Math.max(1, Math.round(PT.rs.h + (e.clientY - PT.rs.y0) / z));
+    const cv = $('ptcanv'); cv.style.width = w * z + 'px'; cv.style.height = hh * z + 'px'; $('pst-size').textContent = `▢ ${w} × ${hh} пкс`; PT.rs.nw = w; PT.rs.nh = hh; });
+  h.addEventListener('pointerup', () => { const r = PT.rs; PT.rs = null; if (r && r.nw && (r.nw !== D.w || r.nh !== D.h)) { ptSnap(); ptSetSize(r.nw, r.nh); ptSave(); } else ptZoomApply(); });
+  $('ptwork').addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); ptZoom(e.deltaY < 0 ? 1 : -1); }, { passive: false });
+  ptSync();
 }
+const PT_Z = [.125, .25, .33, .5, .66, .75, 1, 1.5, 2, 3, 4, 6, 8];
+function ptFitZoom(){ const W = $('ptwork'), w = (W?.clientWidth || 900) - 30, h = (W?.clientHeight || 500) - 24; const z = Math.min(1, w / DRAW.w, h / DRAW.h); return Math.max(.1, Math.floor(z * 100) / 100); }
+function ptZoomApply(){ const z = DRAW.zoom, cv = $('ptcanv'); if (!cv) return; cv.style.width = DRAW.w * z + 'px'; cv.style.height = DRAW.h * z + 'px'; cv.classList.toggle('pix', z >= 2);
+  $('pst-zoom').textContent = Math.round(z * 100) + '%'; $('pst-size').textContent = `▢ ${DRAW.w} × ${DRAW.h} пкс`; if (PT.text) ptTextPlace(); }
+function ptZoom(dir, at){ const z = DRAW.zoom, L = dir > 0 ? PT_Z.find(v => v > z + .001) : [...PT_Z].reverse().find(v => v < z - .001); if (!L) return; const w = $('ptwork');
+  const fx = at ? at[0] : null; DRAW.zoom = L; ptZoomApply(); if (at && w) { w.scrollLeft = at[0] * L - w.clientWidth / 2; w.scrollTop = at[1] * L - w.clientHeight / 2; } }
+function ptSync(){ const D = DRAW; document.querySelectorAll('.paint [data-pt]').forEach(b => b.classList.toggle('on', D.tool === b.dataset.pt));
+  document.querySelectorAll('.paint [data-pbrush]').forEach(b => b.classList.toggle('on', D.tool === 'brush' && D.brush === b.dataset.pbrush));
+  document.querySelectorAll('.paint [data-pshape]').forEach(b => b.classList.toggle('on', D.tool === 'shape' && D.shape === b.dataset.pshape));
+  document.querySelectorAll('.paint [data-pslot]').forEach(b => b.classList.toggle('on', Number(b.dataset.pslot) === D.slot));
+  document.querySelectorAll('.paint [data-ptx]').forEach(b => b.classList.toggle('on', !!D[b.dataset.ptx]));
+  const c1 = $('pt-c1'), c2 = $('pt-c2'); if (c1) c1.style.background = D.color; if (c2) c2.style.background = D.color2; const tb = $('pt-textbar'); if (tb) tb.hidden = D.tool !== 'text';
+  const o = $('drawo'); if (o) o.style.cursor = { select: 'crosshair', fill: 'cell', text: 'text', picker: 'copy', zoom: 'zoom-in', eraser: 'cell' }[D.tool] || 'crosshair';
+  const s = $('pst-sel'); if (s) s.textContent = PT.sel ? `⬚ ${PT.sel.w} × ${PT.sel.h} пкс` : ''; }
+// undo / redo: the picture and its size
+function ptSnap(){ const D = DRAW; D.undo.push({ img: PT.c.toDataURL(), w: D.w, h: D.h }); if (D.undo.length > 30) D.undo.shift(); D.redo = []; }
+function ptLoad(s, cb){ const im = new Image(); im.onload = () => { ptSetSize(s.w, s.h, true); PT.x.drawImage(im, 0, 0); ptSave(); cb && cb(); }; im.src = s.img; }
+function ptUndo(redo){ ptFinish(true); const D = DRAW, from = redo ? D.redo : D.undo, to = redo ? D.undo : D.redo, s = from.pop(); if (!s) return toast(redo ? 'Возвращать нечего' : 'Отменять нечего'); to.push({ img: PT.c.toDataURL(), w: D.w, h: D.h }); ptLoad(s); }
+function ptSave(){ DRAW.img = PT.c.toDataURL(); }
+// a new size of the sheet: the picture stays at the top left, the new part is white
+function ptSetSize(w, h, blank){ const D = DRAW, c = PT.c, t = document.createElement('canvas'); t.width = c.width; t.height = c.height; t.getContext('2d').drawImage(c, 0, 0);
+  D.w = c.width = PT.o.width = Math.min(8000, w); D.h = c.height = PT.o.height = Math.min(8000, h); PT.x.fillStyle = '#ffffff'; PT.x.fillRect(0, 0, D.w, D.h); if (!blank) PT.x.drawImage(t, 0, 0); ptZoomApply(); ptOver(); }
+// the stroke settings
+function ptStyle(ctx, col, w){ ctx.strokeStyle = ctx.fillStyle = col; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.globalAlpha = 1; ctx.setLineDash([]); }
+function ptDown(p, e){ const D = DRAW, right = e.button === 2, col = right ? D.color2 : D.color, col2 = right ? D.color : D.color2; PT.btn = right;
+  if (D.tool !== 'text' && PT.text) ptTextDone();
+  if (D.tool === 'select') { const s = PT.sel; if (s && p[0] >= s.x && p[0] < s.x + s.w && p[1] >= s.y && p[1] < s.y + s.h) { PT.op = { k: 'move', dx: p[0] - s.x, dy: p[1] - s.y }; return; }
+    ptSelDone(); PT.op = { k: 'marq', a: p, b: p }; return; }
+  ptSelDone();
+  if (D.tool === 'picker') { const d = PT.x.getImageData(p[0], p[1], 1, 1).data, hx = '#' + [d[0], d[1], d[2]].map(v => v.toString(16).padStart(2, '0')).join(''); if (right) D.color2 = hx; else D.color = hx; D.tool = D.prev || 'pencil'; ptSync(); return; }
+  if (D.tool === 'zoom') { ptZoom(right ? -1 : 1, p); return; }
+  if (D.tool === 'fill') { ptSnap(); ptFlood(p[0], p[1], col); ptSave(); return; }
+  if (D.tool === 'text') { if (PT.text) { ptTextDone(); return; } ptTextStart(p); return; }
+  if (D.tool === 'shape') { if (D.shape === 'poly') { if (!PT.poly) { ptSnap(); PT.poly = { pts: [p], col, col2 }; } else { const f = PT.poly.pts[0]; if (PT.poly.pts.length > 2 && Math.hypot(p[0] - f[0], p[1] - f[1]) < 8 / D.zoom) return ptPolyDone(); PT.poly.pts.push(p); } ptOver(p); return; }
+    if (D.shape === 'curve' && PT.curve && PT.curve.ph === 1) { PT.curve.ph = 2; PT.curve.cp = p; ptOver(); return; }
+    ptSnap(); PT.op = { k: 'shape', a: p, b: p, col, col2 }; if (D.shape === 'curve') PT.curve = { ph: 0, col }; return; }
+  // the freehand: the pencil, the brushes, the eraser
+  ptSnap(); const er = D.tool === 'eraser'; PT.op = { k: 'free', last: p, col: er ? (right ? D.color : D.color2) : col, pts: [p] };
+  if (D.tool === 'brush' && D.brush === 'air') { PT.op.at = p; PT.air = setInterval(() => ptSpray(PT.op?.at || p, PT.op?.col || col), 25); }
+  ptFree(p, p); }
+function ptMove(p, e){ const D = DRAW, op = PT.op;
+  if (PT.poly) { ptOver(p); return; }
+  if (PT.curve && PT.curve.ph === 2) { PT.curve.cp = p; ptOver(); return; }
+  if (!op) return;
+  if (op.k === 'move') { PT.sel.x = p[0] - op.dx; PT.sel.y = p[1] - op.dy; ptOver(); return; }
+  if (op.k === 'marq') { op.b = p; ptOver(); const w = Math.abs(p[0] - op.a[0]), h = Math.abs(p[1] - op.a[1]); $('pst-sel').textContent = `⬚ ${w} × ${h} пкс`; return; }
+  if (op.k === 'shape') { op.b = e.shiftKey ? ptConstrain(op.a, p, D.shape === 'line' || D.shape === 'curve') : p; ptOver(); return; }
+  if (op.k === 'free') { if (op.at) op.at = p; ptFree(op.last, p); op.last = p; } }
+function ptUp(p, e){ const D = DRAW, op = PT.op; PT.op = null; if (PT.air) { clearInterval(PT.air); PT.air = null; }
+  if (PT.curve && PT.curve.ph === 2) { const cu = PT.curve; PT.curve = null; ptStyle(PT.x, cu.col, D.width); PT.x.beginPath(); PT.x.moveTo(...cu.a); PT.x.quadraticCurveTo(...cu.cp, ...cu.b); PT.x.stroke(); ptOver(); ptSave(); return; }
+  if (!op) return;
+  if (op.k === 'move') { ptOver(); return; }
+  if (op.k === 'marq') { const x0 = Math.max(0, Math.min(op.a[0], op.b[0])), y0 = Math.max(0, Math.min(op.a[1], op.b[1])), x1 = Math.min(D.w, Math.max(op.a[0], op.b[0])), y1 = Math.min(D.h, Math.max(op.a[1], op.b[1]));
+    if (x1 - x0 < 2 || y1 - y0 < 2) { ptOver(); ptSync(); return; } ptLift(x0, y0, x1 - x0, y1 - y0); return; }
+  if (op.k === 'shape') { if (D.shape === 'curve') { if (Math.hypot(op.b[0] - op.a[0], op.b[1] - op.a[1]) < 2) { PT.curve = null; ptOver(); return; } PT.curve = { ph: 1, a: op.a, b: op.b, cp: [(op.a[0] + op.b[0]) / 2, (op.a[1] + op.b[1]) / 2], col: op.col }; ptOver(); return; }
+    if (Math.abs(op.b[0] - op.a[0]) < 1 && Math.abs(op.b[1] - op.a[1]) < 1) { DRAW.undo.pop(); ptOver(); return; }
+    ptShape(PT.x, D.shape, op.a, op.b, op.col, op.col2); ptOver(); ptSave(); return; }
+  if (op.k === 'free') { if (D.tool === 'brush' && D.brush === 'marker') { PT.x.drawImage(PT.o, 0, 0); } ptOver(); ptSave(); } }
+const ptConstrain = (a, p, line) => { const dx = p[0] - a[0], dy = p[1] - a[1]; if (line) { const ang = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * Math.PI / 4, r = Math.hypot(dx, dy); return [Math.round(a[0] + r * Math.cos(ang)), Math.round(a[1] + r * Math.sin(ang))]; }
+  const m = Math.max(Math.abs(dx), Math.abs(dy)); return [a[0] + Math.sign(dx || 1) * m, a[1] + Math.sign(dy || 1) * m]; };
+function ptFree(a, b){ const D = DRAW, x = PT.x, op = PT.op, w = D.width;
+  if (D.tool === 'eraser') { const s = Math.max(4, w * 3); x.fillStyle = op.col; const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (s / 3))); for (let i = 0; i <= n; i++) x.fillRect(a[0] + (b[0] - a[0]) * i / n - s / 2, a[1] + (b[1] - a[1]) * i / n - s / 2, s, s); return; }
+  if (D.tool === 'pencil') { ptStyle(x, op.col, Math.max(1, Math.min(w, 3))); x.lineCap = 'square'; x.beginPath(); x.moveTo(a[0] + .5, a[1] + .5); x.lineTo(b[0] + .5, b[1] + .5); x.stroke(); return; }
+  const br = D.brush;
+  if (br === 'air') return;
+  if (br === 'marker') { op.pts.push(b); const o = PT.ox; o.clearRect(0, 0, D.w, D.h); ptStyle(o, op.col, w * 2.5); o.globalAlpha = .4; o.lineCap = 'square'; o.beginPath(); op.pts.forEach((q, i) => i ? o.lineTo(...q) : o.moveTo(...q)); if (op.pts.length === 1) o.lineTo(b[0] + .1, b[1]); o.stroke(); o.globalAlpha = 1; return; }
+  if (br === 'calli') { const k = Math.max(1, w * 1.5) / 2, nx = k * Math.SQRT1_2, ny = -k * Math.SQRT1_2; x.fillStyle = op.col; x.beginPath(); x.moveTo(a[0] + nx, a[1] + ny); x.lineTo(b[0] + nx, b[1] + ny); x.lineTo(b[0] - nx, b[1] - ny); x.lineTo(a[0] - nx, a[1] - ny); x.closePath(); x.fill(); x.strokeStyle = op.col; x.lineWidth = 1; x.stroke(); return; }
+  if (br === 'crayon') { x.fillStyle = op.col; const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]))), r = Math.max(1.5, w); for (let i = 0; i <= n; i++) for (let j = 0; j < r * 1.2; j++) { if (Math.random() < .45) continue; const t = Math.random() * 2 * Math.PI, d = Math.random() * r; x.fillRect(a[0] + (b[0] - a[0]) * i / n + d * Math.cos(t), a[1] + (b[1] - a[1]) * i / n + d * Math.sin(t), 1, 1); } return; }
+  ptStyle(x, op.col, br === 'square' ? w * 1.5 : w * 1.5); if (br === 'square') x.lineCap = 'square'; x.beginPath(); x.moveTo(...a); x.lineTo(...b); if (a[0] === b[0] && a[1] === b[1]) x.lineTo(b[0] + .01, b[1]); x.stroke(); }
+function ptSpray(p, col){ const r = Math.max(6, DRAW.width * 4), x = PT.x; x.fillStyle = col; for (let i = 0; i < r * 1.5; i++) { const t = Math.random() * 2 * Math.PI, d = Math.sqrt(Math.random()) * r; x.fillRect(p[0] + d * Math.cos(t), p[1] + d * Math.sin(t), 1, 1); } }
+// a shape: the outline — colour 1, the fill — colour 2 (with the right button — the other way round)
+function ptShape(ctx, k, a, b, col, col2){ const D = DRAW, w = D.width, x0 = Math.min(a[0], b[0]), y0 = Math.min(a[1], b[1]), W = Math.abs(b[0] - a[0]), H = Math.abs(b[1] - a[1]);
+  ptStyle(ctx, col, w); if (D.outline === 'dash') ctx.setLineDash([w * 3, w * 2]);
+  if (k === 'line') { ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(...b); ctx.stroke(); ctx.setLineDash([]); return; }
+  ctx.beginPath(); const P = PT_PTS[k];
+  if (P) { P.forEach(([u, v], i) => ctx[i ? 'lineTo' : 'moveTo'](x0 + u * W, y0 + v * H)); ctx.closePath(); }
+  else if (k === 'rect') ctx.rect(x0, y0, W, H);
+  else if (k === 'rrect') { const r = Math.min(W, H) * .18; if (ctx.roundRect) ctx.roundRect(x0, y0, W, H, r); else ctx.rect(x0, y0, W, H); }
+  else if (k === 'ellipse') ctx.ellipse(x0 + W / 2, y0 + H / 2, W / 2, H / 2, 0, 0, Math.PI * 2);
+  else if (k === 'heart') { const X = u => x0 + u * W, Y = v => y0 + v * H; ctx.moveTo(X(.5), Y(1)); ctx.bezierCurveTo(X(.1), Y(.7), X(0), Y(.45), X(0), Y(.28)); ctx.bezierCurveTo(X(0), Y(.05), X(.25), Y(0), X(.5), Y(.2)); ctx.bezierCurveTo(X(.75), Y(0), X(1), Y(.05), X(1), Y(.28)); ctx.bezierCurveTo(X(1), Y(.45), X(.9), Y(.7), X(.5), Y(1)); ctx.closePath(); }
+  if (D.fill === 'solid') { ctx.fillStyle = col2; ctx.fill(); }
+  if (D.outline !== 'none' || D.fill !== 'solid') ctx.stroke(); ctx.setLineDash([]); }
+function ptPolyDone(){ const P = PT.poly; PT.poly = null; if (!P || P.pts.length < 2) { ptOver(); return; } const D = DRAW, x = PT.x; ptStyle(x, P.col, D.width); if (D.outline === 'dash') x.setLineDash([D.width * 3, D.width * 2]);
+  x.beginPath(); P.pts.forEach((q, i) => x[i ? 'lineTo' : 'moveTo'](...q)); x.closePath(); if (D.fill === 'solid') { x.fillStyle = P.col2; x.fill(); } if (D.outline !== 'none' || D.fill !== 'solid') x.stroke(); x.setLineDash([]); ptOver(); ptSave(); }
+// the overlay: the shape being drawn, the polygon, the curve, the selection with its dashed frame
+function ptOver(cur){ const o = PT.ox, D = DRAW; if (!o) return; o.clearRect(0, 0, D.w, D.h); const op = PT.op;
+  if (op && op.k === 'shape' && D.shape !== 'curve') ptShape(o, D.shape, op.a, op.b, op.col, op.col2);
+  if (op && op.k === 'shape' && D.shape === 'curve') { ptStyle(o, op.col, D.width); o.beginPath(); o.moveTo(...op.a); o.lineTo(...op.b); o.stroke(); }
+  if (PT.curve && PT.curve.ph >= 1) { const cu = PT.curve; ptStyle(o, cu.col, D.width); o.beginPath(); o.moveTo(...cu.a); o.quadraticCurveTo(...cu.cp, ...cu.b); o.stroke(); }
+  if (PT.poly) { const P = PT.poly; ptStyle(o, P.col, D.width); o.beginPath(); P.pts.forEach((q, i) => o[i ? 'lineTo' : 'moveTo'](...q)); if (cur) o.lineTo(...cur); o.stroke(); }
+  const fr = (x0, y0, w, h) => { const lw = 1 / D.zoom; o.lineWidth = lw; o.setLineDash([4 * lw, 3 * lw]); o.strokeStyle = '#000'; o.strokeRect(x0 + lw / 2, y0 + lw / 2, w, h); o.strokeStyle = '#fff'; o.lineDashOffset = 4 * lw; o.strokeRect(x0 + lw / 2, y0 + lw / 2, w, h); o.lineDashOffset = 0; o.setLineDash([]); };
+  if (op && op.k === 'marq') fr(Math.min(op.a[0], op.b[0]), Math.min(op.a[1], op.b[1]), Math.abs(op.b[0] - op.a[0]), Math.abs(op.b[1] - op.a[1]));
+  if (PT.sel) { const s = PT.sel; o.drawImage(s.cv, s.x, s.y); fr(s.x, s.y, s.w, s.h); } }
+// the selection: its pixels are lifted, the place is filled with colour 2; it moves by dragging; it lies down by a click outside or by another tool
+function ptLift(x0, y0, w, h, cvIn){ const D = DRAW; ptSnap(); const cv = cvIn || document.createElement('canvas');
+  if (!cvIn) { cv.width = w; cv.height = h; cv.getContext('2d').drawImage(PT.c, x0, y0, w, h, 0, 0, w, h); PT.x.fillStyle = D.color2; PT.x.fillRect(x0, y0, w, h); }
+  if (D.transp) ptTransp(cv);
+  PT.sel = { x: x0, y: y0, w: cv.width, h: cv.height, cv }; ptOver(); ptSync(); }
+function ptTransp(cv){ const g = cv.getContext('2d'), d = g.getImageData(0, 0, cv.width, cv.height), a = d.data, k = DRAW.color2.match(/\w\w/g).map(v => parseInt(v, 16));
+  for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - k[0]) + Math.abs(a[i + 1] - k[1]) + Math.abs(a[i + 2] - k[2]) < 24) a[i + 3] = 0; g.putImageData(d, 0, 0); }
+function ptSelDone(){ const s = PT.sel; if (!s) return; PT.sel = null; PT.x.drawImage(s.cv, s.x, s.y); ptOver(); ptSave(); ptSync(); }
+function ptFinish(drop){ if (PT.text) drop ? ptTextCancel() : ptTextDone(); if (PT.poly) ptPolyDone(); if (PT.curve) { PT.curve = null; ptOver(); } ptSelDone(); }
+// the fill: the area of the same colour (a small tolerance for the soft edges) around the point
+function ptFlood(sx, sy, col){ const W = PT.c.width, H = PT.c.height; if (sx < 0 || sy < 0 || sx >= W || sy >= H) return; const id = PT.x.getImageData(0, 0, W, H), d = new Uint32Array(id.data.buffer);
+  const [r, g, b] = col.match(/\w\w/g).map(v => parseInt(v, 16)), nc = ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0, t = d[sy * W + sx]; if (t === nc) return;
+  const tr = t & 255, tg = t >> 8 & 255, tb = t >> 16 & 255, ta = t >>> 24, same = v => Math.abs((v & 255) - tr) + Math.abs((v >> 8 & 255) - tg) + Math.abs((v >> 16 & 255) - tb) + Math.abs((v >>> 24) - ta) <= 40;
+  const seen = new Uint8Array(W * H), st = [sx, sy];
+  while (st.length) { const y = st.pop(); let xx = st.pop(), i = y * W + xx; while (xx > 0 && !seen[i - 1] && same(d[i - 1])) { xx--; i--; } let up = false, dn = false;
+    while (xx < W && !seen[i] && same(d[i])) { d[i] = nc; seen[i] = 1;
+      if (y > 0) { const j = i - W; if (!seen[j] && same(d[j])) { if (!up) { st.push(xx, y - 1); up = true; } } else up = false; }
+      if (y < H - 1) { const j = i + W; if (!seen[j] && same(d[j])) { if (!dn) { st.push(xx, y + 1); dn = true; } } else dn = false; }
+      xx++; i++; } }
+  PT.x.putImageData(id, 0, 0); }
+// the text: a frame where you type; it lies on the picture with the chosen font
+function ptFont(z = 1){ const D = DRAW; return `${D.italic ? 'italic ' : ''}${D.bold ? 'bold ' : ''}${D.fsize * z}px "${D.font}"`; }
+function ptTextStart(p){ const ta = document.createElement('textarea'); ta.className = 'pttxt'; ta.spellcheck = false; $('ptcanv').appendChild(ta); PT.text = { el: ta, x: p[0], y: p[1] }; ptTextPlace(); ta.focus(); setTimeout(() => { if (PT.text?.el === ta && document.activeElement !== ta) ta.focus(); }, 0);
+  ta.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); ptTextCancel(); } e.stopPropagation(); });
+  ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; }); }
+function ptTextPlace(){ const T = PT.text, D = DRAW, z = D.zoom; if (!T) return; const s = T.el.style; s.left = T.x * z + 'px'; s.top = T.y * z + 'px'; s.font = ptFont(z); s.lineHeight = '1.2'; s.color = D.color; s.textDecoration = D.under ? 'underline' : 'none'; s.background = D.tbg ? D.color2 : 'transparent'; s.minWidth = Math.max(60, D.fsize * 4 * z) + 'px'; s.height = 'auto'; s.height = T.el.scrollHeight + 'px'; }
+function ptTextCancel(){ PT.text?.el.remove(); PT.text = null; }
+function ptTextDone(){ const T = PT.text; if (!T) return; PT.text = null; const v = T.el.value; T.el.remove(); if (!v.trim()) return; const D = DRAW, x = PT.x, lh = D.fsize * 1.2; ptSnap();
+  x.font = ptFont(); x.textBaseline = 'top'; const L = v.split('\n'), mw = Math.max(...L.map(l => x.measureText(l).width));
+  if (D.tbg) { x.fillStyle = D.color2; x.fillRect(T.x, T.y, mw + 4, lh * L.length); }
+  x.fillStyle = D.color; L.forEach((l, i) => { x.fillText(l, T.x + 2, T.y + i * lh + D.fsize * .1); if (D.under && l) x.fillRect(T.x + 2, T.y + i * lh + D.fsize * 1.1, x.measureText(l).width, Math.max(1, D.fsize / 14)); }); ptSave(); }
+// the image operations: on the selection when there is one, else on the whole picture
+function ptXform(kind){ ptFinish(); const s = PT.sel, src = s ? s.cv : PT.c, w = src.width, h = src.height, rot = kind === 'rotR' || kind === 'rotL', t = document.createElement('canvas'); t.width = rot ? h : w; t.height = rot ? w : h; const g = t.getContext('2d');
+  if (kind === 'rotR') { g.translate(h, 0); g.rotate(Math.PI / 2); } else if (kind === 'rotL') { g.translate(0, w); g.rotate(-Math.PI / 2); } else if (kind === 'rot180') { g.translate(w, h); g.rotate(Math.PI); } else if (kind === 'flipH') { g.translate(w, 0); g.scale(-1, 1); } else { g.translate(0, h); g.scale(1, -1); }
+  g.drawImage(src, 0, 0);
+  if (s) { s.cv = t; s.w = t.width; s.h = t.height; ptOver(); ptSync(); return; }
+  ptSnap(); ptSetSize(t.width, t.height, true); PT.x.drawImage(t, 0, 0); ptSave(); }
+function ptCrop(){ const s = PT.sel; if (!s) return toast('Сначала выделите область (инструмент «Выделить»)'); PT.sel = null; ptSetSize(s.w, s.h, true); PT.x.drawImage(s.cv, 0, 0); ptOver(); ptSave(); ptSync(); }
+function ptDialog(title, body, ok){ const d = document.createElement('dialog'); d.className = 'ptdlg'; d.innerHTML = `<form method="dialog"><h3>${title}</h3>${body}<div class="row" style="gap:6px;justify-content:flex-end;margin-top:12px"><button class="btn sm" value="no">Отмена</button><button class="btn sm primary" value="ok">OK</button></div></form>`;
+  document.body.appendChild(d); d.addEventListener('close', () => { if (d.returnValue === 'ok') ok(d); d.remove(); }); d.showModal(); return d; }
+function ptResize(){ const s = PT.sel, W = s ? s.w : DRAW.w, H = s ? s.h : DRAW.h;
+  const d = ptDialog(`Изменить размер ${s ? 'выделения' : 'рисунка'}`, `<div class="ptdl"><label><input type="radio" name="u" value="p" checked> Проценты</label><label><input type="radio" name="u" value="x"> Пиксели</label></div>
+    <div class="ptdl"><label>По горизонтали <input class="in" id="ptd-w" type="number" min="1" value="100"></label><label>По вертикали <input class="in" id="ptd-h" type="number" min="1" value="100"></label></div>
+    <label class="ptchk"><input type="checkbox" id="ptd-k" checked> Сохранять пропорции</label>
+    <h4 style="margin:10px 0 4px">Наклон (градусы)</h4><div class="ptdl"><label>По горизонтали <input class="in" id="ptd-sx" type="number" value="0" min="-89" max="89"></label><label>По вертикали <input class="in" id="ptd-sy" type="number" value="0" min="-89" max="89"></label></div>`, d => {
+      const px = d.querySelector('[name=u]:checked').value === 'x', a = Number(d.querySelector('#ptd-w').value) || 0, b = Number(d.querySelector('#ptd-h').value) || 0, nw = Math.max(1, Math.round(px ? a : W * a / 100)), nh = Math.max(1, Math.round(px ? b : H * b / 100));
+      const kx = Math.tan((Number(d.querySelector('#ptd-sx').value) || 0) * Math.PI / 180), ky = Math.tan((Number(d.querySelector('#ptd-sy').value) || 0) * Math.PI / 180);
+      const src = s ? s.cv : PT.c, ew = Math.round(nw + Math.abs(kx) * nh), eh = Math.round(nh + Math.abs(ky) * nw), t = document.createElement('canvas'); t.width = ew; t.height = eh; const g = t.getContext('2d');
+      if (!s) { g.fillStyle = '#ffffff'; g.fillRect(0, 0, ew, eh); } g.setTransform(1, ky, kx, 1, kx < 0 ? -kx * nh : 0, ky < 0 ? -ky * nw : 0); g.drawImage(src, 0, 0, nw, nh);
+      if (s) { s.cv = t; s.w = ew; s.h = eh; ptOver(); ptSync(); return; } ptSnap(); ptSetSize(ew, eh, true); PT.x.drawImage(t, 0, 0); ptSave(); });
+  const u = () => d.querySelector('[name=u]:checked').value, wI = d.querySelector('#ptd-w'), hI = d.querySelector('#ptd-h'), k = d.querySelector('#ptd-k');
+  d.querySelectorAll('[name=u]').forEach(r => r.addEventListener('change', () => { if (u() === 'x') { wI.value = W; hI.value = H; } else { wI.value = 100; hI.value = 100; } }));
+  wI.addEventListener('input', () => { if (k.checked) hI.value = u() === 'x' ? Math.round(wI.value * H / W) : wI.value; }); hI.addEventListener('input', () => { if (k.checked) wI.value = u() === 'x' ? Math.round(hI.value * W / H) : hI.value; }); }
+function ptCanvasDlg(){ ptDialog('Размер листа', `<div class="ptdl"><label>Ширина, пкс <input class="in" id="ptd-cw" type="number" min="1" max="8000" value="${DRAW.w}"></label><label>Высота, пкс <input class="in" id="ptd-ch" type="number" min="1" max="8000" value="${DRAW.h}"></label></div>
+    <small class="dim">Рисунок остаётся в левом верхнем углу, новая часть листа — белая. Размер можно менять и уголком справа внизу листа.</small>`, d => { const w = Number(d.querySelector('#ptd-cw').value), h = Number(d.querySelector('#ptd-ch').value); if (!(w > 0 && h > 0)) return; ptFinish(); ptSnap(); ptSetSize(Math.round(w), Math.round(h)); ptSave(); }); }
+// the clipboard: inside the page and the clipboard of the system (where the browser allows it)
+async function ptCopy(cut){ const s = PT.sel; if (!s) return toast('Сначала выделите область'); PT.clip = s.cv;
+  try { const b = await new Promise(r => s.cv.toBlob(r, 'image/png')); await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]); } catch(e) {}
+  if (cut) { PT.sel = null; ptOver(); ptSave(); ptSync(); toast('Вырезано'); } else toast('Скопировано'); }
+function ptPasteImg(src){ ptFinish(); const put = cv => { const D = DRAW; if (cv.width > D.w || cv.height > D.h) { ptSnap(); ptSetSize(Math.max(D.w, cv.width), Math.max(D.h, cv.height)); toast('Лист увеличен под вставленную картинку'); }
+    const w = $('ptwork'), z = D.zoom, x0 = Math.max(0, Math.min(D.w - cv.width, Math.round((w?.scrollLeft || 0) / z))), y0 = Math.max(0, Math.min(D.h - cv.height, Math.round((w?.scrollTop || 0) / z)));
+    D.tool = 'select'; ptLift(x0, y0, cv.width, cv.height, cv); ptSync(); };
+  if (src instanceof HTMLCanvasElement) { const t = document.createElement('canvas'); t.width = src.width; t.height = src.height; t.getContext('2d').drawImage(src, 0, 0); return put(t); }
+  const im = new Image(), u = URL.createObjectURL(src); im.onload = () => { const t = document.createElement('canvas'); t.width = im.width; t.height = im.height; t.getContext('2d').drawImage(im, 0, 0); URL.revokeObjectURL(u); put(t); }; im.src = u; }
+async function ptPaste(){ try { const it = await navigator.clipboard.read(); for (const i of it) { const ty = i.types.find(t => t.startsWith('image/')); if (ty) return ptPasteImg(await i.getType(ty)); } } catch(e) {}
+  if (PT.clip) return ptPasteImg(PT.clip); toast('В буфере нет картинки — скопируйте её и нажмите Ctrl+V'); }
+function ptOpen(file){ const im = new Image(), u = URL.createObjectURL(file); im.onload = () => { ptFinish(true); ptSnap(); const k = Math.min(1, 4000 / Math.max(im.width, im.height)); ptSetSize(Math.round(im.width * k), Math.round(im.height * k), true); PT.x.drawImage(im, 0, 0, DRAW.w, DRAW.h); URL.revokeObjectURL(u); DRAW.zoom = ptFitZoom(); ptZoomApply(); ptSave(); toast(`Открыто: ${file.name}`); }; im.onerror = () => toast('Не удалось открыть картинку'); im.src = u; }
+function ptDownload(jpg){ ptFinish(); const c = PT.c; c.toBlob(b => { const u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = `Рисунок ${today()}.${jpg ? 'jpg' : 'png'}`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); }, jpg ? 'image/jpeg' : 'image/png', .92); }
+function ptTool(t){ const D = DRAW; if (PT.text && t !== 'text') ptTextDone(); if (t !== 'select') ptSelDone(); if (PT.poly) ptPolyDone(); if (PT.curve) { PT.curve = null; ptOver(); } if (t !== 'picker' && D.tool !== 'picker') D.prev = D.tool; if (t === 'picker' && D.tool !== 'picker') D.prev = D.tool; D.tool = t; ptSync(); }
+document.addEventListener('click', e => { if (ui.view !== 'draw') return; const b = e.target.closest?.('[data-pt],[data-pbrush],[data-pshape],[data-pc],[data-pslot],[data-pcmd],[data-ptx]'); if (!b || !b.closest('.paint')) return; const D = DRAW, ds = b.dataset;
+  if (ds.pt) return ptTool(ds.pt);
+  if (ds.pbrush) { D.brush = ds.pbrush; return ptTool('brush'); }
+  if (ds.pshape) { D.shape = ds.pshape; return ptTool('shape'); }
+  if (ds.pslot) { D.slot = Number(ds.pslot); const ci = $('pt-custom'); if (ci) ci.value = D.slot === 2 ? D.color2 : D.color; return ptSync(); }
+  if (ds.pc) { if (D.slot === 2) D.color2 = ds.pc; else D.color = ds.pc; return ptSync(); }
+  if (ds.ptx) { D[ds.ptx] = !D[ds.ptx]; ptTextPlace(); return ptSync(); }
+  const c = ds.pcmd;
+  if (c === 'undo' || c === 'redo') return ptUndo(c === 'redo');
+  if (c === 'new') { ptFinish(true); ptSnap(); ptSetSize(DRAW.w, DRAW.h, true); ptSave(); return toast('Новый лист — «↶» вернёт прежний рисунок'); }
+  if (c === 'open') return $('pt-open')?.click();
+  if (c === 'pastefile') return $('pt-pastef')?.click();
+  if (c === 'save' || c === 'savejpg') return ptDownload(c === 'savejpg');
+  if (c === 'paste') return ptPaste();
+  if (c === 'cut' || c === 'copy') return ptCopy(c === 'cut');
+  if (c === 'crop') return ptCrop();
+  if (c === 'resize') return ptResize();
+  if (c === 'canvas') return ptCanvasDlg();
+  if (['rotR', 'rotL', 'rot180', 'flipH', 'flipV'].includes(c)) { if (PT.sel) return ptXform(c); return ptXform(c); }
+  if (c === 'swap') { [D.color, D.color2] = [D.color2, D.color]; return ptSync(); }
+  if (c === 'zin' || c === 'zout') return ptZoom(c === 'zin' ? 1 : -1);
+  if (c === 'z100') { D.zoom = 1; return ptZoomApply(); }
+  if (c === 'zfit') { D.zoom = ptFitZoom(); return ptZoomApply(); } });
+document.addEventListener('contextmenu', e => { if (ui.view !== 'draw') return; const b = e.target.closest?.('.paint [data-pc]'); if (!b) return; e.preventDefault(); DRAW.color2 = b.dataset.pc; ptSync(); });
+document.addEventListener('change', e => { if (ui.view !== 'draw') return; const t = e.target, D = DRAW;
+  if (t.id === 'pt-size') { D.width = Number(t.value) || 3; return; }
+  if (t.id === 'pt-outline') { D.outline = t.value; return; } if (t.id === 'pt-fill') { D.fill = t.value; return; }
+  if (t.id === 'pt-transp') { D.transp = t.checked; return; }
+  if (t.id === 'pt-font') { D.font = t.value; ptTextPlace(); return; } if (t.id === 'pt-fsize') { D.fsize = Number(t.value) || 24; ptTextPlace(); return; } if (t.id === 'pt-tbg') { D.tbg = t.checked; ptTextPlace(); return; }
+  if (t.id === 'pt-custom') { const v = t.value.toLowerCase(); if (D.slot === 2) D.color2 = v; else D.color = v; if (!PT_PAL.includes(v) && !D.custom.includes(v)) { D.custom.unshift(v); D.custom = D.custom.slice(0, 10); } const p = document.querySelector('.ptpal'); if (p) p.innerHTML = [...PT_PAL, ...[...Array(10)].map((_, i) => D.custom[i] || '')].map(c => c ? `<button class="ptpc" data-pc="${c}" style="background:${c}" title="${c}"></button>` : '<span class="ptpc empty"></span>').join(''); return ptSync(); }
+  if (t.id === 'pt-open') { const f = t.files[0]; if (f) ptOpen(f); t.value = ''; return; }
+  if (t.id === 'pt-pastef') { const f = t.files[0]; if (f) ptPasteImg(f); t.value = ''; return; } });
+document.addEventListener('keydown', e => { if (ui.view !== 'draw' || !PT.c || !document.body.contains(PT.c)) return; const t = e.target; if (t && (t.matches?.('input,textarea,select') || t.isContentEditable)) return; if (ui.drawer || document.querySelector('dialog[open]')) return;
+  const k = e.key.toLowerCase(), m = e.ctrlKey || e.metaKey;
+  if (m && (k === 'z' || k === 'я')) { e.preventDefault(); return ptUndo(e.shiftKey); }
+  if (m && (k === 'y' || k === 'н')) { e.preventDefault(); return ptUndo(true); }
+  if (m && (k === 'a' || k === 'ф')) { e.preventDefault(); ptFinish(); DRAW.tool = 'select'; ptLift(0, 0, DRAW.w, DRAW.h); return; }
+  if (m && (k === 'c' || k === 'с')) { if (PT.sel) { e.preventDefault(); ptCopy(false); } return; }
+  if (m && (k === 'x' || k === 'ч')) { if (PT.sel) { e.preventDefault(); ptCopy(true); } return; }
+  if (m && (k === 's' || k === 'ы')) { e.preventDefault(); return ptDownload(false); }
+  if (k === 'delete' && PT.sel) { e.preventDefault(); PT.sel = null; ptOver(); ptSave(); ptSync(); return; }
+  if (k === 'escape') { if (PT.poly) { PT.poly = null; DRAW.undo.pop(); ptOver(); } else if (PT.curve) { PT.curve = null; ptOver(); } else if (PT.sel) ptSelDone(); return; }
+  if (k === 'enter' && PT.poly) { e.preventDefault(); ptPolyDone(); } });
+document.addEventListener('paste', e => { if (ui.view !== 'draw' || !PT.c || !document.body.contains(PT.c)) return; const t = e.target; if (t && t.matches?.('input,textarea')) return;
+  const f = [...(e.clipboardData?.files || [])].find(x => x.type.startsWith('image/')); if (f) { e.preventDefault(); ptPasteImg(f); } else if (PT.clip) { e.preventDefault(); ptPasteImg(PT.clip); } });
 async function drAttach(){
-  const c = $('drawc'); if (!c) return;
+  const c = $('drawc'); if (!c) return; ptFinish();
   const blob = await new Promise(r => c.toBlob(r, 'image/png'));
   const file = new File([blob], `Рисунок ${fmtDT(new Date().toISOString()).replace(/[:,]/g, '-')}.png`, { type: 'image/png' });
   try {
@@ -8997,14 +9281,14 @@ async function drAttach(){
       if (old && (old.pics || []).length >= 6) return toast('В заметке уже 6 картинок — выберите другую');
       const r = await api(old ? 'PUT' : 'POST', `/api/vault/notes${old ? '/' + old.id : ''}`, old ? { title: old.title, text: old.text, pics: [...(old.pics || []), pic] } : { title: 'Рисунок ' + fmtDT(new Date().toISOString()), text: '', pics: [pic] });
       vaultPut('notes', r.item); toast(old ? 'Рисунок добавлен в заметку хранилища' : 'Рисунок сохранён в новой заметке хранилища');
-      ui.drawTarget = null; DRAW.img = null; DRAW.undo = []; ui.vtab = 'notes'; render(); return;
+      ui.drawTarget = null; DRAW.img = null; DRAW.undo = []; DRAW.redo = []; PT.sel = null; ui.vtab = 'notes'; render(); return;
     }
     const f = await upload(file), ff = { id: f.id, name: f.name };
     if (kind === 'd') { const d = DEVS.find(x => x.id === tid); if (!d) return toast('Разработка не найдена'); await devApi('PATCH', '/api/devs/' + tid, { files: [...(d.files || []), { id: f.id, name: f.name, at: f.at, by: f.by }] }); toast('Рисунок добавлен в разработку «' + (d.name || '') + '»'); }
     else if (kind === 'n') { const n = NOTES.find(x => x.id === tid); const r = await api('PATCH', '/api/notes/' + tid, { files: [...(n.files || []), ff] }); Object.assign(n, r.note); toast(ntype(n) === 'shared' ? 'Рисунок прикреплён к общей задаче' : 'Рисунок прикреплён к задаче'); }
     else { const r = await api('POST', '/api/notes', { type: 'task', text: '', files: [ff] }); NOTES.unshift(r.note); toast('Рисунок сохранён в новой собственной задаче'); }
     const sh = kind === 'n' && ntype(NOTES.find(x => x.id === tid) || {}) === 'shared';
-    ui.drawTarget = null; DRAW.img = null; DRAW.undo = []; ui.ntab = sh ? 'shared' : 'task'; render(); refresh().catch(() => {});
+    ui.drawTarget = null; DRAW.img = null; DRAW.undo = []; DRAW.redo = []; PT.sel = null; ui.ntab = sh ? 'shared' : 'task'; render(); refresh().catch(() => {});
   } catch(e) { toast(errText(e)); }
 }
 function vTasksList(){
@@ -11343,7 +11627,7 @@ async function act(el){
     case 'ntab': if (id === 'devs') { location.hash = '#devs'; return; } ui.ntab = id; if (ui.view !== 'notes') { location.hash = '#notes'; return; } return render();
     case 'memoAdd': { const t = $('memo-new'), text = t.value.trim(); if (!text) return toast('Напишите текст заметки');
       try { const r = await api('POST', '/api/notes', { type: 'memo', text }); NOTES.unshift(r.note); t.value = ''; document.activeElement?.blur(); render(); toast('Заметка добавлена'); } catch(e) { toast(errText(e)); } return; }
-    case 'memoDraw': ui.drawTarget = 'n:' + id; DRAW.img = null; DRAW.undo = []; location.hash = '#draw'; return;
+    case 'memoDraw': ui.drawTarget = 'n:' + id; DRAW.img = null; DRAW.undo = []; DRAW.redo = []; PT.sel = null; location.hash = '#draw'; return;
     case 'memoFileDel': { const [nid, fid] = id.split('|'), n = NOTES.find(x => x.id === nid); if (!n) return;
       try { const r = await api('PATCH', '/api/notes/' + nid, { files: (n.files || []).filter(f => f.id !== fid) }); Object.assign(n, r.note); render(); } catch(e) { toast(errText(e)); } return; }
     case 'sharedAdd': { const text = ($('sh-new')?.value || '').trim(), share = [...document.querySelectorAll('input[name=sh-users]:checked')].map(x => x.value), assignee = $('sh-as')?.value || '', due = $('sh-due')?.value || '';
@@ -11352,12 +11636,8 @@ async function act(el){
     case 'shCmt': { const inp = $('shc-' + id), text = (inp?.value || '').trim(); if (!text) return;
       try { const r = await api('POST', `/api/notes/${id}/comments`, { text }); const n = NOTES.find(x => x.id === id); if (n) Object.assign(n, r.note); inp.value = ''; document.activeElement?.blur(); render(); } catch(e) { toast(errText(e)); } return; }
     case 'shCmtDel': { const [nid, cid] = id.split('|'); try { const r = await api('DELETE', `/api/notes/${nid}/comments/${cid}`); const n = NOTES.find(x => x.id === nid); if (n) Object.assign(n, r.note); render(); } catch(e) { toast(errText(e)); } return; }
-    case 'drColor': DRAW.color = id; DRAW.eraser = false; return render();
-    case 'drEraser': DRAW.eraser = !DRAW.eraser; return render();
-    case 'drUndo': return $('drawc')?._undo?.();
-    case 'drClear': return $('drawc')?._clear?.();
     case 'drAttach': return drAttach();
-    case 'drSave': { const c = $('drawc'); if (!c) return; c.toBlob(b => { const u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = `Рисунок ${today()}.png`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); }, 'image/png'); return; }
+    case 'drSave': return ptDownload(false);
     case 'vTab': ui.vtab = id; return render();
     case 'snCopy': { const [i, k] = id.split('|'), x = SNMAP.find(e => e.id === i); if (x) toast(await snCopyTxt(x[k]) ? `${({ imei: 'IMEI', sn: 'SN', iccid: 'ICCID', ip: 'IP-адрес' })[k]} скопирован` : 'Не удалось скопировать — выделите и скопируйте вручную'); return; }
     case 'snQr': ui.snQr = id; snRedraw(); return snQrCopy(id);
@@ -12216,8 +12496,6 @@ document.addEventListener('change', async e => {
     t.dataset.keys.split('\n').forEach(k => { if (k === 'id:' + it.id) delete ui.woMap[k]; else ui.woMap[k] = it.id; }); woDraftSave(); return renderDrawer(); }
   if (t.dataset.ndcolor) { try { await api('PATCH', '/api/dt/needs/' + t.dataset.ndcolor, { color: t.value }); await refresh(); renderDt(); } catch(err) { toast(errText(err)); } return; }
   if (t.id === 'st-day') { ui.stDay = t.value || today(); ui.stMonth = ui.stDay.slice(0, 7); return render(); }
-  if (t.id === 'dr-w') { DRAW.width = Number(t.value) || 4; return; }
-  if (t.id === 'dr-img') { const f = t.files[0]; if (f) $('drawc')?._image?.(f); t.value = ''; return; }
   if (t.id === 'dr-target') { ui.drawTarget = t.value || null; return; }
   if (t.id === 'sh-as') { ui.shAs = t.value; return; }
   if (t.id === 'sh-due') { ui.shDue = t.value; return; }
