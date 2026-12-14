@@ -1537,6 +1537,25 @@ dialog.lbdlg{border:0;padding:0;margin:0;width:100vw;height:100dvh;max-width:non
   table.comp.prq-ed,.prq-ed tbody{display:block;min-width:0}.prq-ed thead{display:none}.prq-ed tr{display:grid;grid-template-columns:22px 1fr 1fr 40px;gap:6px;padding:8px 0;border-bottom:1px solid var(--rule)}.prq-ed td{display:block;padding:0;border:0}
   .prq-ed td:nth-child(1){padding-top:10px}.prq-ed td:nth-child(2){grid-column:2/5}.prq-ed td:nth-child(3){grid-column:2;grid-row:2}.prq-ed td:nth-child(4){grid-column:3;grid-row:2}.prq-ed td:nth-child(6){grid-column:4;grid-row:2}.prq-ed td:nth-child(5){grid-column:2/5;grid-row:3}
   .prq-ed .in{min-width:0 !important;width:100% !important}}
+/* «Лента событий» справа */
+.feed{position:fixed;top:0;right:0;bottom:0;width:300px;z-index:14;background:var(--sheet);color:var(--ink);border-left:1px solid var(--rule);box-shadow:-4px 0 18px rgba(0,0,0,.06);display:flex;flex-direction:column}
+.feed[hidden],.feed-tab[hidden]{display:none}
+body.feed-on{padding-right:300px}
+body.feed-over .feed{width:min(340px,88vw);z-index:19;box-shadow:-8px 0 30px rgba(0,0,0,.25)}
+.feed-h{display:flex;align-items:center;gap:8px;padding:12px 12px 10px;border-bottom:1px solid var(--rule)}.feed-h b{flex:1;font-size:15px}
+.feed-mine{display:inline-flex;gap:4px;align-items:center;font-size:12px;color:var(--ink-2);cursor:pointer}
+.feed-x{border:1px solid var(--rule);background:var(--paper);color:var(--ink);border-radius:6px;cursor:pointer;font-size:15px;padding:2px 9px}
+.feed-list{flex:1;overflow-y:auto;padding:4px 0 12px}
+.feed-day{position:sticky;top:0;background:var(--sheet);padding:10px 12px 4px;font-size:12px;font-weight:600;color:var(--ink-2);text-transform:uppercase;letter-spacing:.04em;z-index:1}
+.feed-i{display:flex;gap:8px;width:100%;text-align:left;border:0;background:none;color:inherit;font:inherit;font-size:13px;padding:7px 12px;cursor:pointer;border-left:3px solid transparent;align-items:flex-start}
+.feed-i:hover{background:var(--mute-soft)}.feed-i.new{border-left-color:var(--stamp,#2563eb);background:color-mix(in srgb,var(--stamp,#2563eb) 7%,transparent)}
+.feed-ico{flex:none;width:18px;text-align:center}.feed-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;overflow-wrap:anywhere}.feed-o{color:var(--ink-2)}.feed-t{flex:none;color:var(--ink-2);font-size:11.5px;padding-top:1px}
+.feed-empty{padding:14px 12px;font-size:13px}
+.feed-tab{position:fixed;right:0;top:45%;z-index:14;writing-mode:vertical-rl;border:1px solid var(--rule);border-right:0;border-radius:8px 0 0 8px;background:var(--sheet);color:var(--ink);padding:12px 6px;cursor:pointer;font:inherit;font-size:13px;font-weight:600;box-shadow:-2px 0 10px rgba(0,0,0,.1);display:flex;gap:6px;align-items:center}
+.feed-tab .badge{writing-mode:horizontal-tb}
+body:has(#w98bar:not([hidden])) .feed{bottom:30px}
+body.dtfull-on .feed,body.dtfull-on .feed-tab{display:none}body.dtfull-on.feed-on{padding-right:0}
+@media print{.feed,.feed-tab{display:none !important}body.feed-on{padding-right:0}}
 </style>
 </head>
 <body>
@@ -7924,6 +7943,48 @@ document.addEventListener('keydown', e => { const t = e.target;
   if (t.dataset?.prl && e.key === 'Enter') { e.preventDefault(); const [i] = t.dataset.prl.split('|').map(Number); if (i === ui.prD.lines.length - 1) ui.prD.lines.push({ id: uid(), name: '', qty: '', unit: 'шт', note: '' }); prRowsPaint(i + 1); } });
 // the author opened his requests: the answers are read
 function prSeen(){ (PRQ || []).filter(x => x.by === me?.id && x.unseen).forEach(x => { x.unseen = false; api('POST', `/api/preqs/${x.id}/seen`).catch(() => {}); }); setTimeout(prBadge, 0); }
+/* ===== «Лента событий»: справа на странице — что нового и что изменилось в системе; сворачивается, при открытии страницы показана ===== */
+let FEED = null, feedT = 0;
+const feedWide = () => matchMedia('(min-width:1100px)').matches;
+const feedLS = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch(e) { return null; } };
+function feedInit(){
+  if (!me || me.sys || reqMode()) return;
+  if (!$('feed')) { document.body.insertAdjacentHTML('beforeend', `<aside class="feed" id="feed" aria-label="Лента событий" hidden><div class="feed-h"><b>📰 Лента событий</b><label class="feed-mine" title="Не показывать ваши собственные действия"><input type="checkbox" id="feed-nomine"> без моих</label><button class="feed-x" data-feed="close" title="Свернуть ленту" aria-label="Свернуть ленту">⟩</button></div><div class="feed-list" id="feedList"><p class="dim" style="padding:12px">Загрузка…</p></div></aside>
+    <button class="feed-tab" id="feedTab" data-feed="open" hidden title="Показать ленту событий"><span>⟨ Лента</span><span class="badge" id="feedBadge" hidden></span></button>`); $('feed-nomine').checked = feedLS('sed-feed-nomine') === '1'; }
+  ui.feedOpen = feedWide();   // при каждом открытии страницы лента показана (на телефоне — кнопка «Лента»)
+  feedPaint(); feedLoad();
+  clearInterval(feedT); feedT = setInterval(() => { if (document.visibilityState === 'visible') feedLoad(); }, 45000);
+}
+async function feedLoad(){ try { FEED = (await api('GET', '/api/feed')).list || []; } catch(e) { FEED = FEED || []; } feedRender(); }
+function feedPaint(){ const f = $('feed'), t = $('feedTab'); if (!f) return; const on = !!ui.feedOpen;
+  f.hidden = !on; t.hidden = on; document.body.classList.toggle('feed-on', on && feedWide()); document.body.classList.toggle('feed-over', on && !feedWide());
+  if (on) feedSeenSoon(); }
+const feedSeen = () => feedLS('sed-feed-seen') || '';
+let feedSeenT = 0;
+function feedSeenSoon(){ clearTimeout(feedSeenT); feedSeenT = setTimeout(() => { if (ui.feedOpen && FEED && FEED.length && document.visibilityState === 'visible') { feedLS('sed-feed-seen', FEED[0].at); feedBadge(); } }, 4000); }
+function feedBadge(){ const b = $('feedBadge'); if (!b || !FEED) return; const s = feedSeen(), n = FEED.filter(x => x.at > s && x.by !== me.id).length; b.hidden = !n; b.textContent = n > 99 ? '99+' : n; }
+const FEED_ICO = a => a === 'Добавил' ? '➕' : a.startsWith('Удалил') ? '🗑' : a === 'Изменил' ? '✎' : '•';
+const FEED_FLD = { status: 'статус', title: 'название', name: 'название', qty: 'количество', price: 'цена', due: 'срок', workers: 'исполнители', leaderId: 'руководитель', places: 'точки', note: 'примечание', comment: 'комментарий', text: 'текст', lines: 'строки', items: 'позиции', amount: 'сумма', date: 'дата', start: 'начало', end: 'окончание', progress: 'выполнение', files: 'файлы' };
+function feedRender(){ const L = $('feedList'); if (!L || !FEED) return; feedBadge(); if (ui.feedOpen) feedSeenSoon();
+  const nomine = $('feed-nomine')?.checked, s = feedSeen(), items = FEED.filter(x => !nomine || x.by !== me.id);
+  if (!items.length) { L.innerHTML = `<p class="dim feed-empty">${FEED.length ? 'Других событий нет.' : 'Событий пока нет — здесь появится, что добавили и изменили в системе.'}</p>`; return; }
+  const loc = iso => { const z = new Date(iso); return `${z.getFullYear()}-${String(z.getMonth() + 1).padStart(2, '0')}-${String(z.getDate()).padStart(2, '0')}`; };
+  const day = iso => { const d = loc(iso), t = today(), y = new Date(Date.now() - 864e5); const ys = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`; return d === t ? 'Сегодня' : d === ys ? 'Вчера' : fmtD(d); };
+  let last = '', h = '';
+  for (const x of items) { const dd = day(x.at); if (dd !== last) { h += `<div class="feed-day">${dd}</div>`; last = dd; }
+    const tm = new Date(x.at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }), mine = x.by === me.id, fl = (x.fields || []).map(f => FEED_FLD[f]).filter(Boolean);
+    const attr = x.link?.job ? `data-feedjob="${esc(x.link.job)}"` : `data-feedhash="${esc(x.link?.hash || '')}"`;
+    h += `<button class="feed-i ${x.at > s && !mine ? 'new' : ''}" ${attr} title="Открыть"><span class="feed-ico">${FEED_ICO(x.act)}</span><span class="feed-b"><span><b>${esc(x.name || 'Сотрудник')}</b>${mine ? ' <small class="dim">(вы)</small>' : ''} ${esc(x.verb || String(x.act || '').toLowerCase())}${x.n > 1 ? ` <small class="dim">×${x.n}</small>` : ''}</span>
+      <span class="feed-o">${esc(x.sec || '')}${x.obj ? (/^(заявка )?№ /.test(x.obj) ? ' · ' + esc(x.obj) : ': «' + esc(x.obj) + '»') : ''}</span>${fl.length && x.act === 'Изменил' ? `<small class="dim">${esc([...new Set(fl)].join(', '))}</small>` : ''}</span><small class="feed-t">${tm}</small></button>`; }
+  L.innerHTML = h; }
+document.addEventListener('click', e => { const t = e.target.closest?.('[data-feed],[data-feedjob],[data-feedhash]'); if (!t) return;
+  if (t.dataset.feed) { ui.feedOpen = t.dataset.feed === 'open'; feedPaint(); if (ui.feedOpen) feedLoad(); setTimeout(() => { if (typeof dtMap !== 'undefined' && dtMap) dtMap.invalidateSize(); }, 250); return; }
+  if (!feedWide()) { ui.feedOpen = false; feedPaint(); }
+  if (t.dataset.feedjob) { if (jobOf(t.dataset.feedjob)) { const b = document.createElement('button'); b.dataset.act = 'openJob'; b.dataset.id = t.dataset.feedjob; act(b); } else toast('Работа удалена или недоступна'); return; }
+  if (t.dataset.feedhash) location.hash = '#' + t.dataset.feedhash; });
+document.addEventListener('change', e => { if (e.target.id === 'feed-nomine') { feedLS('sed-feed-nomine', e.target.checked ? '1' : '0'); feedRender(); } });
+addEventListener('resize', () => { if ($('feed')) feedPaint(); });
+document.addEventListener('pointerdown', e => { if (ui.feedOpen && document.body.classList.contains('feed-over') && !e.target.closest?.('#feed,#feedTab')) { ui.feedOpen = false; feedPaint(); } });
 const MODULES = [['match', '🎯', 'Поиск совпадений', 'Вставьте список номеров в столбик и сканируйте — при совпадении экран становится красным.'], ['snmap', '🔗', 'Этикетки для модемов', 'IMEI и SN устройства со сканера, ICCID сим-карты и IP-адрес — в одной таблице; этикетки с QR-кодом, Excel, JSON и доступ для другого сервера.'], ['d2', '📥', 'Отчёты из Д2', 'Загрузите таблицу отчётов из Д2 — точки со статусом «Работы приняты» или «Заявка закрыта» отмечаются выполненными сотрудником бригады, с датой и временем отчёта.'], ['akb', '🔋', 'Жизнь АКБ', 'Серийный номер АКБ со сканера, дата и комментарий — таблица всех записей и история каждого аккумулятора.'], ['offmod', '📵', 'Модемы не на связи', 'Номер точки, SN модема, IP-адрес, отметки «ping» и «данные в систему», комментарий — таблица с правкой по двойному щелчку.']];
 const MOD_VIEWS = MODULES.map(m => m[0]);
 /* ===== «Поиск совпадений»: the list of numbers (one in a line) is kept in the browser; every scan is looked for in it — a match turns the screen red ===== */
@@ -13192,7 +13253,7 @@ function showLogin(){
   setTimeout(() => (setupMode ? $('l-name') : $('l-login')).focus(), 30);
 }
 async function start(u){
-  me = u; PREFS = u.prefs || {}; applyPrefs();
+  me = u; setTimeout(feedInit, 0); PREFS = u.prefs || {}; applyPrefs();
   $('uname').textContent = u.name; $('uname2').textContent = u.name; $('urole').textContent = u.roleName + ' · ' + u.login;
   $('uav').textContent = (u.name || u.login).split(/\s+/).filter(Boolean).slice(0,2).map(w => w[0]).join('').toUpperCase();
   $('ubtn').title = u.name + ' — ' + u.roleName;

@@ -1022,7 +1022,7 @@ async function apiInner(req, res, url) {
   if (user.sys && !['rev', 'password', 'trials'].includes(p[1])) return fail(res, 403, 'Администратор системы управляет организациями. Для работы с данными войдите администратором организации');
   // «Сотрудник» and «Подрядчик» see and change only the work given to them
   // in the requests system an employee makes and does requests and attaches files to them
-  if ((FIELD(user) || user.role === 'executor') && !['rev', 'data', 'password', 'jobs', 'overtime', 'checks', 'trips', 'tor', 'vault', 'netshare', 'snmap', 'akb', 'offmod', 'cal', 'msgs', 'mail', 'preqs', 'est', 'etasks', 'seen'].includes(p[1]) && !(orgType(user) === 'requests' && ['requests', 'files'].includes(p[1]))
+  if ((FIELD(user) || user.role === 'executor') && !['rev', 'data', 'password', 'jobs', 'overtime', 'checks', 'trips', 'tor', 'vault', 'netshare', 'snmap', 'akb', 'offmod', 'cal', 'msgs', 'mail', 'preqs', 'feed', 'est', 'etasks', 'seen'].includes(p[1]) && !(orgType(user) === 'requests' && ['requests', 'files'].includes(p[1]))
     && !(p[1] === 'devs' || p[1] === 'notes' || p[1] === 'files')) return fail(res, 403, 'Недостаточно прав');
   if (p[1] === 'users') {
     if (user.role !== 'admin') return fail(res, 403, 'Управлять пользователями может только администратор');
@@ -1098,6 +1098,37 @@ async function apiInner(req, res, url) {
       if (q && ![x.name, x.sec, x.obj, x.act, x.path, ...(x.fields || []).map(f => f.join(' '))].join(' ').toLowerCase().includes(q)) continue;
       out.push(x); }
     return send(res, 200, { list: out, total: A.length, secs: [...new Set(A.map(x => x.sec))].sort() });
+  }
+  /* «Лента событий»: what is new and what changed in the system — the change log filtered by what the user may see;
+     personal sections (notes, the calendar, the mail, the vault, the messages) never get here; a worker sees his works and his requests */
+  if (p[1] === 'feed' && m === 'GET') {
+    if (user.sys || orgType(user) === 'requests') return send(res, 200, { list: [] });
+    const KEY = { jobs: 'works', projects: 'works', jobgroups: 'works', orders: 'works', points: 'works', d2: 'works', dt: 'dt', tasks: 'plan', counterparties: 'cps', stock: 'stock:stock', products: 'stock:prods',
+      receipts: 'stock:inc', m15: 'stock:inc', invoices: 'stock:pay', ipbuys: 'stock:ipbuy', vehicles: 'transport:cars', tor: 'transport:cars', parts: 'transport:parts', devs: 'devs', etasks: 'etasks',
+      est: 'refs:est', offmod: 'refs:mods', akb: 'refs:mods', snmap: 'refs:labels', labels: 'refs:labels', refs: 'refs:list', preqs: 'preq' };
+    const ACC = HEAD(user) || user.role === 'accountant', F = FIELD(user), A = Array.isArray(db.audit) ? db.audit : [], out = [];
+    const onJob = j => j && ((j.workers || []).includes(user.id) || j.leaderId === user.id);
+    for (let i = A.length - 1; i >= 0 && i >= A.length - 8000 && out.length < 120; i--) { const x = A[i], q = String(x.path || '').split('/').filter(Boolean), k = KEY[q[0]];
+      if (!k || !sees(user, k) || ['wodraft', 'seen'].includes(q[2]) || (q[0] === 'stock' && q[1] === 'acct-file')) continue;
+      if (q[0] === 'preqs') { const r = (db.preqs || []).find(e => e.id === q[1]); if (!ACC && !(r && r.by === user.id)) continue; }
+      else if (F) { if (q[0] !== 'jobs' || !onJob(db.jobs[q[1]])) continue; }
+      else if (['invoices', 'ipbuys', 'receipts', 'm15'].includes(q[0]) && !ACC) continue;
+      else if (q[0] === 'etasks' && !HEAD(user)) continue;
+      const link = q[0] === 'jobs' && db.jobs[q[1]] ? { job: q[1] } : q[0] === 'preqs' ? { hash: 'preq' } : { hash: { orders: 'orders', invoices: 'pay', ipbuys: 'ipbuy', stock: 'stock', products: 'prods', receipts: 'inc', m15: 'inc', tasks: 'plan', counterparties: 'cps', devs: 'devs', dt: 'dt', points: 'dt',
+        vehicles: 'transport', tor: 'transport', parts: 'tparts', etasks: 'etasks', est: 'est', offmod: 'offmod', akb: 'akb', snmap: 'labels', labels: 'labels', refs: 'refs' }[q[0]] || 'works' };
+      const prev = out[out.length - 1];
+      // the same person changing the same thing one change after another — one line «×N»
+      if (prev && prev.by === x.by && prev.path === x.path && prev.act === x.act && Date.parse(prev.at0) - Date.parse(x.at) < 15 * 60000) { prev.n++; prev.at0 = x.at; continue; }
+      const fv = Object.fromEntries(x.fields || []), PST = { new: 'Новая', ok: 'Согласована', order: 'Заказана', done: 'Получена', no: 'Отклонена', cancel: 'Отменена' };
+      const SUBV = { status: 'сменил статус', comment: 'написал комментарий', comments: 'написал комментарий', got: 'отметил покупку', done: 'отметил выполнение', places: 'изменил точки', move: 'скорректировал местоположение', income: 'оприходовал',
+        writeoff: 'сохранил список списания', woready: 'отметил «Готов к выгрузке»', wofull: 'изменил список на весь объём', reqs: 'изменил заявки', files: 'прикрепил файл', photos: 'добавил фото', bought: 'отметил «Куплено»', unbought: 'снял «Куплено»', reports: 'добавил отчёт' };
+      const NOUN = { 'комментарий': 'написал комментарий', 'требования': 'изменил требования', 'список списания': 'сохранил список списания', 'движение по складу': 'изменил движение по складу', 'гостевая страница': 'изменил гостевую страницу', 'прочитано': 'отметил прочитанным' };
+      let verb = x.act === 'Действие' ? (SUBV[q[3]] || SUBV[q[2]] || SUBV[q[4]] || 'изменил') : NOUN[x.act] || String(x.act || '').replace(/^Удалил: /, 'удалил ').replace(/^./, c => c.toLowerCase());
+      if (verb === 'сменил статус' && fv.status) verb += ': ' + (q[0] === 'preqs' ? PST[fv.status] || fv.status : fv.status);
+      const obj = /^\d+$/.test(x.obj || '') ? (q[0] === 'preqs' ? 'заявка № ' : '№ ') + x.obj : x.obj;
+      out.push({ at: x.at, at0: x.at, by: x.by, name: x.name, act: x.act, verb, sec: x.sec, obj, path: x.path, n: 1, link, fields: (x.fields || []).map(f => f[0]).filter(f => !/^(id|_|rev)/.test(f)).slice(0, 6) });
+    }
+    return send(res, 200, { list: out.map(({ at0, path, ...r }) => r) });
   }
   if (p[1] === 'rev' && m === 'GET') return send(res, 200, { rev: db.rev, version: APP_VERSION, chat: chatUnread(user), msgs: user.sys ? 0 : msgUnread(user), msgsLast: user.sys ? '' : msgLast(user), ...(user.sys ? { trials: trialsNew() } : {}) });
   // «Запросы доступа»: the system administrator sees the requests, marks them (new / done / rejected), writes a note, deletes
