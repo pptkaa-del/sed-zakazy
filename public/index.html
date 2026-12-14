@@ -1532,7 +1532,7 @@ dialog.lbdlg{border:0;padding:0;margin:0;width:100vw;height:100dvh;max-width:non
 .prq-note{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;background:var(--mute-soft);border-radius:8px;padding:6px 10px}
 .prq-cm{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--rule);padding-top:6px}.prq-cm div{white-space:pre-wrap;overflow-wrap:anywhere}
 .prq-cmadd .in{flex:1 1 200px;min-width:0}.prq-acts{align-items:center}.prq-hist ul{margin:4px 0;padding-left:18px;font-size:13px}
-.prq-edw{flex:none}table.comp.prq-ed .in{border:1px solid var(--rule);background:var(--sheet)}.prq-ed td{vertical-align:middle}.prq-ed .in{width:100%}
+.prq-edw{flex:none}table.comp.prq-ed .in{border:1px solid var(--rule);background:var(--sheet)}.prq-ed td{vertical-align:middle}[data-prced]{cursor:text}[data-prced]:hover{background:var(--mute-soft)}.prq-cin{padding:3px 6px;font-size:14px}.prq-ed .in{width:100%}
 @media (max-width:640px){.prq-who{margin-left:0;width:100%}
   table.comp.prq-ed,.prq-ed tbody{display:block;min-width:0}.prq-ed thead{display:none}.prq-ed tr{display:grid;grid-template-columns:22px 1fr 1fr 40px;gap:6px;padding:8px 0;border-bottom:1px solid var(--rule)}.prq-ed td{display:block;padding:0;border:0}
   .prq-ed td:nth-child(1){padding-top:10px}.prq-ed td:nth-child(2){grid-column:2/5}.prq-ed td:nth-child(3){grid-column:2;grid-row:2}.prq-ed td:nth-child(4){grid-column:3;grid-row:2}.prq-ed td:nth-child(6){grid-column:4;grid-row:2}.prq-ed td:nth-child(5){grid-column:2/5;grid-row:3}
@@ -7880,7 +7880,7 @@ function vPreq(){
         <span class="prq-who dim">${esc(who(x.by))} · ${esc(fmtDT(x.at))}</span></div>
       ${x.for ? `<div class="dim">Для: ${esc(prFor(x.for))}</div>` : ''}
       <div class="tscroll"><table class="comp prq-t"><thead><tr>${PRQ_MAN ? '<th title="Куплено / получено">✓</th>' : ''}<th>Что</th><th class="r">Кол-во</th><th>Ед.</th><th>Примечание</th>${PRQ_MAN ? '<th class="r">На складе</th>' : ''}</tr></thead><tbody>
-        ${x.lines.map(l => { const it = l.stockId && S.stock.find(s2 => s2.id === l.stockId); return `<tr class="${l.got ? 'got' : ''}">${PRQ_MAN ? `<td><input type="checkbox" data-prgot="${x.id}|${l.id}" ${l.got ? 'checked' : ''} ${x.status === 'done' ? 'disabled' : ''} aria-label="Куплено"></td>` : ''}<td class="prn">${esc(l.name)}${!PRQ_MAN && l.got ? ' <span class="ok-t">✓</span>' : ''}</td><td class="r mono">${fmtQty(l.qty)}</td><td>${esc(l.unit || 'шт')}</td><td class="dim">${esc(l.note || '')}</td>${PRQ_MAN ? `<td class="r mono">${it ? fmtQty(it.qty) : '<span class="dim">нет</span>'}</td>` : ''}</tr>`; }).join('')}</tbody></table></div>
+        ${x.lines.map(l => { const it = l.stockId && S.stock.find(s2 => s2.id === l.stockId), ed = f => edit ? `data-prced="${x.id}|${l.id}|${f}" title="Дважды щёлкните, чтобы изменить"` : ''; return `<tr class="${l.got ? 'got' : ''}">${PRQ_MAN ? `<td><input type="checkbox" data-prgot="${x.id}|${l.id}" ${l.got ? 'checked' : ''} ${x.status === 'done' ? 'disabled' : ''} aria-label="Куплено"></td>` : ''}<td class="prn" ${ed('name')}>${esc(l.name)}${!PRQ_MAN && l.got ? ' <span class="ok-t">✓</span>' : ''}</td><td class="r mono" ${ed('qty')}>${fmtQty(l.qty)}</td><td ${ed('unit')}>${esc(l.unit || 'шт')}</td><td class="dim" ${ed('note')}>${esc(l.note || '')}</td>${PRQ_MAN ? `<td class="r mono">${it ? fmtQty(it.qty) : '<span class="dim">нет</span>'}</td>` : ''}</tr>`; }).join('')}</tbody></table></div>
       ${x.status !== 'new' && got ? `<small class="dim">Куплено позиций: ${got} из ${x.lines.length}</small>` : ''}
       ${x.note ? `<div class="prq-note">${esc(x.note)}</div>` : ''}
       ${x.status === 'no' && x.reason ? `<div class="bad-t">Причина отказа: ${esc(x.reason)}</div>` : ''}
@@ -7941,6 +7941,22 @@ document.addEventListener('change', async e => { const t = e.target;
 document.addEventListener('keydown', e => { const t = e.target;
   if (t.dataset?.prcm && e.key === 'Enter') { e.preventDefault(); return prComment(t.dataset.prcm); }
   if (t.dataset?.prl && e.key === 'Enter') { e.preventDefault(); const [i] = t.dataset.prl.split('|').map(Number); if (i === ui.prD.lines.length - 1) ui.prD.lines.push({ id: uid(), name: '', qty: '', unit: 'шт', note: '' }); prRowsPaint(i + 1); } });
+// a line of a request: a double click on a cell — edit in place; Enter (or leaving the field) saves, Esc cancels
+document.addEventListener('dblclick', e => { const td = e.target.closest?.('[data-prced]'); if (!td || td.querySelector('input')) return;
+  const [rid, lid, f] = td.dataset.prced.split('|'), x = (PRQ || []).find(r => r.id === rid), l = x && x.lines.find(y => y.id === lid); if (!l) return;
+  const was = td.innerHTML, w = Math.max(td.offsetWidth - 8, f === 'qty' ? 70 : f === 'unit' ? 56 : 140);
+  td.innerHTML = `<input class="in prq-cin" value="${esc(f === 'qty' ? String(l.qty).replace('.', ',') : l[f] || '')}" ${f === 'name' ? 'list="pr-stock2"' : ''} ${f === 'qty' ? 'inputmode="decimal"' : ''} style="width:${w}px" aria-label="Изменить">`;
+  if (f === 'name' && !$('pr-stock2')) document.body.insertAdjacentHTML('beforeend', `<datalist id="pr-stock2">${(S.stock || []).map(it => `<option value="${esc(it.name)}"></option>`).join('')}</datalist>`);
+  const inp = td.querySelector('input'); inp.focus(); inp.select(); let done = false;
+  const back = () => { if (done) return; done = true; td.innerHTML = was; };
+  const save = async () => { if (done) return; const v = inp.value.trim(); if (v === String(f === 'qty' ? String(l.qty).replace('.', ',') : l[f] || '')) return back();
+    if (f === 'name' && !v) { toast('Укажите, что купить'); return inp.focus(); }
+    if (f === 'qty' && !(woQtyNum(v) > 0)) { toast('Количество — больше нуля'); return inp.focus(); }
+    done = true; const lines = x.lines.map(y => ({ ...y, ...(y.id === lid ? { [f]: f === 'qty' ? woQtyNum(v) : v, ...(f === 'name' ? { stockId: (S.stock || []).find(it => normName(it.name) === normName(v))?.id || null } : {}) } : {}) }));
+    try { prUp(await api('PATCH', '/api/preqs/' + rid, { lines, need: x.need, urgent: x.urgent, for: x.for, note: x.note })); render(); toast('Строка изменена'); }
+    catch(err) { td.innerHTML = was; toast(errText(err)); } };
+  inp.addEventListener('keydown', k => { if (k.key === 'Enter') { k.preventDefault(); save(); } else if (k.key === 'Escape') { k.preventDefault(); back(); } });
+  inp.addEventListener('blur', () => setTimeout(save, 120)); });
 // the author opened his requests: the answers are read
 function prSeen(){ (PRQ || []).filter(x => x.by === me?.id && x.unseen).forEach(x => { x.unseen = false; api('POST', `/api/preqs/${x.id}/seen`).catch(() => {}); }); setTimeout(prBadge, 0); }
 /* ===== «Лента событий»: справа на странице — что нового и что изменилось в системе; сворачивается, при открытии страницы показана ===== */
