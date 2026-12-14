@@ -1711,6 +1711,25 @@ async function apiInner(req, res, url) {
     // the IP address (and the type, when its firmware is WT or RTMS) of the modem from «Этикетки для модемов» by its SN
     const fromLabels = c => { if (!c.sn) return c; const z = (Array.isArray(db.snmap) ? db.snmap : []).find(e => String(e.sn || '').toUpperCase() === c.sn.toUpperCase()); if (!z) return c;
       if (!c.ip && z.ip) c.ip = z.ip; if (!c.dt && ['RTMS', 'WT'].includes(String(z.fw || '').toUpperCase())) c.dt = String(z.fw).toUpperCase(); return c; };
+    // the maps of points: the numbers of points, their coordinates are taken from another map («Карта объектов» or a map made here before)
+    if (p[2] === 'maps') {
+      const M = db.offmaps = Array.isArray(db.offmaps) ? db.offmaps : [], nk = v => String(v ?? '').trim().toUpperCase(), nz = v => nk(v).replace(/^0+(?=\d)/, '');
+      const srcPts = src => src === 'dt' ? ((db.dt && db.dt.points) || []) : ((M.find(e => e.id === src) || {}).points || null);
+      if (m === 'GET' && !p[3]) return send(res, 200, { list: M });
+      if (m === 'POST' && !p[3]) { const b = await readJsonBody(req) || {}, name = txt(b.name, 120), src = String(b.src || 'dt'), S = srcPts(src);
+        if (!name) return fail(res, 400, 'Укажите название карты'); if (!S) return fail(res, 400, 'Карта-источник не найдена');
+        const nos = [...new Set((Array.isArray(b.nos) ? b.nos : String(b.nos || '').split(/[\s,;]+/)).map(v => txt(v, 60)).filter(Boolean))].slice(0, 20000);
+        if (!nos.length) return fail(res, 400, 'Укажите номера точек');
+        const by = new Map(), byZ = new Map(); S.forEach(x => { if (!Number.isFinite(Number(x.lat)) || !Number.isFinite(Number(x.lng))) return; if (!by.has(nk(x.no))) by.set(nk(x.no), x); if (!byZ.has(nz(x.no))) byZ.set(nz(x.no), x); });
+        const points = [], missing = []; nos.forEach(no => { const s = by.get(nk(no)) || byZ.get(nz(no)); if (s) points.push({ no, lat: Number(s.lat), lng: Number(s.lng) }); else missing.push(no); });
+        if (!points.length) return fail(res, 400, `Ни одной из точек (${nos.length}) нет на карте-источнике`);
+        const x = { id: newId(), name, src, srcName: src === 'dt' ? 'Карта объектов' : (M.find(e => e.id === src) || {}).name || '', points, missing, at: now, by: user.id };
+        M.push(x); saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
+      const x = p[3] && M.find(e => e.id === p[3]); if (!x) return fail(res, 404, 'Карта не найдена');
+      if (m === 'PATCH') { const b = await readJsonBody(req) || {}, name = txt(b.name, 120); if (!name) return fail(res, 400, 'Укажите название карты'); x.name = name; x.upd = now; saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
+      if (m === 'DELETE') { if (x.by !== user.id && !HEAD(user)) return fail(res, 403, 'Удалить карту может её автор, руководитель или администратор'); M.splice(M.indexOf(x), 1); saveDb(); return send(res, 200, { ok: true, rev: db.rev }); }
+      return fail(res, 405, 'Метод не поддерживается');
+    }
     if (m === 'GET' && !p[2]) return send(res, 200, { list: L.slice(-10000) });
     if (m === 'POST' && !p[2]) { const c = fromLabels(clean(await readJsonBody(req) || {})); if (!c.point && !c.sn && !c.ip) return fail(res, 400, 'Укажите номер точки, SN модема или IP-адрес');
       // a new row must not repeat a point, an SN or an IP address already in the table
