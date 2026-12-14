@@ -1450,6 +1450,39 @@ body.snauto-on{overflow:hidden}
 .wtools:empty{display:none}.wtask{display:flex;flex-direction:column;gap:3px;align-items:flex-start;text-decoration:none;color:inherit;border-left:3px solid var(--accent,#2f5bea)}.wtask.late{border-left-color:var(--bad)}.wtask .btn{margin-top:4px}.wtnote{white-space:pre-wrap}.wtbar{display:flex;gap:6px 10px;flex-wrap:wrap;align-items:center;margin:0 0 8px}.wtbar.wmove{background:var(--warn-soft);border-radius:10px;padding:8px 10px}.wtbar.wmove .row-g{flex-wrap:wrap;gap:6px;width:100%}.wtbar.wmove .in{flex:1;min-width:180px}
 .etmyrow{flex-wrap:wrap}.etmyx{flex-basis:100%;order:3}.etmyd{display:flex;flex-direction:column;gap:2px;align-items:flex-end;order:4;margin-left:auto}.etphb{display:flex;gap:4px;flex-wrap:wrap}.etphadd{border-style:dashed}.etphq{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:4px;font-size:13px}.etphs{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0}.etph{display:flex;flex-direction:column;gap:4px;align-items:flex-start;border:1px dashed var(--rule);border-radius:8px;padding:6px 8px;min-width:120px}.etph.ok{border-style:solid;border-color:var(--ok,#2e7d32)}.etph img{width:110px;height:80px;object-fit:cover;border-radius:6px;display:block}.pin.etask{color:#E36414}label.busy{opacity:.6;pointer-events:none}
 dialog.lbdlg{border:0;padding:0;margin:0;width:100vw;height:100dvh;max-width:none;max-height:none;background:rgba(10,14,20,.97);color:#fff}dialog.lbdlg::backdrop{background:rgba(10,14,20,.6)}.lbtop{position:absolute;top:0;left:0;right:0;display:flex;gap:8px;align-items:center;padding:10px 12px;z-index:2;background:linear-gradient(rgba(0,0,0,.55),transparent)}.lbcap{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.lbcap small{opacity:.75;font-weight:400}.lbimg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:56px 12px 12px}.lbimg img{max-width:100%;max-height:100%;object-fit:contain;border-radius:6px;box-shadow:0 10px 40px rgba(0,0,0,.5)}.lbnav{position:absolute;top:50%;transform:translateY(-50%);width:48px;height:64px;border:0;border-radius:10px;background:rgba(255,255,255,.16);color:#fff;font-size:34px;cursor:pointer}.lbnav:hover{background:rgba(255,255,255,.3)}.lbnav.prev{left:10px}.lbnav.next{right:10px}
+/* «Карта объектов» like «Google Мои карты»: the map on the whole area, the panels float over it */
+#dtView .dtmm{position:relative;height:calc(100vh - 200px);min-height:520px;border:1px solid var(--rule);border-radius:12px;overflow:hidden}
+#dtView .dtmm #dtmap{position:absolute;inset:0;height:auto;min-height:0;border:0;border-radius:0}
+#dtView .dtmm-left,#dtView .dtmm .dtside{position:absolute;z-index:500;top:10px;bottom:10px;background:var(--sheet);color:var(--ink);border:0;border-radius:8px;box-shadow:0 2px 6px rgba(0,0,0,.3),0 1px 2px rgba(0,0,0,.2);max-height:none;height:auto}
+#dtView .dtmm-left{left:10px;width:360px;display:flex;flex-direction:column;overflow:hidden}
+#dtView .dtmm .dtside{right:10px;width:270px;overflow-y:auto;padding:0 12px 12px}
+#dtView .dtmm .dtside .dtmm-h{margin:0 -12px 4px;position:sticky;top:0;background:var(--sheet);z-index:1}
+.dtmm-h{display:flex;align-items:center;gap:8px;padding:10px 12px 8px;border-bottom:1px solid var(--rule)}.dtmm-h>div{flex:1;display:flex;flex-direction:column}.dtmm-h #dtTitle{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dtmm-x{margin-left:auto;border:0;background:none;color:var(--ink-2);cursor:pointer;font-size:14px;padding:4px 6px;border-radius:4px}.dtmm-x:hover{background:var(--mute-soft)}
+.dtmm-body{flex:1;overflow-y:auto;display:flex;flex-direction:column}
+#dtView .dtmm-body>.toolbar{margin:0;padding:8px 12px;border-bottom:1px solid var(--rule);gap:6px;flex-wrap:wrap}
+#dtView .dtmm-body>.dtselbar:empty{display:none}
+#dtView .dtmm-body .dtrad-pop,#dtView .dtmm .dtside .dtrad-pop{position:static;width:auto;box-shadow:none;margin-top:6px}
+.dtmm-lh{padding:8px 12px 2px;font-size:12px;font-weight:600;color:var(--ink-2);text-transform:uppercase;letter-spacing:.04em}
+#dtView .dtmm-body .plist{border:0;border-radius:0;box-shadow:none;max-height:none;overflow:visible;background:none}
+#dtView .dtmm-leg{position:absolute;z-index:450;left:380px;right:290px;bottom:10px;margin:0 !important;justify-content:center;background:color-mix(in srgb,var(--sheet) 92%,transparent);border-radius:8px;padding:6px 10px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+#dtView .dtmm-leg:empty{display:none}
+.dtmm-open{position:absolute;z-index:480;top:10px;display:none;border:0;background:var(--sheet);color:var(--ink);border-radius:8px;padding:8px 12px;box-shadow:0 2px 6px rgba(0,0,0,.3);cursor:pointer;font:inherit;font-size:13px;font-weight:600}
+.dtmm-open.left{left:10px}.dtmm-open.right{right:10px}
+#dtView .dtmm.hide-left .dtmm-left,#dtView .dtmm.hide-right .dtside{display:none}.dtmm.hide-left .dtmm-open.left,.dtmm.hide-right .dtmm-open.right{display:block}
+#dtView .dtmm.hide-left .dtmm-leg{left:10px}#dtView .dtmm.hide-right .dtmm-leg{right:10px}
+#dtView.dtfull .dtmm{flex:1;height:auto;min-height:0}
+#dtView .dtmm .dthint{left:380px;right:290px;max-width:none}#dtView .dtmm.hide-left .dthint{left:60px}#dtView .dtmm.hide-right .dthint{right:12px}
+#dtView .dtmm-body .dtnos{display:flex;width:100%}#dtView .dtmm-body .dtnos .in{flex:1;width:auto;min-width:0}
+#dtView .dtmm .leaflet-left{left:370px}#dtView .dtmm .leaflet-right{right:280px}#dtView .dtmm .leaflet-bottom{bottom:46px}
+#dtView .dtmm.hide-left .leaflet-left{left:0}#dtView .dtmm.hide-right .leaflet-right{right:0}#dtView .dtmm.hide-left .leaflet-top.leaflet-left{top:40px}
+@media (max-width:1100px){#dtView .dtmm-left{width:310px}#dtView .dtmm .dtside{width:230px}#dtView .dtmm-leg{left:330px;right:250px}#dtView .dtmm .leaflet-left{left:320px}#dtView .dtmm .leaflet-right{right:240px}}
+@media (max-width:760px){#dtView .dtmm{height:auto;min-height:0;overflow:visible;border:0;display:flex;flex-direction:column;gap:8px}
+  #dtView .dtmm #dtmap{position:relative;height:62vh;border:1px solid var(--rule);border-radius:10px;order:1}
+  #dtView .dtmm-leg{position:static;order:2;justify-content:flex-start}
+  #dtView .dtmm-left,#dtView .dtmm .dtside{position:static;width:auto;box-shadow:none;border:1px solid var(--rule)}#dtView .dtmm-left{order:3}#dtView .dtmm .dtside{order:4}
+  #dtView .dtmm-body{overflow:visible}#dtView .dtmm-body .plist{max-height:50vh;overflow-y:auto}.dtmm-open{position:static;order:0}
+  #dtView.dtfull .dtmm{overflow-y:auto}#dtView .dtmm .dthint{left:12px;right:12px}.dtmm-x{display:none}#dtView .dtmm .leaflet-left,#dtView .dtmm .leaflet-right{left:auto;right:auto}#dtView .dtmm .leaflet-left{left:0}#dtView .dtmm .leaflet-right{right:0}#dtView .dtmm .leaflet-bottom{bottom:0}}
 </style>
 </head>
 <body>
@@ -1593,9 +1626,12 @@ dialog.lbdlg{border:0;padding:0;margin:0;width:100vw;height:100dvh;max-width:non
   </section>
   <section id="dtView" hidden>
     <div class="dtbar" id="dtInfo" hidden></div>
-    <div class="toolbar dtfilt" id="dtTools"></div>
-    <div class="toolbar dtselbar" id="dtSel"></div>
-    <div class="dtgrid"><div class="plist" id="dtlist"></div><div class="dtmapcol"><div id="dtmap" role="application" aria-label="Карта объектов"></div><div class="legend2" id="dtLegend" style="margin-top:10px"></div></div><aside class="dtside" id="dtSide"></aside></div>
+    <div class="dtmm" id="dtMM"><div id="dtmap" role="application" aria-label="Карта объектов"></div>
+      <aside class="dtmm-left" id="dtLeft"><div class="dtmm-h"><div style="min-width:0"><b id="dtTitle">Карта объектов</b><small class="dim" id="dtSub"></small></div><button class="dtmm-x" data-act="dtPanel" data-id="left" title="Скрыть панель">◀</button></div>
+        <div class="dtmm-body"><div class="toolbar dtfilt" id="dtTools"></div><div class="toolbar dtselbar" id="dtSel"></div><div class="dtmm-lh">Точки</div><div class="plist" id="dtlist"></div></div></aside>
+      <button class="dtmm-open left" data-act="dtPanel" data-id="left" title="Показать панель">▶ Точки и фильтры</button>
+      <aside class="dtside" id="dtSide"></aside><button class="dtmm-open right" data-act="dtPanel" data-id="right" title="Показать действия">Действия ◀</button>
+      <div class="legend2 dtmm-leg" id="dtLegend"></div></div>
   </section>
 </main>
 <div class="scrim" id="scrim" hidden></div>
@@ -4920,6 +4956,7 @@ const OVERPASS = ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'ht
 let dtMap = null, dtLayer = null, dtMarks = new Map();
 async function loadDt(){
   try { const d = await api('GET', '/api/dt'); DT.points = d.points || []; DT.meta = d; DT.loaded = true; dtFitted = false; } catch(e) { toast(errText(e)); }
+  if (can('refs:mods')) try { const r = await api('GET', '/api/offmod/maps'); OFFMAPS = r.list || []; } catch(e) {}
   if (ui.view === 'dt') renderDt();
 }
 // a point's groups: МКАД / ТТК / эстакада from the marks, otherwise «дороги»; «проверить» is an extra mark on top
@@ -4949,12 +4986,16 @@ const dtFreeNos = () => { const k = rev + '|' + (DT.points || []).length + '|' +
 /* the map shows the points of one work (there is no «Все точки»): nothing chosen — the first open work, otherwise the new points */
 function dtJobEnsure(){
   const MJ = S.jobs.filter(isMount);
+  if (String(ui.dtJob || '').startsWith('om:') && OFFMAPS.some(x => 'om:' + x.id === ui.dtJob)) return;
   if (ui.dtJob === '_free' ? !dtFreeNos().size && MJ.length : ui.dtJob && !MJ.some(j => j.id === ui.dtJob)) ui.dtJob = null;
   if (ui.dtJob) return;
   const open = MJ.filter(j => j.status !== 'done'), J = open[0] || MJ[0];
   ui.dtJob = J ? J.id : '_free'; ui.dtJobFit = true;
 }
-const dtJobSet = () => { if (ui.dtJob === '_free') return dtFreeNos(); const j = ui.dtJob && jobOf(ui.dtJob); if (!j) return null; if (dtJobSetCache?.id === j.id && dtJobSetCache.n === (j.places || []).length) return dtJobSetCache.set; dtJobSetCache = { id: j.id, n: (j.places || []).length, set: new Set((j.places || []).map(x => x.dtNo).filter(Boolean)) }; return dtJobSetCache.set; };
+// a map of «Модемы не на связи»: its numbers → the points of this map (no matter the case and the leading zeros)
+const dtOmSet = id => { const m = OFFMAPS.find(x => 'om:' + x.id === id); if (!m) return new Set(); const k = v => String(v ?? '').trim().toUpperCase().replace(/^0+(?=\d)/, ''), W = new Set(m.points.map(p => k(p.no)));
+  return new Set((DT.points || []).filter(p => W.has(k(p.no))).map(p => p.no)); };
+const dtJobSet = () => { if (ui.dtJob === '_free') return dtFreeNos(); if (String(ui.dtJob || '').startsWith('om:')) return dtOmSet(ui.dtJob); const j = ui.dtJob && jobOf(ui.dtJob); if (!j) return null; if (dtJobSetCache?.id === j.id && dtJobSetCache.n === (j.places || []).length) return dtJobSetCache.set; dtJobSetCache = { id: j.id, n: (j.places || []).length, set: new Set((j.places || []).map(x => x.dtNo).filter(Boolean)) }; return dtJobSetCache.set; };
 // «Эстакады на МКАД и ТТК»: points with both marks — an overpass and the МКАД or the ТТК
 const dtTypeOk = (p, t) => t === 'all' ? true : t === 'bridge_ring' ? (p.cats || []).includes('bridge') && ((p.cats || []).includes('mkad') || (p.cats || []).includes('ttk')) : dtCatOf(p) === t;
 const dtMarkOk = p => !ui.dtMarkType || dtTypeOk(p, ui.dtMarkType);
@@ -4974,6 +5015,8 @@ function dtDense(P){
 }
 /* selection mode: the map can not be dragged, so arrows in its corner move it (a press — a step, holding — moves on) */
 let dtPadCtl = null;
+// the floating panels cover the edges of the map: the points are fitted into the free middle
+function dtFitPad(){ if (innerWidth <= 760) return {}; const L0 = !ui.dtHideL && $('dtLeft')?.offsetWidth || 0, R0 = !ui.dtHideR && $('dtSide')?.offsetWidth || 0; return { paddingTopLeft: [L0 + 20, 20], paddingBottomRight: [R0 + 20, 50] }; }
 function dtPanPad(){
   if (!dtMap) return;
   if (!dtPadCtl) {
@@ -4999,7 +5042,7 @@ document.addEventListener('keydown', e => { if (!ui.dtLasso || !dtMap || ui.view
   const k = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key]; if (!k) return; e.preventDefault(); const sz = dtMap.getSize(); dtMap.panBy([k[0] * sz.x / 4, k[1] * sz.y / 4]); });
 function ensureDtMap(){
   if (dtMap || typeof L === 'undefined') return;
-  dtMap = L.map('dtmap', { zoomControl:true, preferCanvas:true }).setView([55.7512, 37.6184], 10);
+  dtMap = L.map('dtmap', { zoomControl:true, preferCanvas:true }).setView([55.7512, 37.6184], 10); dtMap.zoomControl.setPosition('bottomright');
   tileLayerFor(dtMap);
   dtLayer = L.layerGroup().addTo(dtMap);
   // drawing an area: points inside it (and visible) join the selection
@@ -5161,10 +5204,14 @@ function renderDt(){
   const R = ui.dtR || M.radius || { road:35, bridge:20 };
   const JW = ui.dtJob && jobOf(ui.dtJob), have = new Set(P.map(p => p.no)), off = JW ? (JW.places || []).filter(x => x.dtNo && !have.has(x.dtNo)).length : 0;
   $('dtView').classList.toggle('dtfull', !!ui.dtFull); document.body.classList.toggle('dtfull-on', !!ui.dtFull);
+  { const OM = String(ui.dtJob || '').startsWith('om:') && (OFFMAPS || []).find(x => 'om:' + x.id === ui.dtJob), mm = $('dtMM');
+    $('dtTitle').textContent = JW ? JW.title : OM ? '🗺 ' + OM.name : ui.dtJob === '_free' ? 'Новые точки (не в работах)' : 'Карта объектов';
+    $('dtSub').textContent = `${JW ? 'работа · ' : OM ? 'карта модемов · ' : ''}точек: ${PB.length}${DT.loaded && P.length ? ' из ' + P.length : ''}`;
+    mm.classList.toggle('hide-left', !!ui.dtHideL); mm.classList.toggle('hide-right', !!ui.dtHideR); }
   $('dtTools').innerHTML = `
     <button class="btn sm ${ui.dtFull ? 'primary' : ''}" data-act="dtFull" title="${ui.dtFull ? 'Выйти из полноэкранного режима (Esc)' : 'Карта на весь экран — фильтры, действия, список и панель остаются'}">${ui.dtFull ? '✕ Свернуть' : '⛶ На весь экран'}</button>
     <span data-keep style="display:contents"><input class="in" id="dtq" type="search" aria-label="Поиск по номеру объекта" value="${esc(ui.dtQ || '')}" style="flex:0 1 200px;min-width:0"></span>
-    ${(() => { const MJ = S.jobs.filter(isMount), nf = dtFreeNos().size; return `<select class="f dtjob" id="dtJob" aria-label="Показать точки работы">${nf || !MJ.length ? `<option value="_free" ${ui.dtJob === '_free' ? 'selected' : ''}>🆕 Новые точки (не в работах) — ${nf} т.</option>` : ''}${MJ.map(j => `<option value="${j.id}" ${ui.dtJob === j.id ? 'selected' : ''}>${esc(j.title)} — ${(j.places || []).length} т.${j.status === 'done' ? ' (выполнена)' : ''}</option>`).join('')}</select>`; })()}
+    ${(() => { const MJ = S.jobs.filter(isMount), nf = dtFreeNos().size; return `<select class="f dtjob" id="dtJob" aria-label="Показать точки работы">${nf || !MJ.length ? `<option value="_free" ${ui.dtJob === '_free' ? 'selected' : ''}>🆕 Новые точки (не в работах) — ${nf} т.</option>` : ''}${MJ.map(j => `<option value="${j.id}" ${ui.dtJob === j.id ? 'selected' : ''}>${esc(j.title)} — ${(j.places || []).length} т.${j.status === 'done' ? ' (выполнена)' : ''}</option>`).join('')}${OFFMAPS.length ? `<optgroup label="Карты модемов не на связи">${OFFMAPS.map(m => `<option value="om:${m.id}" ${ui.dtJob === 'om:' + m.id ? 'selected' : ''}>🗺 ${esc(m.name)} — ${m.points.length} т.</option>`).join('')}</optgroup>` : ''}</select>`; })()}
     ${P.length ? (() => { const types = ['road', 'mkad', 'ttk', 'bridge', ...(cnt('other') ? ['other'] : [])], on = types.filter(k => DT_SHOW[k]).length, nOn = ['none', ...Object.keys(DT_NEED)].filter(k => DT_SHOW['n_' + k] !== false).length;
       const nc = k => PB.filter(p => (DT_NEED[p.need] ? p.need : 'none') === k).length;
       return `<details class="dtrad" data-menu="show" ${ui.dtMenu === 'show' ? 'open' : ''}><summary class="btn">Показать: ${nOn === Object.keys(DT_NEED).length + 1 ? 'все пометки' : 'пометки ' + nOn + ' из ' + (Object.keys(DT_NEED).length + 1)} ▾</summary><div class="dtrad-pop wide">
@@ -5223,7 +5270,7 @@ function renderDt(){
     <select class="f" id="dtNeedSel" ${dtSel.size ? '' : 'disabled'} aria-label="Пометка для выделенных"><option value="">Пометка для выделенных…</option>${Object.entries(DT_NEED).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}<option value="-">Снять пометку</option></select>
     <button class="btn" data-act="dtSelClear" ${dtSel.size ? '' : 'disabled'}>Снять выделение</button>
     ${canEdit() && dtSel.size ? armBtn('dtseldel', `Удалить выделенные (${dtSel.size})`, 'dtDelSel', '', 'btn danger') : ''}`;
-  $('dtSide').innerHTML = `<b class="dtside-h">Действия</b>${side1}${side2 ? '<span class="dtside-sep"></span>' + side2 : ''}`;
+  $('dtSide').innerHTML = `<div class="dtmm-h"><b class="dtside-h">Действия</b><button class="dtmm-x" data-act="dtPanel" data-id="right" title="Скрыть действия">▶</button></div>${side1}${side2 ? '<span class="dtside-sep"></span>' + side2 : ''}`;
   // the hint lives on the map itself, so the panel above never changes height while points are being picked
   let hint = $('dtLassoHint'); if (!hint) { hint = document.createElement('div'); hint.id = 'dtLassoHint'; hint.className = 'dthint'; $('dtmap').appendChild(hint); }
   hint.hidden = !ui.dtLasso; hint.textContent = 'Режим выделения: обведите область или щёлкайте по точкам — щелчок выделяет точку, повторный снимает выделение.';
@@ -5265,8 +5312,8 @@ function renderDt(){
     if (show && ((byNeed ? nd : c !== 'road') || dtSel.has(p.no))) m.bringToFront();
   });
   [...dtMarks.keys()].forEach(k => { if (!seen.has(k)) { dtLayer.removeLayer(dtMarks.get(k)); dtMarks.delete(k); } });
-  if (ui.dtJobFit) { ui.dtJobFit = false; const V = P.filter(dtMatch); if (V.length) { dtFitted = true; dtMap.fitBounds(dtDense(V).pad(0.1), { maxZoom: 16 }); } }
-  if (!dtFitted && P.length) { dtFitted = true; const V = P.filter(dtMatch); dtMap.fitBounds(dtDense(V.length ? V : P).pad(0.1), { maxZoom: 16 }); }
+  if (ui.dtJobFit) { ui.dtJobFit = false; const V = P.filter(dtMatch); if (V.length) { dtFitted = true; dtMap.fitBounds(dtDense(V).pad(0.1), { maxZoom: 16, ...dtFitPad() }); } }
+  if (!dtFitted && P.length) { dtFitted = true; const V = P.filter(dtMatch); dtMap.fitBounds(dtDense(V.length ? V : P).pad(0.1), { maxZoom: 16, ...dtFitPad() }); }
   const list = P.map((p, i) => [p, i]).filter(([p]) => dtMatch(p)).sort(([a], [b]) => (dtSel.has(b.no) - dtSel.has(a.no)) || (dtMode() === 'need' ? (!!DT_NEED[b.need]) - (!!DT_NEED[a.need]) || String(a.need || '').localeCompare(String(b.need || '')) : 0) || (dtFlagged(b) ? 2 : (b.cats || []).length ? 1 : 0) - (dtFlagged(a) ? 2 : (a.cats || []).length ? 1 : 0) || String(a.no).localeCompare(String(b.no), 'ru', { numeric:true }));
   $('dtlist').innerHTML = list.length ? list.slice(0, 400).map(([p, i]) => `<button class="pitem ${dtSel.has(p.no) ? 'sel' : ''}" data-act="dtFly" data-id="${i}" aria-pressed="${dtSel.has(p.no)}"><span class="dot" style="background:${dtFill(p)}${(p.cats || []).includes('check') ? ';box-shadow:0 0 0 2px ' + DT_COLOR.check : ''}"></span><span style="min-width:0"><b>${dtSel.has(p.no) ? '☑ ' : ''}${esc(p.no)}${DT_NEED[p.need] ? ` <span class="wneed" style="--c:${needColor(p.need)}">${esc(DT_NEED_SHORT[p.need])}</span>` : ''}</b><small>${esc([...dtGroups(p).map(c => dtGroupLabel(c, p)), ...((p.cats || []).includes('check') ? ['проверить'] : [])].join(' · '))}${[...new Set([p.bridge, p.road].filter(Boolean))].map(x => ' · ' + esc(x)).join('')}${p.assignee ? ` · <span style="color:${dtPersonColor(p.assignee)};font-weight:600">${esc(who(p.assignee))}</span>` : ''}${(p.coAssignees || []).length ? ` <span class="dim">+${p.coAssignees.length}</span>` : ''}${p.cpAssignee ? ` · <span style="color:${dtPersonColor('cp:' + p.cpAssignee)};font-weight:600">🏢 ${esc(cpName(p.cpAssignee))}</span>` : ''}${dtDone(p) ? ' · <span class="ok-t">✓ закрыта</span>' : ''}</small>${dtAddr(p) ? `<small class="dim">📍 ${esc(dtAddr(p))}</small>` : ''}</span></button>`).join('') + (list.length > 400 ? `<div class="empty" style="border:0;padding:12px">Показаны первые 400 из ${list.length}. Уточните поиск.</div>` : '')
     : `<div class="empty" style="border:0">${P.length ? 'Нет точек по этому фильтру.' : 'Точек пока нет.'}</div>`;
@@ -11804,6 +11851,7 @@ async function act(el){
       if (ui.jpClip) { const j = jobOf(jid); if (!j) return; const P = jpOf(j); P.cells[rid + '|' + dd] = JSON.parse(JSON.stringify(ui.jpClip)); return jpSave(j, P, () => toast('Вставлено: ' + fmtD(dd))); }
       return jpCellOpen(jid, rid, dd); }
     case 'jpPasteEnd': ui.jpClip = null; return renderDrawer();
+    case 'dtPanel': if (id === 'left') ui.dtHideL = !ui.dtHideL; else ui.dtHideR = !ui.dtHideR; $('dtMM')?.classList.toggle('hide-left', !!ui.dtHideL); $('dtMM')?.classList.toggle('hide-right', !!ui.dtHideR); return;
     case 'dtFull': ui.dtFull = !ui.dtFull; renderDt(); setTimeout(() => dtMap && dtMap.invalidateSize(), 60); return;
     case 'invSplitAdd': return invSplitOpen(null);
     case 'invSplitEdit': return invSplitOpen(Number(id));
