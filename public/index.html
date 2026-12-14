@@ -965,7 +965,29 @@ body:has(#w98bar:not([hidden])) #dtView.dtfull{bottom:30px}   /* the taskbar of 
 .wtr-n{color:var(--accent,#2b6cb0);font-weight:500}
 .wjr.wtree-head{background:color-mix(in srgb,#2b6cb0 7%,transparent)}.wjr.wtree-head .wl-name b{font-size:15px}
 .jsubs{margin:0 0 6px;padding-left:18px}.jsubs li{margin:2px 0}
-.offmap{height:min(64vh,620px);margin-top:8px;border-radius:8px;border:1px solid var(--line)}
+.omwrap{position:relative;height:calc(100vh - 230px);min-height:480px;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+.omwrap .offmap{position:absolute;inset:0}
+.ompanel{position:absolute;z-index:500;top:10px;left:10px;bottom:10px;width:340px;display:flex;flex-direction:column;background:var(--sheet);color:var(--ink);border-radius:8px;box-shadow:0 2px 6px #0004,0 1px 2px #0003;overflow:hidden;font-size:14px}
+.omh{padding:12px 14px 8px;border-bottom:1px solid var(--line)}
+.omtitle{width:100%;font-family:inherit;font-weight:600;font-size:18px;line-height:1.3;border:0;border-bottom:1px solid transparent;background:none;color:inherit;padding:2px 0}.omtitle:not([readonly]):hover,.omtitle:focus{border-bottom-color:var(--line);outline:0}
+.omdesc{width:100%;border:0;background:none;color:inherit;font:inherit;font-size:13px;resize:vertical;padding:2px 0;min-height:22px}.omdesc:focus{outline:0;border-bottom:1px solid var(--line)}
+.omtools{display:flex;align-items:center;gap:4px;margin-top:4px}
+.omst{padding:8px 14px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--ink) 3%,transparent)}
+.omst-h{margin-bottom:6px}
+.omcols{display:grid;grid-template-columns:repeat(9,1fr);gap:5px;margin-bottom:6px}
+.omc{width:100%;aspect-ratio:1;border-radius:50%;border:1px solid #0003;cursor:pointer;padding:0}.omc:hover{transform:scale(1.15)}
+.omcustom{display:grid;place-items:center;background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red);color:#fff;font-weight:700;text-shadow:0 0 2px #000;position:relative}.omcustom input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.omics{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-bottom:6px}
+.omi{background:none;border:1px solid transparent;border-radius:6px;padding:2px;cursor:pointer;display:grid;place-items:center;height:32px}.omi:hover{border-color:var(--line);background:var(--sheet)}
+.omlist-h{display:flex;gap:8px;align-items:center;padding:8px 14px 4px}.omlist-h .in{flex:1;min-width:0}
+.omlist{list-style:none;margin:0;padding:0 0 6px;overflow-y:auto;flex:1}
+.omlist li{display:flex;align-items:center;gap:6px;padding:3px 14px;border-left:3px solid transparent}.omlist li:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.omlist li.on{background:color-mix(in srgb,#4285f4 12%,transparent);border-left-color:#4285f4}
+.omlist li small{margin-left:auto;white-space:nowrap}.omli-ic{display:inline-grid;place-items:center;width:18px}
+.omy{color:#1e8e3e;font-weight:600}.omn{color:#d92d20;font-weight:600}
+.omleg{padding:6px 14px;border-top:1px solid var(--line)}.omleg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 2px 0 6px}
+.ommk{background:none;border:0}.ommk svg{display:block;filter:drop-shadow(0 1px 1px #0006)}.ommk.sel svg{filter:drop-shadow(0 0 2px #1a73e8) drop-shadow(0 0 3px #1a73e8)}
+@media (max-width:700px){.omwrap{height:auto;min-height:0;overflow:visible;border:0}.omwrap .offmap{position:relative;height:60vh;border-radius:8px;border:1px solid var(--line)}.ompanel{position:static;width:auto;max-height:none;margin-top:8px;box-shadow:none;border:1px solid var(--line)}}
 .offleg{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;margin-top:6px}.offleg i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:4px;vertical-align:-1px;border:1px solid #fff;box-shadow:0 0 0 1px #0003}
 .offtip{padding:0 4px;font:600 11px/1.4 var(--mono,monospace)}
 .offt td.offyn{white-space:nowrap}.offt td.offyn label{display:inline-flex;align-items:center;gap:3px;margin:0 4px;font-size:13px;cursor:pointer}
@@ -7704,23 +7726,72 @@ function vOffMaps(){
         <td class="mono"><small>${x.missing.length ? esc(x.missing.slice(0, 30).join(' ')) + (x.missing.length > 30 ? ` … ещё ${x.missing.length - 30}` : '') : '<span class="dim">—</span>'}</small></td><td><small>${esc(fmtDT(x.at))}<br><span class="dim">${esc(who(x.by))}</span></small></td>
         <td class="nowrap"><button class="btn sm" data-act="offMapOpen" data-id="${x.id}">Открыть</button> ${x.by === me.id || isHead() ? armBtn('offmd:' + x.id, '✕', 'offMapDel', x.id, 'btn sm ghost') : ''}</td></tr>`).join('')}</tbody></table></div>`
     : (ui.offMapNew ? '' : `<div class="empty"><h3>Карт пока нет</h3>Нажмите «+ Новая карта», вставьте номера точек через пробел и выберите карту, откуда взять координаты.</div>`);
-  if (cur) setTimeout(offMapDraw, 0);
-  const view = cur ? `<section class="card"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">🗺 ${esc(cur.name)}</h3><small class="dim">точек: ${cur.points.length}, координаты из: ${esc(cur.srcName || '')}</small><span style="flex:1"></span>
-      <button class="btn sm" data-act="offMapCopy" data-id="${cur.id}" title="Номера точек через пробел">📋 Номера</button><button class="btn sm ghost" data-act="offMapOpen" data-id="">✕ Закрыть</button></div>
-      <div class="offleg"><span><i style="background:#d92d20"></i>есть «нет»</span><span><i style="background:#1e8e3e"></i>ping и данные — «да»</span><span><i style="background:#8a8a8a"></i>не отмечено</span><span><i style="background:#2f6fde"></i>нет в таблице</span></div>
-      <div id="offmap" class="offmap"></div>${cur.missing.length ? `<p class="dim" style="margin:6px 0 0">Нет на карте-источнике (${cur.missing.length}): <span class="mono">${esc(cur.missing.join(' '))}</span></p>` : ''}</section>` : '';
-  return `<div class="toolbar"><button class="btn sm" data-act="offMaps">← К таблице</button><b>Карты точек</b><span style="flex:1"></span>${ui.offMapNew ? '' : '<button class="btn sm primary" data-act="offMapNew">+ Новая карта</button>'}</div>${form}${view}${list}`;
+  if (cur) { setTimeout(offMapDraw, 0);
+    return `<div class="toolbar"><button class="btn sm" data-act="offMapOpen" data-id="">← Все карты</button><button class="btn sm ghost" data-act="offMaps">Таблица модемов</button></div>
+      <div class="omwrap"><div id="offmap" class="offmap"></div><aside class="ompanel" id="ompanel">${omPanel(cur)}</aside></div>`; }
+  return `<div class="toolbar"><button class="btn sm" data-act="offMaps">← К таблице</button><b>Карты точек</b><span style="flex:1"></span>${ui.offMapNew ? '' : '<button class="btn sm primary" data-act="offMapNew">+ Новая карта</button>'}</div>${form}${list}`;
 }
-let offMapL = null;
+/* the open map — like «Google Мои карты»: the map on the whole width, the panel over it on the left: the name, the description,
+   the list of points (a tick chooses, a click shows the point), «Стиль»: the colour and the icon of the chosen points (none chosen — all) */
+const OM_COLORS = ['#db4436', '#e65100', '#f4b400', '#ffd600', '#0f9d58', '#097138', '#4285f4', '#01579b', '#7c3592', '#9c27b0', '#880e4f', '#ff5252', '#795548', '#757575', '#000000', '#ffffff'];
+const OM_ICONS = [['dot', '●', 'Точка'], ['pin', '', 'Пустая метка'], ['star', '★', 'Звезда'], ['flag', '⚑', 'Флажок'], ['check', '✓', 'Галочка'], ['cross', '✕', 'Крестик'], ['warn', '!', 'Внимание'], ['bolt', '⚡', 'Молния'], ['q', '?', 'Вопрос'], ['home', '⌂', 'Дом'], ['tri', '▲', 'Треугольник'], ['sq', '■', 'Квадрат'], ['dia', '◆', 'Ромб'], ['circle', '', 'Кружок без метки']];
+const omSel = () => (ui.omSel && ui.omSel.id === ui.offMapId) ? ui.omSel.set : (ui.omSel = { id: ui.offMapId, set: new Set() }).set;
+const omCol = p => p.color || offPtCol(offRowOf(p.no));
+function omSvg(p, sz = 1){ const c = omCol(p), ic = p.icon || 'dot', g = (OM_ICONS.find(x => x[0] === ic) || OM_ICONS[0])[1], light = /^#(f|e)/i.test(c) && c !== '#e65100' && c !== '#ff5252', tc = light ? '#333' : '#fff';
+  if (ic === 'circle') return `<svg width="${18 * sz}" height="${18 * sz}" viewBox="0 0 18 18"><circle cx="9" cy="9" r="7.5" fill="${c}" stroke="${light ? '#666' : '#fff'}" stroke-width="2"/></svg>`;
+  return `<svg width="${26 * sz}" height="${36 * sz}" viewBox="0 0 26 36"><path d="M13 35C11.6 28 1.5 22.5 1.5 13a11.5 11.5 0 0 1 23 0C24.5 22.5 14.4 28 13 35z" fill="${c}" stroke="${light ? '#666' : '#fff'}" stroke-width="1.6"/>${g ? `<text x="13" y="17.5" text-anchor="middle" font-size="${ic === 'dot' ? 9 : 12}" font-weight="700" font-family="Arial,sans-serif" fill="${tc}">${g}</text>` : ''}</svg>`; }
+const omIcon = (p, sel) => L.divIcon({ className: 'ommk' + (sel ? ' sel' : ''), html: omSvg(p), iconSize: (p.icon === 'circle') ? [18, 18] : [26, 36], iconAnchor: (p.icon === 'circle') ? [9, 9] : [13, 35], popupAnchor: [0, (p.icon === 'circle') ? -8 : -32], tooltipAnchor: [0, (p.icon === 'circle') ? -8 : -34] });
+function omPanel(cur){ const S = omSel(), q = (ui.omQ || '').trim().toLowerCase(), P = cur.points.filter(p => !q || p.no.toLowerCase().includes(q)), ed = canStyleMap(cur), n = S.size;
+  const st = (r, l) => r === true ? `<b class="omy">${l}</b>` : r === false ? `<b class="omn">${l}</b>` : '';
+  return `<div class="omh"><input class="omtitle" id="om-title" value="${esc(cur.name)}" ${ed ? '' : 'readonly'} title="Название карты"><textarea class="omdesc" id="om-desc" rows="1" placeholder="${ed ? 'Добавить описание' : ''}" ${ed ? '' : 'readonly'}>${esc(cur.desc || '')}</textarea>
+      <small class="dim">Точек: ${cur.points.length} · координаты из: ${esc(cur.srcName || '')}${cur.missing.length ? ` · не найдено: <span title="${esc(cur.missing.join(' '))}">${cur.missing.length}</span>` : ''}</small>
+      <div class="omtools"><label class="chk"><input type="checkbox" id="om-labels" ${cur.labels !== false ? 'checked' : ''}> Подписи</label><span style="flex:1"></span><button class="btn sm ghost" data-act="offMapCopy" data-id="${cur.id}" title="Номера точек через пробел">📋</button><button class="btn sm ghost" data-act="omFit" title="Показать все точки">⤢</button></div></div>
+    ${ed ? `<div class="omst"><div class="omst-h"><b>🎨 Стиль</b> <small class="dim">${n ? `выбрано точек: ${n}` : 'для всех точек'}</small>${n ? ' <button class="linkish" data-act="omSelNone">снять выбор</button>' : ''}</div>
+      <div class="omcols">${OM_COLORS.map(c => `<button class="omc" data-omcol="${c}" style="background:${c}" title="${c}"></button>`).join('')}<label class="omc omcustom" title="Другой цвет"><input type="color" id="om-color" value="#4285f4">＋</label></div>
+      <div class="omics">${OM_ICONS.map(([k, g, l]) => `<button class="omi" data-omicon="${k}" title="${l}">${omSvg({ no: '', color: '#5f6368', icon: k }, .8)}</button>`).join('')}</div>
+      <button class="btn sm ghost" data-act="omReset" title="Цвет по отметкам таблицы и обычная метка">↺ Как в таблице</button></div>` : ''}
+    <div class="omlist-h"><label class="chk"><input type="checkbox" id="om-all" ${n && n === cur.points.length ? 'checked' : ''}> Все</label><input class="in" id="om-q" type="search" placeholder="Найти точку" value="${esc(ui.omQ || '')}"></div>
+    <ul class="omlist">${P.slice(0, 2000).map(p => { const x = offRowOf(p.no); return `<li class="${S.has(p.no) ? 'on' : ''}" data-omno="${esc(p.no)}"><input type="checkbox" data-omck="${esc(p.no)}" ${S.has(p.no) ? 'checked' : ''}><span class="omli-ic">${omSvg(p, .6)}</span><button class="linkish mono" data-omgo="${esc(p.no)}">${esc(p.no)}</button>
+      <small>${x ? `${st(x.ping, 'ping')} ${st(x.data, 'данные')} ${st(x.conn, 'подкл.')}` : '<span class="dim">нет в таблице</span>'}</small></li>`; }).join('')}</ul>
+    <div class="omleg dim"><small>Цвет по таблице: <i style="background:#d92d20"></i>есть «нет» <i style="background:#1e8e3e"></i>ping и данные «да» <i style="background:#8a8a8a"></i>не отмечено <i style="background:#2f6fde"></i>нет в таблице</small></div>`; }
+const canStyleMap = m => !!m;   // every user of the module can colour points; deleting the map — its author or a head
+let offMapL = null, offMk = new Map();
 function offMapDraw(){ const el = $('offmap'), cur = OFFMAPS.find(x => x.id === ui.offMapId); if (!el || !cur || el._leaflet_id || typeof L === 'undefined') return;
-  try { offMapL?.remove(); } catch(e) {} offMapL = L.map(el, { preferCanvas: true }); tileLayerFor(offMapL);
-  const few = cur.points.length <= 300, ll = cur.points.map(p => [p.lat, p.lng]);
-  if (ll.length === 1) offMapL.setView(ll[0], 16); else offMapL.fitBounds(ll, { padding: [24, 24] });
-  cur.points.forEach(p => { const x = offRowOf(p.no), c = offPtCol(x);
-    const mk = L.circleMarker([p.lat, p.lng], { radius: 7, color: '#fff', weight: 1.5, fillColor: c, fillOpacity: .95 }).addTo(offMapL);
-    if (few) mk.bindTooltip(esc(p.no), { permanent: true, direction: 'top', offset: [0, -6], className: 'offtip' });
-    mk.bindPopup(`<b>Точка ${esc(p.no)}</b>${x ? `<br>SN: <span class="mono">${esc(x.sn || '—')}</span><br>IP: <span class="mono">${esc(x.ip || '—')}</span>${x.dt ? `<br>Тип ДТ: ${esc(x.dt)}` : ''}<br>Ping: ${ynTxt(x.ping) || '—'} · Данные: ${ynTxt(x.data) || '—'} · Подключение: ${ynTxt(x.conn) || '—'}${x.comment ? `<br>${esc(x.comment)}` : ''}` : '<br><span class="dim">нет в таблице</span>'}<br><a href="https://yandex.ru/maps/?pt=${p.lng},${p.lat}&z=17&l=map" target="_blank" rel="noopener">Яндекс.Карты</a>`); });
- }
+  try { offMapL?.remove(); } catch(e) {} offMapL = L.map(el, { zoomControl: false }); L.control.zoom({ position: 'bottomright' }).addTo(offMapL); tileLayerFor(offMapL); offMk = new Map();
+  const V = ui.omView && ui.omView.id === cur.id ? ui.omView : null, ll = cur.points.map(p => [p.lat, p.lng]);
+  if (V) offMapL.setView(V.c, V.z); else omFit(cur);
+  offMapL.on('moveend', () => { ui.omView = { id: cur.id, c: offMapL.getCenter(), z: offMapL.getZoom() }; });
+  const S = omSel();
+  cur.points.forEach(p => { const x = offRowOf(p.no), mk = L.marker([p.lat, p.lng], { icon: omIcon(p, S.has(p.no)), title: p.no }).addTo(offMapL); offMk.set(p.no, mk);
+    mk.on('click', e => { if (e.originalEvent && (e.originalEvent.ctrlKey || e.originalEvent.metaKey || e.originalEvent.shiftKey)) { mk.closePopup(); omToggle(p.no); } });
+    mk.bindPopup(() => { const x = offRowOf(p.no); return `<b>Точка ${esc(p.no)}</b>${x ? `<br>SN: <span class="mono">${esc(x.sn || '—')}</span><br>IP: <span class="mono">${esc(x.ip || '—')}</span>${x.dt ? `<br>Тип ДТ: ${esc(x.dt)}` : ''}<br>Ping: ${ynTxt(x.ping) || '—'} · Данные: ${ynTxt(x.data) || '—'} · Подключение: ${ynTxt(x.conn) || '—'}${x.comment ? `<br>${esc(x.comment)}` : ''}` : '<br><span class="dim">нет в таблице</span>'}
+      <br><button class="btn sm" data-omonly="${esc(p.no)}">🎨 Изменить стиль</button> <a href="https://yandex.ru/maps/?pt=${p.lng},${p.lat}&z=17&l=map" target="_blank" rel="noopener">Яндекс.Карты</a>`; }); });
+  omLabels(cur); }
+function omFit(cur){ const ll = cur.points.map(p => [p.lat, p.lng]); if (!offMapL || !ll.length) return; const pl = window.innerWidth > 700 ? 380 : 24;
+  if (ll.length === 1) offMapL.setView(ll[0], 16); else offMapL.fitBounds(ll, { paddingTopLeft: [pl, 30], paddingBottomRight: [30, 30] }); }
+function omLabels(cur){ const on = cur.labels !== false; offMk.forEach((mk, no) => { mk.unbindTooltip(); if (on) mk.bindTooltip(esc(no), { permanent: true, direction: 'top', className: 'offtip' }); }); }
+// after a change: the icons of the markers and the panel, the map stays where it is
+function omRefresh(){ const cur = OFFMAPS.find(x => x.id === ui.offMapId); if (!cur) return; const S = omSel();
+  cur.points.forEach(p => offMk.get(p.no)?.setIcon(omIcon(p, S.has(p.no)))); omLabels(cur);
+  const pn = $('ompanel'); if (pn) { const sc = pn.querySelector('.omlist')?.scrollTop || 0, f = document.activeElement?.id, pos = document.activeElement?.selectionStart; pn.innerHTML = omPanel(cur); const l = pn.querySelector('.omlist'); if (l) l.scrollTop = sc; if (f === 'om-q' && $('om-q')) { $('om-q').focus(); try { $('om-q').setSelectionRange(pos, pos); } catch(e) {} } } }
+function omToggle(no){ const S = omSel(); S.has(no) ? S.delete(no) : S.add(no); omRefresh(); }
+async function omPatch(body){ const cur = OFFMAPS.find(x => x.id === ui.offMapId); if (!cur) return;
+  try { const r = await api('PATCH', '/api/offmod/maps/' + cur.id, body); Object.assign(cur, r.item); omRefresh(); return true; } catch(e) { toast(errText(e)); return false; } }
+const omStyle = st => { const S = omSel(); return omPatch({ style: { ...st, ...(S.size ? { nos: [...S] } : { all: true }) } }); };
+document.addEventListener('click', e => { if (ui.view !== 'offmod' || !ui.offMapId) return; const t = e.target.closest?.('[data-omcol],[data-omicon],[data-omgo],[data-omonly]'); if (!t) return;
+  if (t.dataset.omcol) return omStyle({ color: t.dataset.omcol });
+  if (t.dataset.omicon) return omStyle({ icon: t.dataset.omicon });
+  if (t.dataset.omonly) { const S = omSel(); S.clear(); S.add(t.dataset.omonly); offMapL?.closePopup(); omRefresh(); $('ompanel')?.querySelector('.omst')?.scrollIntoView({ block: 'nearest' }); return; }
+  if (t.dataset.omgo) { const mk = offMk.get(t.dataset.omgo); if (mk && offMapL) { offMapL.setView(mk.getLatLng(), Math.max(offMapL.getZoom(), 16)); mk.openPopup(); } } });
+document.addEventListener('change', e => { if (ui.view !== 'offmod' || !ui.offMapId) return; const t = e.target, cur = OFFMAPS.find(x => x.id === ui.offMapId); if (!t || !cur) return;
+  if (t.dataset?.omck) { const S = omSel(); t.checked ? S.add(t.dataset.omck) : S.delete(t.dataset.omck); omRefresh(); return; }
+  if (t.id === 'om-all') { const S = omSel(); S.clear(); if (t.checked) cur.points.forEach(p => S.add(p.no)); omRefresh(); return; }
+  if (t.id === 'om-color') return omStyle({ color: t.value });
+  if (t.id === 'om-labels') return omPatch({ labels: t.checked });
+  if (t.id === 'om-title' && t.value.trim() && t.value.trim() !== cur.name) return omPatch({ name: t.value });
+  if (t.id === 'om-desc' && t.value !== (cur.desc || '')) return omPatch({ desc: t.value }); });
+document.addEventListener('input', e => { if (ui.view !== 'offmod' || !ui.offMapId || e.target?.id !== 'om-q') return; ui.omQ = e.target.value; omRefresh(); });
+document.addEventListener('keydown', e => { if (ui.view === 'offmod' && e.target?.id === 'om-title' && e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
 async function offMapCreate(){ const D = ui.offMapD || {}; ['name', 'src', 'nos'].forEach(k => { const e = $('om-' + k); if (e) D[k] = e.value; });
   const nos = String(D.nos || '').trim().split(/[\s,;]+/).filter(Boolean);
   if (!String(D.name || '').trim()) { toast('Укажите название карты'); $('om-name')?.focus(); return; } if (!nos.length) { toast('Вставьте номера точек через пробел'); $('om-nos')?.focus(); return; }
@@ -11308,6 +11379,9 @@ async function act(el){
     case 'offMapNew': ui.offMapNew = !ui.offMapNew; return render();
     case 'offMapFromTbl': { const D = ui.offMapD = ui.offMapD || {}; ['name', 'src'].forEach(k => { const e = $('om-' + k); if (e) D[k] = e.value; }); D.nos = OFFM.map(x => String(x.point || '').trim()).filter(Boolean).join(' '); return render(); }
     case 'offMapCreate': return offMapCreate();
+    case 'omSelNone': omSel().clear(); return omRefresh();
+    case 'omFit': return omFit(OFFMAPS.find(x => x.id === ui.offMapId));
+    case 'omReset': return omStyle({ color: null, icon: null });
     case 'offMapOpen': ui.offMapId = id || null; return render();
     case 'offMapCopy': { const x = OFFMAPS.find(e => e.id === id), t = x ? x.points.map(p => p.no).concat(x.missing).join(' ') : ''; return toast(t && await snCopyTxt(t) ? 'Номера точек скопированы' : 'Не удалось скопировать'); }
     case 'offMapDel': try { await api('DELETE', '/api/offmod/maps/' + id); OFFMAPS = OFFMAPS.filter(x => x.id !== id); if (ui.offMapId === id) ui.offMapId = null; render(); return toast('Карта удалена'); } catch(e) { return toast(errText(e)); }
