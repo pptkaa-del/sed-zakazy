@@ -1650,6 +1650,7 @@ table.comp.gm-tbl{font-size:13px}table.comp.gm-tbl td{padding:2px 4px}table.comp
 .ckpay{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--rule)}
 .ckpay.form{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;align-items:end}.ckpay.form label{display:flex;flex-direction:column;gap:2px;font-size:13px}.ckpay.form .wide{grid-column:1/-1}
 .ckcard.ck-paid{opacity:.92}
+.ck-formlow{margin-top:20px}
 </style>
 </head>
 <body>
@@ -7036,7 +7037,8 @@ function vChecks(){
             <ul class="ckul">${(x.items || []).map(it => `<li>${esc(it.name)} — ${String(it.qty).replace('.', ',')} ${esc(it.unit || '')} × ${ckMoney(it.price)} = <b>${ckMoney(it.qty * it.price)}</b></li>`).join('')}</ul>`}
         ${ckSeeAll() ? `<small class="dim">${esc(who(x.by))} · загружен ${esc(fmtDT(x.at))}</small>` : `<small class="dim">загружен ${esc(fmtDT(x.at))}</small>`}${paidBox(x)}</div></div>`).join('')}</div>`
       : `<div class="empty">${pf === 'topay' && K.length ? 'Все чеки оплачены.' : pf === 'paid' && K.length ? 'Оплаченных чеков нет.' : tab === 'fuel' ? 'Чеков заправки пока нет.' : 'Чеков за покупки пока нет.'}</div>`}`;
-  return tabs + form + list;
+  // администратор и бухгалтер в основном проверяют и оплачивают чеки — список у них сверху, форма загрузки внизу
+  return canPay() ? tabs + list + `<div class="ck-formlow">${form}</div>` : tabs + form + list;
 }
 /* ===== распознавание чека: QR-код кассового чека (дата и сумма — точно) и текст чека (продавец, строки, итог, литры) ===== */
 let jsqrLib = null;
