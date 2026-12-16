@@ -13402,10 +13402,10 @@ async function act(el){
     case 'ckTab': ui.ckTab = id; ui.ckSrc = ''; ui.ckFiles = []; ui.ckSum = ''; ui.ckOcr = ''; ui.ckDate = ''; ui.ckDateSet = false; return render();
     case 'ckWho': ui.ckWho = id; return render();
     case 'ckPayF': ui.ckPayF = id; ui.ckPayId = null; return render();
-    case 'ckPay': ui.ckPayId = id || null; render(); if (id) setTimeout(() => $('ckp-no')?.focus(), 30); return;
+    case 'ckPay': ui.ckPayId = id || null; document.activeElement?.blur(); render(); if (id) setTimeout(() => $('ckp-no')?.focus(), 30); return;
     case 'ckPaySave': try { const r = await api('POST', `/api/checks/${id}/pay`, { paidAt: $('ckp-date')?.value, amount: $('ckp-amt')?.value.trim(), no: $('ckp-no')?.value.trim(), note: $('ckp-note')?.value.trim() });
-      CHECKS = CHECKS.map(x => x.id === id ? r.check : x); ui.ckPayId = null; render(); return toast('Чек отмечен оплаченным'); } catch(e) { return toast(errText(e)); }
-    case 'ckUnpay': try { const r = await api('DELETE', `/api/checks/${id}/pay`); CHECKS = CHECKS.map(x => x.id === id ? r.check : x); render(); return toast('Отметка об оплате снята'); } catch(e) { return toast(errText(e)); }
+      CHECKS = CHECKS.map(x => x.id === id ? r.check : x); ui.ckPayId = null; document.activeElement?.blur(); render(); return toast('Чек отмечен оплаченным'); } catch(e) { return toast(errText(e)); }
+    case 'ckUnpay': try { const r = await api('DELETE', `/api/checks/${id}/pay`); CHECKS = CHECKS.map(x => x.id === id ? r.check : x); document.activeElement?.blur(); render(); return toast('Отметка об оплате снята'); } catch(e) { return toast(errText(e)); }
     case 'ckOcr': { const f = (ui.ckFiles || [])[0]; if (!f) return; try { const blob = await (await fetch('/files/' + f.id)).blob(); ui.ckSrc = ''; ui.ckItems = null; ui.ckSum = ''; ui.ckSeller = ''; ui.ckLiters = ''; ui.ckDate = ''; ui.ckDateSet = false; await ckRecognize(new File([blob], f.name, { type: blob.type || f.type })); } catch(e) { toast(errText(e)); } return; }
     case 'ckFileDel': (ui.ckFiles || []).splice(Number(id), 1); document.activeElement?.blur(); return render();
     case 'ckRowAdd': ckItems().push({ name: '', qty: '1', unit: 'шт', price: '' }); document.activeElement?.blur(); render(); document.querySelector(`[data-cki="${ckItems().length - 1}|name"]`)?.focus(); return;
