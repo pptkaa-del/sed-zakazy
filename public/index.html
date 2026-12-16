@@ -2597,13 +2597,20 @@ function pdfTableItems(pages){
     const hi = lines.findIndex(l => /(товар|наименован)/i.test(l.t) && /кол/i.test(l.t) && /(цена|сумм)/i.test(l.t));
     let start = 0;
     if (hi >= 0) {
-      const H = lines[hi].w, cells = [];   // the header words grouped into cells
-      H.forEach(w => { const c = cells[cells.length - 1], gap = c ? w.x0 - c.x1 : 1e9, ch = (w.x1 - w.x0) / Math.max(1, w.s.length); if (c && gap < ch * 1.6) { c.t += ' ' + w.s; c.x1 = w.x1; } else cells.push({ t: w.s, x0: w.x0, x1: w.x1 }); });
+      // a known column word starts a new column; the rest («/», «Характеристика», «с») continue the previous one.
+      // The old gap-based grouping merged «Кол-во» and «Ед.», which then swallowed the first digit of the price.
+      const isCol = s => /^(?:№|код|артикул|товар|наименован|кол|ед|цена|сумм|стоимост|ндс)/i.test(s);
+      const H = lines[hi].w, cells = [];
+      H.forEach(w => { const c = cells[cells.length - 1]; if (c && !isCol(w.s)) { c.t += ' ' + w.s; c.x1 = w.x1; } else cells.push({ t: w.s, x0: w.x0, x1: w.x1 }); });
       const k = re => cells.findIndex(c => re.test(c.t)), ni = k(/товар|наименован/i), qi = k(/^кол/i), ui = k(/^ед/i), pi = k(/^цена/i), si = cells.findLastIndex ? cells.findLastIndex(c => /^сумм/i.test(c.t)) : k(/^сумм/i);
       if (ni < 0 || qi < 0 || si < 0) continue;
       const reg = i => [i > 0 ? (cells[i - 1].x1 + cells[i].x0) / 2 : -1e9, i < cells.length - 1 ? (cells[i].x1 + cells[i + 1].x0) / 2 : 1e9];
       cols = { name: [ni > 0 ? cells[ni - 1].x1 : -1e9, ni < cells.length - 1 ? cells[ni + 1].x0 : 1e9], sku: ni > 0 && /код|артикул/i.test(cells[ni - 1].t) ? reg(ni - 1) : null,
         qty: reg(qi), unit: ui >= 0 ? reg(ui) : null, price: pi >= 0 ? reg(pi) : null, sum: reg(si), hy: lines[hi].y };
+      // the price columns («Цена», «Цена с») often sit on the line above the header row; without their
+      // left edge the unit column would reach the first digit of the price. Only the unit column is bounded
+      // here — the price itself stays «sum ÷ quantity», so a VAT-inclusive price is not mistaken for the net one.
+      if (cols.unit && hi > 0 && cells[ui]) { const pw = (lines[hi - 1].w || []).find(w => /^цена/i.test(w.s)); if (pw && pw.x0 > cells[ui].x0) cols.unit[1] = Math.min(cols.unit[1], (cells[ui].x1 + pw.x0) / 2); }
       start = hi + 1;
     } else if (!cols) continue;
     const inC = (w, c) => { const m = (w.x0 + w.x1) / 2; return c && m >= c[0] && m < c[1]; }, txt = (l, c) => l.w.filter(w => inC(w, c)).map(w => w.s).join(' ');
