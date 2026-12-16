@@ -3198,6 +3198,24 @@ async function apiInner(req, res, url) {
       'Content-Disposition': `attachment; filename="receipt.xlsx"; filename*=UTF-8''${encodeURIComponent(name)}`, 'Content-Length': buf.length, 'Cache-Control': 'no-store' });
     return res.end(buf);
   }
+  /* «Удалить приход» (только администратор): убирает приход по счёту целиком — и ожидающий,
+     и оприходованный (тогда остатки склада возвращаются), — но сам счёт оставляет в «Счетах» */
+  if (p[1] === 'invoices' && p[3] === 'income' && p[4] === 'delete' && p.length === 5 && m === 'DELETE') {
+    if (user.role !== 'admin') return fail(res, 403, 'Удалить приход может только администратор');
+    const inv = db.invoices[p[2]];
+    if (!inv) return fail(res, 404, 'Счёт не найден');
+    const rolledBack = !!inv.income;
+    if (inv.income) {
+      const err = rollbackIncome(inv.income.lines, user); if (err) return fail(res, 409, err);
+      delete inv.income;
+      for (const c of ['jobs', 'orders']) for (const jid of Object.keys(db[c] || {})) if ((db[c][jid].woInv || []).some(k => k === p[2] || k.startsWith(p[2] + ':')) || (db[c][jid].woDraft?.full || []).some(x => x.inv === p[2])) woFullInvSync(jid, user, p[2], c);
+    }
+    // the invoice's lines are the pending receipt: without them it is no longer in «Приходы»
+    inv.items = []; inv.splits = [];
+    inv.updatedAt = new Date().toISOString(); inv.updatedBy = user.id;
+    saveDb();
+    return send(res, 200, { ok: true, rolledBack, rev: db.rev });
+  }
   if (p[1] === 'invoices' && p[3] === 'income' && p.length === 4) {
     const inv = db.invoices[p[2]];
     if (!inv) return fail(res, 404, 'Счёт не найден');

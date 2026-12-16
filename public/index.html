@@ -11981,6 +11981,7 @@ function renderDrawer(){
   if (d.kind === 'income') {
     const i = inv(d.id); if (!i) return closeDrawer();
     const o = ord(i.orderId), part = !!i.income?.partial, done = !!i.income && !part;
+    const incDel = isAdmin() ? `<button type="button" class="btn sm danger" data-act="delIncomeAdmin" data-id="${i.id}" data-arm="incDel" data-label="Удалить приход" title="Удалить приход из «Приходов». Счёт останется в «Счетах»; оприходованные остатки вернутся на склад">Удалить приход</button>` : '';
     if (done) ui.incLines = i.income.lines.map(x => ({ ...x }));
     D.innerHTML = dh(`Приход на склад · счёт № ${esc(i.number)}`) + `<form class="d-body" data-form="income">
       <dl class="kv"><dt>Поставщик</dt><dd>${esc(i.supplier)}</dd><dt>Счёт</dt><dd><a href="#pay" data-act="openInvoice" data-id="${i.id}">№ ${esc(i.number)} от ${fmtD(i.date)}</a> · ${money(i.amount)}</dd>
@@ -11990,7 +11991,7 @@ function renderDrawer(){
       ${done ? linesTable('incLines', true) : `${ui.incEdo ? `<div class="box wbbox"><h4>Основание — счёт</h4><p style="margin:0"><span class="chip c-info">Документы в ЭДО</span> Накладная приходит через ЭДО — приход делается по строкам счёта № ${esc(i.number)}. Проверьте их.</p><div><button type="button" class="btn sm" data-act="incEdo" data-id="">Загрузить накладную вместо счёта</button></div></div>` : wbBox(false, i.id)}<div id="ln-incLines" class="lnbox">${lnInner('incLines')}</div>
         <p class="hint" style="margin:0">${part ? 'Строки — то, что по счёту ещё не пришло; загрузите следующую накладную — они заменятся её строками. ' : ''}Если сумма накладной меньше суммы счёта, счёт будет ждать накладную на остаток. ${ui.incEdo ? 'Приход делается по строкам счёта (документы в ЭДО).' : 'Приход делается на основании накладной: загрузите её — строки заменятся строками накладной. Если накладная приходит через ЭДО, нажмите «Документы в ЭДО».'} Проверьте строки, когда товар пришёл. Количество добавится к фактическому остатку склада, позиции, которых на складе нет, будут созданы. Движения привяжутся к заказу.</p>`}
       <div class="err" id="ferr"></div>
-      <div class="row-g">${done ? dl1c(`/api/invoices/${i.id}/income.xlsx`) + (canEdit() ? armBtn('inc', 'Отменить приход', 'cancelIncome', i.id) : '') : canMoveStock() ? `<button class="btn ok" type="submit">${part ? 'Оприходовать остаток' : 'Оприходовать на склад'}</button>${part && canEdit() ? armBtn('inc', 'Отменить весь приход', 'cancelIncome', i.id) : ''}` : '<span class="dim">Оприходовать могут руководитель, менеджер или администратор.</span>'}<button class="btn" type="button" data-act="close">Закрыть</button></div></form>`;
+      <div class="row-g">${done ? dl1c(`/api/invoices/${i.id}/income.xlsx`) + (canEdit() ? armBtn('inc', 'Отменить приход', 'cancelIncome', i.id) : '') : canMoveStock() ? `<button class="btn ok" type="submit">${part ? 'Оприходовать остаток' : 'Оприходовать на склад'}</button>${part && canEdit() ? armBtn('inc', 'Отменить весь приход', 'cancelIncome', i.id) : ''}` : '<span class="dim">Оприходовать могут руководитель, менеджер или администратор.</span>'}${incDel}<button class="btn" type="button" data-act="close">Закрыть</button></div></form>`;
   }
   if (d.kind === 'receipt') {
     if (d.id) {
@@ -13340,6 +13341,12 @@ async function act(el){
     case 'openReceipt': return openDrawer('receipt', id);
     case 'cancelReceipt': try { await api('DELETE', `/api/receipts/${id}`); await refresh(); closeDrawer(); render(); toast('Приход отменён'); } catch(e) { const fe = $('ferr'); if (fe) fe.textContent = errText(e); else toast(errText(e)); } return;
     case 'cancelIncome': try { await api('DELETE', `/api/invoices/${id}/income`); await refresh(); renderDrawer(); render(); toast('Приход отменён'); } catch(e) { const fe = $('ferr'); if (fe) fe.textContent = errText(e); else toast(errText(e)); } return;
+    case 'delIncomeAdmin': {
+      if (!isAdmin()) return toast('Удалить приход может только администратор');
+      try { const r = await api('DELETE', `/api/invoices/${id}/income/delete`); await refresh(); closeDrawer(); render(); toast(r.rolledBack ? 'Приход удалён — остатки склада возвращены' : 'Приход удалён из «Приходов». Счёт остался в «Счетах»'); }
+      catch(e) { const fe = $('ferr'); if (fe) fe.textContent = errText(e); else toast(errText(e)); }
+      return;
+    }
     case 'addLn': ui[id] = [...(ui[id] || []), { id:uid(), name:'', qty:'', unit:'шт', price:'' }]; drawLines(id); { const ins = document.querySelectorAll(`[data-ln^="${id}|"][data-ln$="|name"]`); ins[ins.length - 1]?.focus(); } return;
     case 'delLn': { const [k, n] = id.split('|'); ui[k].splice(Number(n), 1); return drawLines(k); }
     case 'newTask': ui.tJob = undefined; ui.tKind = undefined; return openDrawer('task', null, id);
