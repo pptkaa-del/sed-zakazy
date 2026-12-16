@@ -2495,6 +2495,24 @@ async function docText(file, onProgress){
 }
 const OCR_NOTE = ' <b>Текст распознан с изображения — сверьте номер, сумму и строки с документом.</b>';
 const MONTHS_GEN = ['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+/* НДС: суммы счёта и накладной должны быть «с НДС». Если накладная распознана без НДС
+   (её сумма × 1.22 равна сумме счёта), строки накладной автоматически пересчитываются с НДС. */
+const VAT_RATE = 22, VAT_MULT = 1 + VAT_RATE / 100;
+const r2 = v => Math.round(Number(v) * 100) / 100;
+const approx = (a, b) => Math.abs(Number(a) - Number(b)) <= Math.max(0.05, Math.abs(Number(b)) * 0.001);
+const lineSum = x => Number(x && x.sum) || r2((Number(x && x.qty) || 0) * (Number(x && x.price) || 0));
+const linesTotal = L => (L || []).reduce((a, x) => a + lineSum(x), 0);
+/* how the document itself describes its total: 'in' — с НДС, 'out' — без НДС, '' — не ясно */
+const vatKind = t => /(?:без|не\s+облагается|не\s+подлежит)[^\n]{0,25}НДС|НДС\s+(?:не\s+облагается|не\s+подлежит)|Без\s+налога\s*\(НДС\)/i.test(t) ? 'out'
+  : /с\s+НДС|с\s+уч[её]том\s+НДС|в\s+том\s+числе\s+НДС|включая\s+НДС/i.test(t) ? 'in' : '';
+/* the lines read without VAT: each line ×1.22, and the total is kept exactly equal to the invoice amount (with VAT) */
+const addVatToLines = (L, gross) => {
+  const rows = (L || []).map(x => { const qty = Number(x.qty) || 0, g = r2(lineSum(x) * VAT_MULT); return { ...x, sum: g, price: qty ? r2(g / qty) : 0, _qty: qty }; });
+  const want = r2(gross), got = r2(rows.reduce((a, x) => a + (Number(x.sum) || 0), 0));
+  const diff = Math.round((want - got) * 100) / 100;
+  if (diff) { const li = rows.reduce((acc, x, i) => (x._qty > 0 ? i : acc), -1); if (li >= 0) { rows[li].sum = r2((Number(rows[li].sum) || 0) + diff); rows[li].price = r2(rows[li].sum / rows[li]._qty); } }
+  return rows.map(({ _qty, ...x }) => x);
+};
 /* the name of a line of a waybill or an invoice (УПД and the like) holds what the neighbouring columns and the page left in it:
    «Код товара» and «№ п/п» before the name («17 429 934 1 Powercom …»), the number of the customs declaration («10131010/270726/5256998»
    or its tail), the page footer («Страница 1 из 3», the id of the document) — only the name stays */
@@ -2520,14 +2538,19 @@ function parseInvoiceText(raw, pos){
     const mon = /^\d+$/.test(md[2]) ? Number(md[2]) : MONTHS_GEN.findIndex(x => md[2].toLowerCase().startsWith(x.slice(0, 3))) + 1;
     if (mon >= 1 && mon <= 12) r.date = `${md[3]}-${String(mon).padStart(2,'0')}-${String(md[1]).padStart(2,'0')}`;
   }
+  // first — the totals that are explicitly «с НДС» / «с учётом НДС», then «к оплате» (usually with VAT);
+  // «на сумму» is last because a net amount often stands after it («на сумму … без НДС»)
   const amountPatterns = [
+    new RegExp('(?:Всего|Итого|Сумма)\\s+(?:к\\s+оплате\\s+)?с\\s+уч[её]том\\s+НДС[^\\d\\n]{0,30}' + NUM, 'i'),
+    new RegExp('(?:Всего|Итого|Сумма)\\s+(?:к\\s+оплате\\s+)?с\\s+НДС[^\\d\\n]{0,30}' + NUM, 'i'),
+    new RegExp('Стоимость\\s+с\\s+НДС[^\\d\\n]{0,30}' + NUM, 'i'),
     new RegExp('(?:Всего|Итого)\\s+к\\s+оплате[^\\d\\n]{0,40}' + NUM, 'i'),
-    new RegExp('на\\s+сумму\\s+' + NUM, 'i'),
-    new RegExp('Итого\\s+с\\s+НДС[^\\d\\n]{0,30}' + NUM, 'i'),
     new RegExp('Сумма\\s+к\\s+оплате[^\\d\\n]{0,30}' + NUM, 'i'),
+    new RegExp('на\\s+сумму\\s+' + NUM, 'i'),
   ];
   for (const re of amountPatterns) { const m = re.exec(t); if (m) { r.amount = num(m[1]); break; } }
   if (r.amount == null) { const all = [...t.matchAll(new RegExp('Итого[^\\d\\n]{0,30}' + NUM, 'gi'))].map(m => num(m[1])); if (all.length) r.amount = Math.max(...all); }
+  r.vat = vatKind(t);
   // Supplier: every organization name / INN in the text belongs to the nearest caption — the supplier's
   // («Поставщик», «Продавец», «Исполнитель», «Получатель» платежа) or the buyer's («Покупатель», «Заказчик», «Плательщик», «Грузополучатель»).
   // In 1C forms a caption stands in the middle of its cell, so the name may be above it, beside it or below it.
@@ -2687,9 +2710,10 @@ async function parseInvoiceFile(file, force){
   if (!force && $('f-file')?.files[0] !== file) return;   // another file was chosen meanwhile
   if (!text.replace(/\s/g, '').length) return show('Текст в файле не найден. Введите номер и сумму вручную.', true);
   const r = parseInvoiceText(text, pos);
+  ui.invVat = r.vat || '';
   const got = [];
   if (r.number) { $('f-num').value = r.number; got.push('№ ' + esc(r.number)); }
-  if (r.amount) { $('f-amt').value = r.amount.toLocaleString('ru-RU', { minimumFractionDigits:2, maximumFractionDigits:2 }); got.push('сумма ' + esc(money(r.amount))); }
+  if (r.amount) { $('f-amt').value = r.amount.toLocaleString('ru-RU', { minimumFractionDigits:2, maximumFractionDigits:2 }); got.push('сумма ' + esc(money(r.amount)) + (r.vat === 'in' ? ' (с НДС)' : '')); }
   if (r.date) { $('f-date').value = r.date; got.push('от ' + fmtD(r.date)); }
   if (r.supplier && (!val2('f-sup') || val2('f-sup') === ui.supAuto)) {
     const cp = (r.inn && S.counterparties.find(c => c.inn === r.inn)) || cpByName(r.supplier);
@@ -2700,8 +2724,8 @@ async function parseInvoiceFile(file, force){
     ui.invItems = r.items.map(x => ({ id:uid(), ...x })); drawLines('invItems');
     got.push('строк товаров: ' + r.items.length);
   } else if (force && !r.items.length) got.push('строки товаров не распознаны');
-  if (!r.number || !r.amount) return show((got.length ? 'Нашли в файле: ' + got.join(', ') + '. ' : '') + `Не нашли ${!r.number && !r.amount ? 'номер и сумму' : !r.number ? 'номер' : 'сумму'} — введите вручную.` + (ocr ? OCR_NOTE : ''), true);
-  show('✓ Из файла подставлены: ' + got.join(', ') + '. Проверьте перед сохранением.' + (ocr ? OCR_NOTE : ''), ocr);
+  if (!r.number || !r.amount) return show((got.length ? 'Нашли в файле: ' + got.join(', ') + '. ' : '') + `Не нашли ${!r.number && !r.amount ? 'номер и сумму' : !r.number ? 'номер' : 'сумму'} — введите вручную.` + (r.vat === 'out' ? ' В документе сумма указана без НДС — проверьте её.' : '') + (ocr ? OCR_NOTE : ''), true);
+  show('✓ Из файла подставлены: ' + got.join(', ') + '. Проверьте перед сохранением.' + (r.vat === 'out' ? ' В документе сумма, похоже, указана без НДС — проверьте её.' : '') + (ocr ? OCR_NOTE : ''), ocr || r.vat === 'out');
 }
 
 /* ===== Reading a waybill (накладная): ТОРГ-12, УПД or a simple one — number, date, supplier and goods lines ===== */
@@ -2812,9 +2836,24 @@ async function waybillFile(file, again){
   if (r.number) { ui.incWb.number = r.number; got.push('№ ' + esc(r.number)); }
   if (r.date) { ui.incWb.date = r.date; got.push('от ' + fmtD(r.date)); }
   if (r.supplier) { const cp = (r.inn && S.counterparties.find(c => c.inn === r.inn)) || cpByName(r.supplier); ui.incWb.supplier = cp ? cp.name : r.supplier; ui.incWb.inn = r.inn || (cp && cp.inn) || ''; got.push('поставщик ' + esc(ui.incWb.supplier)); }
-  if (r.items.length) { ui.incLines = r.items.map(x => ({ id: uid(), name: x.name, sku: x.sku || '', qty: x.qty, unit: x.unit, price: x.price, sum: x.sum })); got.push('строк товаров: ' + r.items.length); }
+  let vatNote = '';
+  if (r.items.length) {
+    let lines = r.items.map(x => ({ id: uid(), name: x.name, sku: x.sku || '', qty: x.qty, unit: x.unit, price: x.price, sum: x.sum }));
+    const invId = ui.drawer?.kind === 'income' ? ui.drawer.id : null, I = invId && inv(invId);
+    if (I) {
+      const amt = Number(I.amount) || 0;
+      if (!amt) vatNote = 'Счёт не распознан или его сумма не указана — проверьте сумму счёта с НДС, чтобы сверить с накладной.';
+      else {
+        const net = linesTotal(lines);
+        // накладная без НДС: её сумма × 1.22 совпадает с суммой счёта — пересчитываем с НДС
+        if (!approx(net, amt) && approx(net * VAT_MULT, amt)) { lines = addVatToLines(lines, amt); vatNote = 'Сумма накладной была без НДС — пересчитана с НДС 22%.'; }
+        else if (I.vat === 'out') vatNote = 'Счёт размечен как «без НДС» — проверьте сумму счёта и накладной.';
+      }
+    }
+    ui.incLines = lines; got.push('строк товаров: ' + lines.length);
+  }
   if (!r.items.length) return done((got.length ? 'Нашли: ' + got.join(', ') + '. ' : '') + 'Строки товаров не распознаны — введите их вручную.' + (ocr ? OCR_NOTE : ''), true);
-  done('✓ Из накладной подставлены: ' + got.join(', ') + '. Проверьте строки и количество перед оприходованием.' + (r.number ? '' : ' Номер не найден — введите вручную.') + (ocr ? OCR_NOTE : ''), !r.number || ocr);
+  done('✓ Из накладной подставлены: ' + got.join(', ') + '. Проверьте строки и количество перед оприходованием.' + (vatNote ? ' ' + vatNote : '') + (r.number ? '' : ' Номер не найден — введите вручную.') + (ocr ? OCR_NOTE : ''), !r.number || ocr || !!vatNote);
 }
 const wbData = withSup => { const w = ui.incWb || {}; const sup = withSup ? val2('wb-sup') : (w.supplier || ''); return w.file ? { file: w.file, number: val2('wb-num'), date: val2('wb-date'), supplier: sup, inn: sup === w.supplier ? (w.inn || '') : '' } : null; };
 const dl1c = href => `<a class="btn sm" href="${href}" download data-dl title="Файл Excel для загрузки в 1С: «Поступление» → «Товары» → «Загрузить из файла»">Скачать для 1С</a>`;
@@ -10734,7 +10773,7 @@ function openDrawer(kind, id, ctx){ const full = kind === 'wdo' || (isWorker() &
   $('drawer').classList.toggle('jobwin', !full && !((kind === 'job' && ctx === 'full') || kind === 'refView' || kind === 'eqCard' || kind === 'helpDoc')); $('drawer').classList.toggle('jwsm', !bigWin);   /* a new work — the same window as an opened one */ const whole = (kind === 'job' && ctx === 'full') || kind === 'refView' || kind === 'eqCard' || kind === 'helpDoc';
   if (kind === 'ipContract' || kind === 'ipInvoice') $('drawer').classList.add('wide'); $('drawer').classList.toggle('whole', whole); $('scrim').classList.toggle('whole', whole); $('drawer').classList.toggle('full', full); $('scrim').classList.toggle('full', full); $('drawer').classList.toggle('wide', kind === 'dev' || kind === 'devForm' || kind === 'writeoff' || kind === 'acctImport' || kind === 'income' || kind === 'receipt' || kind === 'invoiceForm' || kind === 'jobReport' || kind === 'jobDone' || kind === 'catEdit' || kind === 'catalog');
   if (kind === 'jobForm') { const j = id && jobOf(id); ui.jPlaces = j ? (j.places || []).map(x => ({ ...x })) : []; }
-  if (kind === 'invoiceForm') { ui.supAuto = null; const i = id && inv(id); ui.invItems = i ? (i.items || []).map(x => ({ ...x })) : []; ui.invInn = i?.supplierInn || ''; ui.invSplits = i ? (i.splits || []).map(x => ({ ...x })) : []; ui.invMain = ''; }
+  if (kind === 'invoiceForm') { ui.supAuto = null; const i = id && inv(id); ui.invItems = i ? (i.items || []).map(x => ({ ...x })) : []; ui.invInn = i?.supplierInn || ''; ui.invSplits = i ? (i.splits || []).map(x => ({ ...x })) : []; ui.invMain = ''; ui.invVat = i?.vat || ''; }
   if (kind === 'income') { const i = inv(id), pt = !!i?.income?.partial; ui.incEdo = false; ui.incWb = i && (!i.income || pt) ? { supplier: i.supplier } : null; ui.incLines = i ? (pt ? incRest(i) : (i.items || []).map(x => ({ ...x }))) : []; if (pt && !ui.incLines.length) ui.incLines = [{ id:uid(), name:'', qty:'', unit:'шт', price:'' }]; if (i && !i.income && !ui.incLines.length) ui.incLines = [{ id:uid(), name:'', qty:'', unit:'шт', price:'' }]; }
   if (kind === 'receipt' && !id) { ui.incWb = null; ui.incLines = [{ id:uid(), name:'', qty:'', unit:'шт', price:'' }]; } ui.drawer = { kind, id, ctx }; fdOpen(); ui.armed = null; $('scrim').hidden = false; $('drawer').hidden = false; renderDrawer(); fdApply(); if (kind === 'order') custHint();
   // «Выполнить»: start at the top, at the first photo — focusing the first field would scroll down to «Не работает» and «Закрыть точку»
@@ -12437,7 +12476,7 @@ async function onSubmit(e){
       const jobId = fk ? null : tj ? tj.id : (cj && cj.orderId === o.id ? cj.id : (oldI?.jobId && jobOf(oldI.jobId)?.orderId === o.id ? oldI.jobId : null));
       if (!val('f-num') || !val('f-sup')) return fail('Укажите номер счёта и поставщика.');
       if (!(num(val('f-amt')) > 0)) return fail('Укажите сумму счёта.');
-      const data = { orderId:o ? o.id : null, jobId, forKind: fk, forNote: fk === 'dev' || fk === 'other' ? val('f-fornote') : '', number:val('f-num'), date:val('f-date'), supplier:val('f-sup'), amount:num(val('f-amt')), due:val('f-due'), purpose:val('f-purp') };
+      const data = { orderId:o ? o.id : null, jobId, forKind: fk, forNote: fk === 'dev' || fk === 'other' ? val('f-fornote') : '', number:val('f-num'), date:val('f-date'), supplier:val('f-sup'), amount:num(val('f-amt')), due:val('f-due'), purpose:val('f-purp'), vat: ui.invVat || '' };
       if (ui.invInn) data.supplierInn = ui.invInn;
       const old = d.id && inv(d.id);
       if (!old?.income) {
