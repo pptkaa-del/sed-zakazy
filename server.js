@@ -909,7 +909,7 @@ const AUDIT_SEC = { gmaps: 'Карта', preqs: 'Закупка расходни
   receipts: 'Приходы', d2: 'Отчёты из Д2', akb: 'Жизнь АКБ', offmod: 'Модемы не на связи', m15: 'Накладные М-15', orgreq: 'Реквизиты организации', users: 'Пользователи', files: 'Файлы', notes: 'Мои задачи', etasks: 'Задачи сотрудникам', est: 'Быстрая смета', snmap: 'Этикетки для модемов', dt: 'Карта объектов', vehicles: 'Транспорт',
   parts: 'Запчасти', checks: 'Чеки', ipbuys: 'Закупка у ИП', trips: 'Путевые листы', refs: 'Справочники', labels: 'Печать этикеток', netshare: 'Сетевая папка', ssh: 'SSH-консоль', devs: 'Разработки', jobgroups: 'Группы работ',
   cal: 'Мой календарь', overtime: 'Ненорм. день', vault: 'Личное хранилище', orgs: 'Организации', password: 'Пароль', requests: 'Заявки', reqEquip: 'Оборудование', staffMarks: 'Отметки сотрудников', workCal: 'График работы', tor: 'Заказы транспорта' };
-const AUDIT_SUB = { done: 'отметил выполнение', move: 'скорректировал местоположение', income: 'оприходовал', moves: 'движение по складу', reqs: 'требования', writeoff: 'список списания', comment: 'комментарий', guest: 'гостевая страница', 'api-key': 'ключ доступа', cfg: 'конфигурация модема', read: 'прочитано' };
+const AUDIT_SUB = { pay: 'отметил оплату', done: 'отметил выполнение', move: 'скорректировал местоположение', income: 'оприходовал', moves: 'движение по складу', reqs: 'требования', writeoff: 'список списания', comment: 'комментарий', guest: 'гостевая страница', 'api-key': 'ключ доступа', cfg: 'конфигурация модема', read: 'прочитано' };
 const AUDIT_SECRET = /pass|secret|token|key|hash|salt|pin|cred/i;
 const auditLabel = o => { if (!o || typeof o !== 'object') return ''; for (const k of ['title', 'name', 'number', 'label', 'login', 'imei', 'no', 'text']) if (o[k] != null && o[k] !== '' && typeof o[k] !== 'object') return String(o[k]).slice(0, 120); return ''; };
 function auditPre(p) {
@@ -2303,7 +2303,18 @@ async function apiInner(req, res, url) {
       return send(res, 200, { ok: true, check: x, rev: db.rev });
     }
     const x = p[2] && C.find(e => e.id === p[2]);
-    if (!x || !(x.by === user.id || HEAD(user))) return fail(res, 404, 'Чек не найден — обновите страницу');
+    if (!x || !(x.by === user.id || HEAD(user) || user.role === 'accountant')) return fail(res, 404, 'Чек не найден — обновите страницу');
+    /* отметка об оплате (возмещении) чека — как у счетов: дата, сумма, номер платёжного поручения; ставит и снимает бухгалтер или администратор */
+    if (p[3] === 'pay' && !p[4]) {
+      if (!(user.role === 'admin' || user.role === 'accountant')) return fail(res, 403, 'Отметить оплату может бухгалтер или администратор');
+      if (m === 'POST') { const b = await readJsonBody(req) || {}, paidAt = D.test(b.paidAt || '') ? b.paidAt : localDate(), amt = money(b.amount);
+        if (Number.isNaN(amt)) return fail(res, 400, 'Сумма оплаты — число');
+        x.pay = { at: paidAt, amount: amt == null ? (x.sum ?? null) : amt, no: txt(b.no, 60), note: txt(b.note, 500), by: user.id, markedAt: now };
+        saveDb(); return send(res, 200, { ok: true, check: x, rev: db.rev }); }
+      if (m === 'DELETE') { if (!x.pay) return fail(res, 409, 'Чек не отмечен оплаченным'); delete x.pay; saveDb(); return send(res, 200, { ok: true, check: x, rev: db.rev }); }
+      return fail(res, 405, 'Метод не поддерживается');
+    }
+    if (m === 'DELETE' && !(x.by === user.id || HEAD(user))) return fail(res, 403, 'Удалить чек может его автор или руководитель');
     // deleting a receipt takes its goods back from the warehouse (when they are still there)
     if (m === 'DELETE') { if (Array.isArray(x.stock) && x.stock.length) { const e = rollbackIncome(x.stock, user); if (e) return fail(res, 409, e.replace('Отменить приход нельзя', 'Удалить чек нельзя'));
         // a position this receipt made and nothing else moved is removed with it
