@@ -710,6 +710,16 @@ const db = new Proxy({}, {
 const filesDir = () => ctx().files;
 const saveDb = () => { const e = ctx(); e.db.rev++; writeJSON(e.file, e.db); e.stamp = stamp(e.file); };
 const orgUsers = () => { const id = ctx().id; return users.filter(u => u.orgId === id); };
+/* the administrator removes the completion from a work point: photos, comment and the mark go, the point is open again,
+   a finished work becomes «В работе» again (used by «Удалить выполнение» and «Убрать из закрытых» on the object map) */
+function clearPlaceDone(j, pl, user) {
+  const ph = pl.photos || {}, files = [...Object.entries(ph).filter(([k]) => k !== '_extra').map(([, f]) => f), ...(ph._extra || [])];
+  for (const f of files) if (f && f.id && db.files[f.id]) { delete db.files[f.id]; try { fs.unlinkSync(path.join(filesDir(), f.id)); } catch {} }
+  ['doneAt', 'doneBy', 'doneByCp', 'adminMark', 'notWorking', 'comment', 'editedAt', 'editedBy', 'reportAt', 'reportBy'].forEach(k => delete pl[k]); pl.photos = {};
+  pl.clearedAt = new Date().toISOString(); pl.clearedBy = user.id;
+  if (j.status === 'done') { j.status = 'work'; j.doneAt = null; j.doneBy = null; }
+  j.updatedAt = pl.clearedAt; j.updatedBy = user.id;
+}
 
 /* blocked by the system administrator or the paid term is over (the last day still works) */
 const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -2728,6 +2738,20 @@ async function apiInner(req, res, url) {
       saveDb();
       return send(res, 200, { ok: true, count: n, inJobs, rev: db.rev, linked: who ? who.id : null });
     }
+    /* «Убрать из закрытых» (только администратор): с выбранных точек карты снимается выполнение во всех работах,
+       где они закрыты; фото, комментарий и отметка закрытия удаляются, точки снова в работе */
+    if (m === 'POST' && p[2] === 'unclose') {
+      if (user.role !== 'admin') return fail(res, 403, 'Убирать точки из закрытых может только администратор');
+      const b = await readJsonBody(req) || {}, nos = new Set((Array.isArray(b.nos) ? b.nos : []).map(String).filter(Boolean));
+      if (!nos.size) return fail(res, 400, 'Не выбрано ни одной точки');
+      let cleared = 0, jobs = 0; const pts = new Set();
+      for (const j of Object.values(db.jobs || {})) { let touched = false;
+        for (const pl of j.places || []) if (pl.dtNo && nos.has(String(pl.dtNo)) && pl.doneAt) { clearPlaceDone(j, pl, user); cleared++; pts.add(String(pl.dtNo)); touched = true; }
+        if (touched) jobs++;
+      }
+      if (cleared) saveDb();
+      return send(res, 200, { ok: true, cleared, points: pts.size, jobs, rev: db.rev });
+    }
     /* own marks: a name and a colour; deleting one removes it from the points */
     if (p[2] === 'needs') {
       if (!canEdit(user)) return fail(res, 403, 'Создавать пометки может администратор или руководитель');
@@ -3772,12 +3796,7 @@ async function apiInner(req, res, url) {
        in the list of the employee it is assigned to */
     if (p[5] === 'done' && m === 'DELETE') {
       if (!adm) return fail(res, 403, 'Удалить выполнение точки может администратор');
-      const ph = pl.photos || {}, files = [...Object.entries(ph).filter(([k]) => k !== '_extra').map(([, f]) => f), ...(ph._extra || [])];
-      for (const f of files) if (f && f.id && db.files[f.id]) { delete db.files[f.id]; try { fs.unlinkSync(path.join(filesDir(), f.id)); } catch {} }
-      ['doneAt', 'doneBy', 'doneByCp', 'adminMark', 'notWorking', 'comment', 'editedAt', 'editedBy', 'reportAt', 'reportBy'].forEach(k => delete pl[k]); pl.photos = {};
-      pl.clearedAt = new Date().toISOString(); pl.clearedBy = user.id;
-      if (j.status === 'done') { j.status = 'work'; j.doneAt = null; j.doneBy = null; }
-      j.updatedAt = pl.clearedAt; j.updatedBy = user.id;
+      clearPlaceDone(j, pl, user);
       saveDb();
       return send(res, 200, { ok: true, place: pl, rev: db.rev });
     }

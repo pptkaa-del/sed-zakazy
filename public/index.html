@@ -2362,8 +2362,8 @@ function askDel(msg, yes = 'Удалить'){
     d.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) { v = b.dataset.a === '1'; d.close(); } else if (e.target === d) d.close(); });
     d.addEventListener('close', () => { d.remove(); res(v); }); d.showModal(); d.querySelector('.no').focus(); });
 }
-function armBtn(key, label, act, id, cls='btn sm danger'){
-  return `<button type="button" class="${cls}" data-act="${act}" data-id="${esc(id)}" data-arm="${esc(key)}" data-label="${esc(label)}">${label}</button>`;
+function armBtn(key, label, act, id, cls='btn sm danger', title=''){
+  return `<button type="button" class="${cls}" data-act="${act}" data-id="${esc(id)}" data-arm="${esc(key)}" data-label="${esc(label)}"${title ? ` title="${esc(title)}"` : ''}>${label}</button>`;
 }
 
 /* ===== Reading an invoice file: number, amount, date, supplier ===== */
@@ -5410,7 +5410,7 @@ function dtPopup(p, i){
     ${p.road ? `<small>Дорога: ${esc(p.road)}</small>` : ''}${p.bridge && p.bridge !== p.road ? `<small>Эстакада: ${esc(p.bridge)}</small>` : ''}${p.dist != null ? `<small>До оси дороги: ~${p.dist} м</small>` : ''}
     <small class="mono">${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}</small>
     ${p.cpAssignee ? `<small>Подрядчик: <b>🏢 ${esc(cpName(p.cpAssignee))}</b></small>` : ''}<small>${p.assignee ? `Исполнитель: <b style="color:${dtPersonColor(p.assignee)}">${esc(who(p.assignee))}</b>${(p.coAssignees || []).length ? ', ' + esc(p.coAssignees.map(who).join(', ')) : ''}${p.assignedAt ? ` · назначил ${esc(who(p.assignedBy))}, ${esc(fmtDT(p.assignedAt))}` : ''}` : '<span class="dim">Исполнитель не назначен</span>'}</small>
-    ${isAdmin() ? (() => { const hit = S.jobs.map(j => [j, (j.places || []).find(pl => pl.dtNo === p.no)]).find(x => x[1]); return hit ? `<div class="row-g"><button class="btn sm" data-act="etjPt" data-id="${hit[0].id}|${hit[1].id}">${hit[1].doneAt ? '✓ Выполнена — открыть' : '✓ Отметить выполненной…'}</button></div>` : ''; })() : ''}
+    ${isAdmin() ? (() => { const hit = S.jobs.map(j => [j, (j.places || []).find(pl => pl.dtNo === p.no)]).find(x => x[1]); return `${hit ? `<div class="row-g"><button class="btn sm" data-act="etjPt" data-id="${hit[0].id}|${hit[1].id}">${hit[1].doneAt ? '✓ Выполнена — открыть' : '✓ Отметить выполненной…'}</button></div>` : ''}${dtDone(p) ? `<div class="row-g">${armBtn('dtun:' + p.no, '↩ Убрать из закрытых', 'dtUnclose', p.no, 'btn sm', 'Вернуть точку карты в работу: снять выполнение в работах, где она закрыта; фото и комментарий закрытия удаляются')}</div>` : ''}`; })() : ''}
     ${canCheckDt() ? `<div class="row-g"><button class="btn sm primary" data-act="dtAssignOne" data-id="${esc(p.no)}">👤 ${p.assignee || p.cpAssignee ? 'Сменить исполнителя' : 'Назначить исполнителя'}</button></div>` : ''}
     ${canCheckDt() ? `<button class="linkish" data-act="dtSelOne" data-id="${esc(p.no)}">${dtSel.has(p.no) ? 'Убрать из выделения' : 'Добавить в выделение'}</button>` : ''}
     ${p.addedAt ? `<small class="dim">Добавлена вручную: ${esc(who(p.addedBy))}, ${esc(fmtDT(p.addedAt))}</small>` : ''}
@@ -5469,7 +5469,7 @@ function renderDt(){
         <small class="dim">Наибольшее расстояние от точки до оси дороги или эстакады.</small>` : ''}</div></details>` : ''}
     ${off ? `<span class="dtoff">Точек работы «${esc(JW.title)}», которых нет на карте: <b>${off}</b>${canEdit() ? ` <button class="btn sm primary" data-act="dtRestore" data-id="${JW.id}">Показать точки работы на карте</button>` : ''}</span>` : ''}
     <span class="dim" id="dtStatus"></span>`;
-  const PO = P.filter(p => !dtDone(p)), nAsg = PO.filter(dtHasAsg).length, nDone = P.length - PO.length, A = dtAssignees(), lead = canCheckDt();
+  const PO = P.filter(p => !dtDone(p)), nAsg = PO.filter(dtHasAsg).length, nDone = P.length - PO.length, A = dtAssignees(), lead = canCheckDt(), nSelDone = [...dtSel].filter(no => DT_DONE.has(no)).length;
   if (ui.dtAsg && !['all', 'any', 'none', 'done'].includes(ui.dtAsg) && !A.includes(ui.dtAsg)) ui.dtAsg = 'all';
   const mk = ui.dtMarking, mt = ui.dtMarkType || 'all';
   const tc = k => PB.filter(p => dtTypeOk(p, k)).length;
@@ -5498,6 +5498,7 @@ function renderDt(){
     <label class="chk" style="flex-direction:row;display:flex;gap:6px;font-size:14px;${dtSel.size ? '' : 'opacity:.5'}"><input type="checkbox" id="dtOnlySel" ${ui.dtOnlySel ? 'checked' : ''} ${dtSel.size ? '' : 'disabled'}> только выделенные</label>
     <select class="f" id="dtNeedSel" ${dtSel.size ? '' : 'disabled'} aria-label="Пометка для выделенных"><option value="">Пометка для выделенных…</option>${Object.entries(DT_NEED).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}<option value="-">Снять пометку</option></select>
     <button class="btn" data-act="dtSelClear" ${dtSel.size ? '' : 'disabled'}>Снять выделение</button>
+    ${isAdmin() && nSelDone ? armBtn('dtunsel', `↩ Убрать из закрытых (${nSelDone})`, 'dtUnclose', '', 'btn', 'Вернуть выбранные закрытые точки в работу: снять выполнение в работах, где они закрыты; фото и комментарий закрытия удаляются') : ''}
     ${canEdit() && dtSel.size ? armBtn('dtseldel', `Удалить выделенные (${dtSel.size})`, 'dtDelSel', '', 'btn danger') : ''}`;
   $('dtSide').innerHTML = `<div class="dtmm-h"><b class="dtside-h">Действия</b><button class="dtmm-x" data-act="dtPanel" data-id="right" title="Скрыть действия">▶</button></div>${side1}${side2 ? '<span class="dtside-sep"></span>' + side2 : ''}`;
   // the hint lives on the map itself, so the panel above never changes height while points are being picked
@@ -12714,6 +12715,15 @@ async function act(el){
         const m = dtMarks.get(p.no + '|' + i); if (m && dtLayer.hasLayer(m)) { m.setPopupContent(dtPopup(DT.points[i], i)); if (!m.isPopupOpen()) m.openPopup(); }
         toast(`Объект ${p.no}: другое — ${text}`);
       } catch(e) { toast(errText(e)); }
+      return;
+    }
+    case 'dtUnclose': {
+      if (!isAdmin()) return toast('Убрать точки из закрытых может только администратор');
+      const bulk = !id, nos = bulk ? [...dtSel].filter(no => DT_DONE.has(no)) : [id];
+      if (!nos.length) return toast(bulk ? 'Среди выделенных нет закрытых точек' : 'Точка не закрыта');
+      try { const r = await api('POST', '/api/dt/unclose', { nos }); dtMap?.closePopup(); if (bulk) { dtSel.clear(); ui.dtOnlySel = false; }
+        await refresh(); renderDt(); toast(r.points ? `Точек убрано из закрытых: ${r.points}${r.cleared > r.points ? ` · снято выполнений: ${r.cleared}` : ''}` : 'Среди выбранных нет закрытых точек'); }
+      catch(e) { toast(errText(e)); }
       return;
     }
     case 'dtDelSel': { const nos = [...dtSel]; try { const r = await api('POST', '/api/dt/delete', { nos }); dtSel.clear(); ui.dtOnlySel = false; dtMap?.closePopup(); await loadDt(); toast(`Удалено точек: ${r.count}`); } catch(e) { toast(errText(e)); } return; }
