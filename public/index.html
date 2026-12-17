@@ -8130,8 +8130,14 @@ function prSeen(){ (PRQ || []).filter(x => x.by === me?.id && x.unseen).forEach(
 let FEED = null, feedT = 0;
 const feedWide = () => matchMedia('(min-width:1100px)').matches;
 const feedLS = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch(e) { return null; } };
+function feedStop(){
+  clearInterval(feedT); feedT = 0; FEED = null; ui.feedOpen = false;
+  $('feed')?.remove(); $('feedTab')?.remove();
+  document.body.classList.remove('feed-on', 'feed-over');
+}
 function feedInit(){
-  if (!me || me.sys || reqMode()) return;
+  // лента событий — для руководителей, офиса, бухгалтера и администратора; сотрудникам и подрядчикам она не показывается
+  if (!me || me.sys || reqMode() || isWorker()) return feedStop();
   if (!$('feed')) { document.body.insertAdjacentHTML('beforeend', `<aside class="feed" id="feed" aria-label="Лента событий" hidden><div class="feed-h"><b>📰 Лента событий</b><label class="feed-mine" title="Не показывать ваши собственные действия"><input type="checkbox" id="feed-nomine"> без моих</label><button class="feed-x" data-feed="close" title="Свернуть ленту" aria-label="Свернуть ленту">⟩</button></div>${me.role === 'accountant' ? '<div class="feed-sub" id="feedSub"></div>' : ''}<div class="feed-list" id="feedList"><p class="dim" style="padding:12px">Загрузка…</p></div></aside>
     <button class="feed-tab" id="feedTab" data-feed="open" hidden title="Показать ленту событий"><span>⟨ Лента</span><span class="badge" id="feedBadge" hidden></span></button>`); $('feed-nomine').checked = feedLS('sed-feed-nomine') === '1'; }
   ui.feedOpen = feedWide();   // при каждом открытии страницы лента показана (на телефоне — кнопка «Лента»)
