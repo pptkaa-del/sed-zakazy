@@ -1110,22 +1110,20 @@ async function apiInner(req, res, url) {
     return send(res, 200, { list: out, total: A.length, secs: [...new Set(A.map(x => x.sec))].sort() });
   }
   /* «Лента событий»: what is new and what changed in the system — the change log filtered by what the user may see;
-     personal sections (notes, the calendar, the mail, the vault, the messages) never get here; a worker sees his works and his requests */
+     personal sections (notes, the calendar, the mail, the vault, the messages) never get here; employees and contractors do not get the feed */
   if (p[1] === 'feed' && m === 'GET') {
-    if (user.sys || orgType(user) === 'requests') return send(res, 200, { list: [] });
+    if (user.sys || FIELD(user) || orgType(user) === 'requests') return send(res, 200, { list: [] });
     const KEY = { jobs: 'works', projects: 'works', jobgroups: 'works', orders: 'works', points: 'works', d2: 'works', dt: 'dt', tasks: 'plan', counterparties: 'cps', stock: 'stock:stock', products: 'stock:prods',
       receipts: 'stock:inc', m15: 'stock:inc', invoices: 'stock:pay', ipbuys: 'stock:ipbuy', vehicles: 'transport:cars', tor: 'transport:cars', parts: 'transport:parts', devs: 'devs', etasks: 'etasks',
       est: 'refs:est', offmod: 'refs:mods', akb: 'refs:mods', snmap: 'refs:labels', labels: 'refs:labels', refs: 'refs:list', preqs: 'preq', gmaps: 'gmap', checks: 'stock:checks', trips: 'stock:trips' };
-    const ACC = HEAD(user) || user.role === 'accountant', F = FIELD(user), A = Array.isArray(db.audit) ? db.audit : [], out = [];
+    const ACC = HEAD(user) || user.role === 'accountant', A = Array.isArray(db.audit) ? db.audit : [], out = [];
     // «только для бухгалтера»: загруженные новые счета, чеки, чеки на топливо, сделанные списания, путевые листы, закупки у ИП
     const onlyAcc = url.searchParams.get('acc') === '1';
     const accCat = (q, x, fv) => x.m === 'POST' && q.length === 1 && x.act === 'Добавил' ? ({ invoices: 'inv', trips: 'trip', ipbuys: 'ipb', checks: fv.kind === 'fuel' ? 'fuel' : 'check' })[q[0]] || ''
       : ['orders', 'jobs'].includes(q[0]) && ['writeoff', 'woready'].includes(q[2]) && x.m === 'POST' ? 'wo' : q[0] === 'ipbuys' && q[2] === 'bought' ? 'ipb' : '';
-    const onJob = j => j && ((j.workers || []).includes(user.id) || j.leaderId === user.id);
     for (let i = A.length - 1; i >= 0 && i >= A.length - 8000 && out.length < 120; i--) { const x = A[i], q = String(x.path || '').split('/').filter(Boolean), k = KEY[q[0]];
       if (!k || !sees(user, k) || ['wodraft', 'seen'].includes(q[2]) || (q[0] === 'stock' && q[1] === 'acct-file')) continue;
       if (q[0] === 'preqs') { const r = (db.preqs || []).find(e => e.id === q[1]); if (!ACC && !(r && r.by === user.id)) continue; }
-      else if (F) { if (q[0] !== 'jobs' || !onJob(db.jobs[q[1]])) continue; }
       else if (['invoices', 'ipbuys', 'receipts', 'm15', 'checks', 'trips'].includes(q[0]) && !ACC) continue;
       const fv0 = Object.fromEntries(x.fields || []), cat = accCat(q, x, fv0); if (onlyAcc && !cat) continue;
       else if (q[0] === 'etasks' && !HEAD(user)) continue;
