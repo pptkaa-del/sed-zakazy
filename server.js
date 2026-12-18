@@ -1824,8 +1824,8 @@ async function apiInner(req, res, url) {
   }
   /* «Жизнь АКБ» (Дополнительные модули): the records of the batteries — the serial number (from a scanner), the date and a comment;
      every record is kept, the history of a battery is all the records of its serial number */
-  /* «Модемы не на связи» (Дополнительные модули): the point, the SN of the modem, the IP address, «ping» and «данные в систему» (ticks),
-     who did it and a comment; added from the row of the table, changed cell by cell */
+  /* «Модемы не на связи» (Дополнительные модули): the point, the SN of the modem, the IP address, «ping», «данные в систему»
+     and «проверено СДП» (ticks), who did it and a comment; added from the row of the table, changed cell by cell */
   /* «Учётка → Сотрудники»: the personnel card of every user (birthday, clothes size, the tools given out, the documents with scans) and
      «Учётка → Отпуска»: the vacations. The head (admin, head, office) sees and edits all, the accountant sees all, the others — only their own card */
   if (p[1] === 'emp' || p[1] === 'vac') {
@@ -1865,7 +1865,8 @@ async function apiInner(req, res, url) {
     // the rows of before had one tick: an empty one meant nothing for sure — it becomes «не отмечено», not «нет»
     if (L.some(x => !x.tri)) { L.forEach(x => { if (x.tri) return; for (const k of ['ping', 'data', 'conn']) x[k] = x[k] ? true : null; x.tri = 1; }); saveDb(); }
     const clean = (b, o = {}) => ({ point: txt(b.point ?? o.point, 80), sn: txt(b.sn ?? o.sn, 80).replace(/\s+/g, ''), ip: txt(b.ip ?? o.ip, 60).replace(/\s+/g, ''),
-      ping: b.ping !== undefined ? yn(b.ping) : yn(o.ping), data: b.data !== undefined ? yn(b.data) : yn(o.data), conn: b.conn !== undefined ? yn(b.conn) : yn(o.conn), tri: 1, comment: txt(b.comment ?? o.comment, 2000),
+      ping: b.ping !== undefined ? yn(b.ping) : yn(o.ping), data: b.data !== undefined ? yn(b.data) : yn(o.data), conn: b.conn !== undefined ? yn(b.conn) : yn(o.conn),
+      sdp: b.sdp !== undefined ? yn(b.sdp) : yn(o.sdp), tri: 1, comment: txt(b.comment ?? o.comment, 2000),
       dt: ['RTMS', 'WT'].includes(String(b.dt ?? o.dt ?? '').toUpperCase()) ? String(b.dt ?? o.dt).toUpperCase() : '', who: txt(b.who ?? o.who, 200) });
     // the IP address (and the type, when its firmware is WT or RTMS) of the modem from «Этикетки для модемов» by its SN
     const fromLabels = c => { if (!c.sn) return c; const z = (Array.isArray(db.snmap) ? db.snmap : []).find(e => String(e.sn || '').toUpperCase() === c.sn.toUpperCase()); if (!z) return c;
