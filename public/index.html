@@ -8894,8 +8894,8 @@ async function offLoad(){ try { OFFM = (await api('GET', '/api/offmod')).list ||
 let OFF_LBL = [];
 const offLbl = sn => { const k = String(sn || '').trim().replace(/\s+/g, '').toUpperCase(); return k ? OFF_LBL.find(e => String(e.sn || '').toUpperCase() === k) : null; };
 const OFF_DT = ['RTMS', 'WT'];
-// «Ping», «Данные в систему», «Подключение»: two ticks «да» and «нет» (one of them or none); «нет» is red
-const OFF_YN = [['ping', 'Ping'], ['data', 'Данные в систему'], ['conn', 'Подключение']];
+// «Ping», «Данные в систему», «Подключение», «Проверено СДП»: two ticks «да» and «нет» (one of them or none); «нет» is red
+const OFF_YN = [['ping', 'Ping'], ['data', 'Данные в систему'], ['conn', 'Подключение'], ['sdp', 'Проверено СДП']];
 const ynTxt = v => v === true ? 'да' : v === false ? 'нет' : '';
 const offYn = (attr, v, l) => `<td class="offck offyn ${v === false ? 'offno-red' : v === true ? 'offyes' : ''}"><label class="offy"><input type="checkbox" ${attr} value="1" ${v === true ? 'checked' : ''} aria-label="${l}: да"> да</label><label class="offn"><input type="checkbox" ${attr} value="0" ${v === false ? 'checked' : ''} aria-label="${l}: нет"> нет</label></td>`;
 function offYnPaint(td, v){ if (!td) return; td.querySelectorAll('input').forEach(i => { i.checked = v === true ? i.value === '1' : v === false ? i.value === '0' : false; }); td.classList.toggle('offno-red', v === false); td.classList.toggle('offyes', v === true); }
@@ -8907,7 +8907,7 @@ function offFromLbl(){ const D = ui.offD || {}, z = offLbl($('off-sn')?.value ||
 function vOffmod(){
   if (OFFM == null) { offLoad(); return '<p class="dim">Загрузка…</p>'; }
   if (ui.offMaps) return vOffMaps();
-  const q = (ui.offQ || '').trim().toLowerCase(), F = ui.offF || 'all', D = ui.offD || (ui.offD = { point: '', sn: '', ip: '', dt: '', ping: null, data: null, conn: null, who: '', comment: '' });
+  const q = (ui.offQ || '').trim().toLowerCase(), F = ui.offF || 'all', D = ui.offD || (ui.offD = { point: '', sn: '', ip: '', dt: '', ping: null, data: null, conn: null, sdp: null, who: '', comment: '' });
   const NO = new Map(OFFM.map((x, i) => [x.id, i + 1]));   // the number of a row — in the order of adding, the same with any filter
   const L = OFFM.filter(x => (!q || [x.point, x.sn, x.ip, x.who, x.comment].join(' ').toLowerCase().includes(q)) && (F === 'all' || (F === 'noping' ? x.ping === false : F === 'nodata' ? x.data === false : F === 'noconn' ? x.conn === false : x.ping === true && x.data === true))).slice().reverse();
   const cell = (x, k, cls = '') => `<td class="offc ${cls}" data-offed="${x.id}|${k}" title="Дважды щёлкните, чтобы изменить">${x[k] ? esc(x[k]) : '<span class="dim">—</span>'}</td>`;
@@ -8915,7 +8915,7 @@ function vOffmod(){
   return `<div class="toolbar"><span data-keep style="display:contents"><input class="in" id="off-q" type="search" value="${esc(ui.offQ || '')}" placeholder="Поиск: точка, SN, IP, кто делал, комментарий" style="flex:1 1 240px"></span>
       <div class="seg">${[['all', `Все ${OFFM.length}`], ['noping', `Нет ping ${n('noping')}`], ['nodata', `Нет данных ${n('nodata')}`], ['noconn', `Нет подключения ${n('noconn')}`], ['ok', `Всё ✓ ${n('ok')}`]].map(([k, l]) => `<button data-act="offF" data-id="${k}" class="${F === k ? 'on' : ''}">${l}</button>`).join('')}</div>
       <button class="btn sm" data-act="offXlsx" ${OFFM.length ? '' : 'disabled'}>⬇ Excel</button><button class="btn sm" data-act="offMaps" title="Карты точек: координаты берутся из «Карты объектов» или другой карты">🗺 Карты${OFFMAPS.length ? ' ' + OFFMAPS.length : ''}</button></div>
-    <div class="tblwrap card" style="padding:0"><table class="comp offt"><thead><tr><th class="offno">№</th><th>Номер точки</th><th>SN модема</th><th>IP-адрес</th><th class="offck">Тип ДТ</th><th class="offck">Ping</th><th class="offck">Данные в систему</th><th class="offck">Подключение</th><th>Кто делал</th><th>Комментарий</th><th></th></tr></thead><tbody>
+    <div class="tblwrap card" style="padding:0"><table class="comp offt"><thead><tr><th class="offno">№</th><th>Номер точки</th><th>SN модема</th><th>IP-адрес</th><th class="offck">Тип ДТ</th><th class="offck">Ping</th><th class="offck">Данные в систему</th><th class="offck">Подключение</th><th class="offck">Проверено СДП</th><th>Кто делал</th><th>Комментарий</th><th></th></tr></thead><tbody>
       <tr class="offnew" data-keep><td class="offno dim">${OFFM.length + 1}</td><td><input class="in mono" id="off-point" value="${esc(D.point)}" placeholder="Точка (можно несколько через пробел)" title="Несколько номеров через пробел — по строке на каждую точку" autocomplete="off"></td><td><input class="in mono" id="off-sn" value="${esc(D.sn)}" placeholder="SN" autocomplete="off"></td><td><input class="in mono" id="off-ip" value="${esc(D.ip)}" placeholder="IP (из этикеток по SN)" autocomplete="off" inputmode="decimal"><small class="dim" id="off-hint" style="display:block"></small></td><td class="offck">${offDtSel('id="off-dt" aria-label="Тип ДТ"', D.dt || '')}</td>
         ${OFF_YN.map(([k, l]) => offYn(`data-offnew="${k}"`, D[k], l)).join('')}
         <td><input class="in" id="off-who" value="${esc(D.who || '')}" placeholder="Кто делал" style="min-width:150px" autocomplete="off"></td><td><input class="in" id="off-comment" value="${esc(D.comment)}" placeholder="Комментарий"></td><td><button class="btn sm primary" data-act="offAdd" title="Добавить строку (Enter)">＋</button></td></tr>
@@ -8937,7 +8937,7 @@ async function offAdd(){ const D = ui.offD || {}; offFromLbl(); ['point', 'sn', 
     setTimeout(() => { document.querySelector(`[data-offrow="${x.id}"]`)?.scrollIntoView({ block: 'center' }); if (f0 && $(f0)) $(f0).focus({ preventScroll: true }); }, 0);
     toast(`Совпадение со строкой № ${i + 1}: ${hit[1]} ${x[hit[0]]} уже есть в таблице — строка не добавлена`); return; }
   ui.offHit = null;
-  try { const r = await api('POST', '/api/offmod', D); OFFM.push(r.item); ui.offD = { point: '', sn: '', ip: '', dt: '', ping: null, data: null, conn: null, who: '', comment: '' }; document.activeElement?.blur(); render(); setTimeout(() => $('off-point')?.focus(), 0); toast('Строка добавлена' + (r.item.ip && !D.ip ? ` — IP ${r.item.ip} из этикеток` : '')); } catch(e) { toast(errText(e)); } }
+  try { const r = await api('POST', '/api/offmod', D); OFFM.push(r.item); ui.offD = { point: '', sn: '', ip: '', dt: '', ping: null, data: null, conn: null, sdp: null, who: '', comment: '' }; document.activeElement?.blur(); render(); setTimeout(() => $('off-point')?.focus(), 0); toast('Строка добавлена' + (r.item.ip && !D.ip ? ` — IP ${r.item.ip} из этикеток` : '')); } catch(e) { toast(errText(e)); } }
 // several point numbers through a space: a row for each point; the points already in the table are skipped
 async function offAddMany(D, PS){
   if (String(D.sn || '').trim() || String(D.ip || '').trim()) { toast('Для нескольких точек оставьте SN и IP пустыми — их можно вписать потом в строках'); return; }
@@ -8945,7 +8945,7 @@ async function offAddMany(D, PS){
   if (!add.length) { toast(`Все точки уже есть в таблице: ${dup.join(' ')}`); return; }
   let n = 0, err = '';
   for (const point of add) { try { const r = await api('POST', '/api/offmod', { ...D, point, sn: '', ip: '' }); OFFM.push(r.item); n++; } catch(e) { err = errText(e); } }
-  ui.offHit = null; ui.offD = { point: '', sn: '', ip: '', dt: '', ping: null, data: null, conn: null, who: '', comment: '' }; document.activeElement?.blur(); render(); setTimeout(() => $('off-point')?.focus(), 0);
+  ui.offHit = null; ui.offD = { point: '', sn: '', ip: '', dt: '', ping: null, data: null, conn: null, sdp: null, who: '', comment: '' }; document.activeElement?.blur(); render(); setTimeout(() => $('off-point')?.focus(), 0);
   toast(`Добавлено строк: ${n}${dup.length ? ` · уже были в таблице: ${dup.join(' ')}` : ''}${err ? ` · ошибка: ${err}` : ''}`); }
 /* the maps of points: the numbers of points → the coordinates from another map (the server takes them from «Карта объектов» or a map made here);
    the colour of a point — by its row of the table: «нет» somewhere — red, ping and data «да» — green, else grey; not in the table — blue */
@@ -9003,7 +9003,7 @@ function offMapDraw(){ const el = $('offmap'), cur = OFFMAPS.find(x => x.id === 
   const S = omSel();
   cur.points.forEach(p => { const x = offRowOf(p.no), mk = L.marker([p.lat, p.lng], { icon: omIcon(p, S.has(p.no)), title: p.no }).addTo(offMapL); offMk.set(p.no, mk);
     mk.on('click', e => { if (e.originalEvent && (e.originalEvent.ctrlKey || e.originalEvent.metaKey || e.originalEvent.shiftKey)) { mk.closePopup(); omToggle(p.no); } });
-    mk.bindPopup(() => { const x = offRowOf(p.no); return `<b>Точка ${esc(p.no)}</b>${x ? `<br>SN: <span class="mono">${esc(x.sn || '—')}</span><br>IP: <span class="mono">${esc(x.ip || '—')}</span>${x.dt ? `<br>Тип ДТ: ${esc(x.dt)}` : ''}<br>Ping: ${ynTxt(x.ping) || '—'} · Данные: ${ynTxt(x.data) || '—'} · Подключение: ${ynTxt(x.conn) || '—'}${x.who ? `<br>Кто делал: ${esc(x.who)}` : ''}${x.comment ? `<br>${esc(x.comment)}` : ''}` : '<br><span class="dim">нет в таблице</span>'}
+    mk.bindPopup(() => { const x = offRowOf(p.no); return `<b>Точка ${esc(p.no)}</b>${x ? `<br>SN: <span class="mono">${esc(x.sn || '—')}</span><br>IP: <span class="mono">${esc(x.ip || '—')}</span>${x.dt ? `<br>Тип ДТ: ${esc(x.dt)}` : ''}<br>Ping: ${ynTxt(x.ping) || '—'} · Данные: ${ynTxt(x.data) || '—'} · Подключение: ${ynTxt(x.conn) || '—'} · Проверено СДП: ${ynTxt(x.sdp) || '—'}${x.who ? `<br>Кто делал: ${esc(x.who)}` : ''}${x.comment ? `<br>${esc(x.comment)}` : ''}` : '<br><span class="dim">нет в таблице</span>'}
       <br><button class="btn sm" data-omonly="${esc(p.no)}">🎨 Изменить стиль</button> <a href="https://yandex.ru/maps/?pt=${p.lng},${p.lat}&z=17&l=map" target="_blank" rel="noopener">Яндекс.Карты</a>`; }); });
   omLabels(cur); }
 function omFit(cur){ const ll = cur.points.map(p => [p.lat, p.lng]); if (!offMapL || !ll.length) return; const pl = window.innerWidth > 700 ? 380 : 24;
@@ -9037,8 +9037,8 @@ async function offMapCreate(){ const D = ui.offMapD || {}; ['name', 'src', 'nos'
   try { const r = await api('POST', '/api/offmod/maps', { name: D.name, src: D.src || 'dt', nos }); OFFMAPS.push(r.item); ui.offMapNew = false; ui.offMapD = { name: '', src: 'dt', nos: '' }; ui.offMapId = r.item.id; render();
     toast(`Карта создана: точек ${r.item.points.length}${r.item.missing.length ? ` · нет на карте-источнике: ${r.item.missing.length}` : ''}`); } catch(e) { toast(errText(e)); } }
 async function offSave(id, patch){ try { const r = await api('PATCH', '/api/offmod/' + id, patch); OFFM = OFFM.map(x => x.id === id ? r.item : x); return true; } catch(e) { toast(errText(e)); return false; } }
-async function offXlsx(){ const X = await loadSheetJS(), wb = X.utils.book_new(), a = [['№', 'Номер точки', 'SN модема', 'IP-адрес', 'Тип ДТ', 'Ping', 'Данные в систему', 'Подключение', 'Кто делал', 'Комментарий', 'Кто внёс', 'Когда'], ...OFFM.map((x, i) => [i + 1, x.point, x.sn, x.ip, x.dt || '', ynTxt(x.ping), ynTxt(x.data), ynTxt(x.conn), x.who || '', x.comment, who(x.by), fmtDT(x.at)])];
-  const ws = X.utils.aoa_to_sheet(a); ws['!cols'] = [5, 14, 26, 16, 8, 6, 16, 12, 20, 50, 22, 18].map(w => ({ wch: w })); for (let r = 1; r < a.length; r++) for (const c of [1, 2, 3]) { const ref = X.utils.encode_cell({ r, c }); if (ws[ref]) { ws[ref].t = 's'; ws[ref].z = '@'; } }
+async function offXlsx(){ const X = await loadSheetJS(), wb = X.utils.book_new(), a = [['№', 'Номер точки', 'SN модема', 'IP-адрес', 'Тип ДТ', 'Ping', 'Данные в систему', 'Подключение', 'Проверено СДП', 'Кто делал', 'Комментарий', 'Кто внёс', 'Когда'], ...OFFM.map((x, i) => [i + 1, x.point, x.sn, x.ip, x.dt || '', ynTxt(x.ping), ynTxt(x.data), ynTxt(x.conn), ynTxt(x.sdp), x.who || '', x.comment, who(x.by), fmtDT(x.at)])];
+  const ws = X.utils.aoa_to_sheet(a); ws['!cols'] = [5, 14, 26, 16, 8, 6, 16, 12, 16, 20, 50, 22, 18].map(w => ({ wch: w })); for (let r = 1; r < a.length; r++) for (const c of [1, 2, 3]) { const ref = X.utils.encode_cell({ r, c }); if (ws[ref]) { ws[ref].t = 's'; ws[ref].z = '@'; } }
   X.utils.book_append_sheet(wb, ws, 'Модемы не на связи'); X.writeFile(wb, `Модемы не на связи — ${today()}.xlsx`); }
 // a double click: the cell becomes a field
 document.addEventListener('dblclick', e => { const td = e.target.closest?.('[data-offed]'); if (!td || td.querySelector('input') || e.target.closest('button')) return; const [id, k] = td.dataset.offed.split('|'), x = (OFFM || []).find(r => r.id === id); if (!x) return;
