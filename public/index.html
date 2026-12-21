@@ -3666,6 +3666,18 @@ async function cpDoneXlsx(c){
   const ws = X.utils.aoa_to_sheet(a); ws['!cols'] = [6, 16, 50, 34, 16, 18, 12, 24].map(w => ({ wch: w })); X.utils.book_append_sheet(wb, ws, 'Сделанные точки');
   X.writeFile(wb, `Сделанные точки — ${String(c.name).replace(/[\\/:*?"<>|]/g, ' ')} — ${today()}.xlsx`);
 }
+const ACT_SIGNER_INPUTS = [['rep', 'act-crep'], ['basis', 'act-cbasis'], ['position', 'act-cpos'], ['signer', 'act-csign']];
+function actSignerLabel(s){ const pos = String(s && s.position || 'Подписант').replace(/\s+/g, ' ').trim(), sn = String(s && s.signer || '').replace(/\//g, '').trim(); return pos + (sn ? ' — ' + sn : ''); }
+function actSignerOptions(A, selected){
+  const C = A && A.customer || {}, saved = Array.isArray(A && A.signers) ? A.signers : [];
+  return `<option value="default" ${selected === 'default' ? 'selected' : ''}>Основной — ${esc(actSignerLabel(C))}</option>` + saved.map(s => `<option value="${esc(s.id)}" ${selected === s.id ? 'selected' : ''}>${esc(actSignerLabel(s))}</option>`).join('') + `<option value="__new" ${selected === '__new' ? 'selected' : ''}>＋ Другой подписант (ввести вручную)</option>`;
+}
+function actSignerFill(s){ for (const [k, id] of ACT_SIGNER_INPUTS) { const el = $(id); if (el) el.value = s ? (s[k] || '') : ''; } }
+function actSignerPaint(){
+  const A = ui.actDefaults || {}, sel = $('act-signer-sel')?.value || 'default', saved = (Array.isArray(A.signers) ? A.signers : []).some(s => s.id === sel);
+  const del = $('act-signer-del'), btn = $('act-signer-save'); if (del) del.hidden = !saved; if (btn) btn.textContent = saved ? '💾 Сохранить изменения подписанта' : '💾 Сохранить как подписанта';
+}
+function actSignerSetOptions(A, selected){ const sel = $('act-signer-sel'); if (!sel) return; sel.innerHTML = actSignerOptions(A, selected); sel.value = selected; actSignerPaint(); }
 function cpActsBox(c){
   if (!HEADish() || !isCtr(c)) return '';
   const D = cpDonePts(c), ready = D.filter(x => String(x.pl.addr || '').trim()).length;
@@ -3695,6 +3707,14 @@ function actSyncPrices(){
 }
 document.addEventListener('change', e => {
   const t = e.target; if (!t || ui.drawer?.kind !== 'contractAct') return;
+  if (t.id === 'act-signer-sel') {
+    const A = ui.actDefaults || {}, v = t.value;
+    if (v === 'default') actSignerFill(A.customer || {});
+    else if (v === '__new') actSignerFill(null);
+    else { const s = (Array.isArray(A.signers) ? A.signers : []).find(x => x.id === v); if (s) actSignerFill(s); }
+    actSignerPaint();
+    return;
+  }
   if (t.id === 'act-contract') {
     const A = ui.actDefaults || {}, k = (A.contracts || []).find(x => x.id === t.value); if (!k) return;
     if ($('act-cno')) $('act-cno').value = k.number || '';
@@ -11654,6 +11674,11 @@ function renderDrawer(){
       <details class="wide reqbox"><summary>✎ Реквизиты сторон для акта</summary>
         <p class="dim" style="margin:6px 0;font-size:13px">Обычно заполнены автоматически: заказчик — из «Реквизиты организации», подрядчик — из его реквизитов. Здесь можно поправить текст только для этого акта.</p>
         <div class="form">
+          <div class="wide" style="border-bottom:1px dashed var(--rule);padding-bottom:8px">
+            <label>Подписант заказчика<select class="in" id="act-signer-sel">${actSignerOptions(A, 'default')}</select></label>
+            <div class="row-g" style="margin-top:6px"><button type="button" class="btn sm" id="act-signer-save" data-act="actSignerSave">💾 Сохранить как подписанта</button><button type="button" class="btn sm danger" id="act-signer-del" data-act="actSignerDelete" hidden>Удалить из списка</button></div>
+            <small class="dim" style="display:block;margin-top:4px">Выберите основного или сохранённого подписанта либо укажите другого в полях ниже. Нового подписанта можно сохранить в списке для следующих актов.</small>
+          </div>
           <label class="wide">Заказчик — полное наименование<input class="in" id="act-cfull" value="${esc(C.full || '')}"></label>
           <label class="wide">Краткое наименование<input class="in" id="act-cshort" value="${esc(C.short || '')}"></label>
           <label>ОГРН<input class="in mono" id="act-cogrn" value="${esc(C.ogrn || '')}" inputmode="numeric"></label>
@@ -12994,6 +13019,27 @@ async function act(el){
     }
     case 'actRuleAdd': { const box = $('act-rules'); if (!box) return; if (box.querySelectorAll('.act-rule').length >= 20) return toast('Слишком много изменений стоимости'); box.insertAdjacentHTML('beforeend', actRuleHtml()); return; }
     case 'actRuleDel': { el.closest('.act-rule')?.remove(); actSyncPrices(); return; }
+    case 'actSignerSave': {
+      const A = ui.actDefaults; if (!A || ui.drawer?.kind !== 'contractAct') return;
+      const val = id => ($(id)?.value || '').trim(), body = { rep: val('act-crep'), basis: val('act-cbasis'), position: val('act-cpos'), signer: val('act-csign') };
+      if (!body.rep || !body.basis || !body.position || !body.signer) return toast('Для подписанта заполните: представитель заказчика, действует на основании, должность для подписи и подпись.');
+      const sel = $('act-signer-sel')?.value || 'default', saved = (Array.isArray(A.signers) ? A.signers : []).some(s => s.id === sel);
+      try {
+        const r = saved ? await api('PUT', '/api/act-signers/' + encodeURIComponent(sel), body) : await api('POST', '/api/act-signers', body);
+        A.signers = Array.isArray(r.list) ? r.list : []; const id = r.item?.id || sel;
+        if (saved && r.item) Object.assign(A.signers.find(s => s.id === id) || {}, r.item);
+        actSignerSetOptions(A, id); if (META) META.actSigners = A.signers.map(s => ({ ...s }));
+        toast(saved ? 'Изменения подписанта сохранены' : 'Подписант добавлен в список — его можно выбрать в следующих актах');
+      } catch(e) { toast(errText(e)); }
+      return;
+    }
+    case 'actSignerDelete': {
+      const A = ui.actDefaults, sel = $('act-signer-sel')?.value || '', s = (Array.isArray(A?.signers) ? A.signers : []).find(x => x.id === sel); if (!A || !s) return;
+      if (!(await askDel(`Удалить подписанта «${actSignerLabel(s)}» из списка? Уже скачанные акты не изменятся.`, 'Удалить'))) return;
+      try { const r = await api('DELETE', '/api/act-signers/' + encodeURIComponent(s.id)); A.signers = Array.isArray(r.list) ? r.list : []; if (META) META.actSigners = A.signers.map(x => ({ ...x })); actSignerSetOptions(A, 'default'); actSignerFill(A.customer || {}); toast('Подписант удалён из списка'); }
+      catch(e) { toast(errText(e)); }
+      return;
+    }
     case 'actDownload': {
       const [cid, kind] = String(id || '').split('|'), err = $('act-err'); if (err) err.textContent = '';
       const val = k => ($(k)?.value || '').trim();
