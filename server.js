@@ -584,6 +584,7 @@ const workCalOf = () => { const c = db.workCal && typeof db.workCal === 'object'
 /* «ФКУ Упрдор»: systems of a request, replaced equipment, monthly report documents */
 const UPR = require('./upr-reports.js');
 const MAIL = require('./mail.js');
+const CONTRACT_ACTS = require('./contract-acts.js');
 /* «Почта»: one IMAP connection per user, closed after 2 minutes without work; the last letters opened are kept for their attachments */
 const MAILC = new Map(), MAILM = new Map();
 function mailDrop(uid){ const x = MAILC.get(uid); if (x) { clearTimeout(x.t); x.p.then(c => c.close(), () => {}); MAILC.delete(uid); } for (const k of [...MAILM.keys()]) if (k.startsWith(uid + '|')) MAILM.delete(k); }
@@ -710,6 +711,80 @@ const db = new Proxy({}, {
 const filesDir = () => ctx().files;
 const saveDb = () => { const e = ctx(); e.db.rev++; writeJSON(e.file, e.db); e.stamp = stamp(e.file); };
 const orgUsers = () => { const id = ctx().id; return users.filter(u => u.orgId === id); };
+/* ---------- акты выполненных работ подрядчикам (ИП и самозанятые) ---------- */
+const ACT_CUSTOMER_FALLBACK = { full: 'Общество с ограниченной ответственностью «ТЕЛЕКОМ-ИНЖИНИРИНГ»', short: 'ООО «ТЕЛЕКОМ-ИНЖИНИРИНГ»', ogrn: '1107746986423', inn: '7730635493', kpp: '771601001',
+  rep: 'Генерального директора Астафьева Андрея Викторовича', basis: 'Устава', position: 'Генеральный директор', signer: '/А.В. Астафьев/' };
+const actTxt = (v, n = 300) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+const actDig = (v, n) => String(v ?? '').replace(/\D/g, '').slice(0, n);
+const actDay = v => { const s = String(v || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return ''; const d = new Date(s + 'T00:00:00Z'); return !isNaN(d) && d.toISOString().slice(0, 10) === s ? s : ''; };
+function actOrgNames(raw) {
+  const s = actTxt(raw, 400), m = /^(?:Общество\s+с\s+ограниченной\s+ответственностью|ООО)\s*[«"']?([^»"']+?)[»"']?$/i.exec(s);
+  if (!m) return { full: s, short: s };
+  const core = m[1].trim().replace(/[.,;]+$/, ''); return { full: `Общество с ограниченной ответственностью «${core}»`, short: `ООО «${core}»` };
+}
+const actFio = raw => actTxt(raw, 250).replace(/^(?:Индивидуальный\s+предприниматель|ИП|Самозанятый|Самозанятая|Плательщик\s+НПД)\s+/i, '').trim();
+const actInitial = w => (String(w || '').replace(/\./g, '')[0] || '').toUpperCase();
+function actInitials(parts) { if (!parts || !parts.length) return ''; return (parts.length >= 3 ? `${actInitial(parts[1])}.${actInitial(parts[2])}.` : parts.length === 2 ? `${actInitial(parts[1])}.` : ''); }
+function actGenSurname(w) { const low = w.toLowerCase();
+  if (/(ова|ева|ёва|ина|ына|ская|цкая)$/.test(low)) return w.replace(/[ая]$/, 'ой');
+  if (/(ий|ый|ой)$/.test(low)) return w.replace(/(ий|ый|ой)$/, 'ого');
+  if (/[ая]$/.test(low)) return w.replace(/[ая]$/, 'ой');
+  if (/ь$/.test(low)) return w.replace(/ь$/, 'я');
+  if (/[бвгджзйклмнпрстфхцчшщ]$/i.test(w)) return w + 'а';
+  return w; }
+function actGenName(w) { const low = w.toLowerCase();
+  if (/[ая]$/.test(low)) return w.slice(0, -1) + (low.endsWith('я') ? 'и' : 'ы');
+  if (/[йь]$/.test(low)) return w.slice(0, -1) + 'я';
+  if (/[бвгджзклмнпрстфхцчшщ]$/i.test(w)) return w + 'а';
+  return w; }
+const actGenPatr = w => /ич$/i.test(w) ? w + 'а' : /на$/i.test(w) ? w.slice(0, -1) + 'ы' : w;
+function actFioGen(fio) { const p = String(fio || '').split(/\s+/).filter(Boolean); if (!p.length) return '';
+  p[0] = actGenSurname(p[0]); if (p[1]) p[1] = actGenName(p[1]); if (p[2]) p[2] = actGenPatr(p[2]); return p.join(' '); }
+function actGenPosition(pos) { const s = actTxt(pos, 250), low = s.toLowerCase();
+  const M = { 'генеральный директор': 'Генерального директора', 'директор': 'Директора', 'президент': 'Президента', 'руководитель': 'Руководителя', 'индивидуальный предприниматель': 'Индивидуального предпринимателя', 'управляющий': 'Управляющего' };
+  return M[low] || s; }
+/* ФИО и должность из «Руководитель (должность, ФИО)» реквизитов организации — в родительный падеж для «в лице …» */
+function actParseHead(raw, fallbackPos) {
+  const parts = actTxt(raw, 300).split(/\s+/).filter(Boolean); if (!parts.length) return null;
+  let fio = parts, pos = '';
+  if (parts.length >= 4) { fio = parts.slice(-3); pos = parts.slice(0, -3).join(' '); }
+  else if (parts.length === 3) pos = fallbackPos || 'Генеральный директор';
+  else return { position: actTxt(raw, 250), rep: '', signer: '' };
+  const initials = actInitials(fio);
+  return { position: pos || fallbackPos || 'Генеральный директор', rep: `${actGenPosition(pos || fallbackPos || 'Генеральный директор')} ${actFioGen(fio.join(' '))}`.trim(), signer: initials ? `/${initials} ${fio[0]}/` : '' };
+}
+function actCustomerDefaults(db) {
+  const or = (db.meta && db.meta.orgReq) || {}, rawFull = actTxt(or.full, 400), fb = ACT_CUSTOMER_FALLBACK;
+  // реквизиты из «Администрирование → Реквизиты организации»; если их ещё нет (или это та же организация из образца) — данные образца
+  const same = !rawFull || /телеком[\s-]*инжиниринг/i.test(rawFull) || actDig(or.inn, 12) === '7730635493' || actDig(or.ogrn, 15) === '1107746986423';
+  const names = rawFull ? actOrgNames(rawFull) : { full: fb.full, short: fb.short }, base = same ? fb : { ogrn: '', inn: '', kpp: '', rep: '', basis: '', position: '', signer: '' };
+  let position = base.position, rep = base.rep, signer = base.signer;
+  const head = actParseHead(or.head, base.position || 'Генеральный директор');
+  if (head) { position = head.position || position; rep = head.rep || rep; signer = head.signer || signer; }
+  return { full: names.full || fb.full, short: names.short || names.full || fb.short, ogrn: actDig(or.ogrn, 15) || base.ogrn, inn: actDig(or.inn, 12) || base.inn, kpp: actDig(or.kpp, 9) || base.kpp,
+    rep, basis: same ? 'Устава' : '', position, signer };
+}
+function actContractorDefaults(c, kind) {
+  const req = c.req || {}, fio = actFio(req.full) || actFio(c.name) || actTxt(c.name, 250), parts = fio.split(/\s+/).filter(Boolean);
+  const inn = actDig(c.inn || req.inn || '', 12), ogrnip = actDig(req.ogrn || c.ogrn || '', 15), init = actInitials(parts), surname = parts[0] || fio;
+  if (kind === 'sz') return { fio, inn, role: 'Самозанятый', signer: init ? `/ ${init} ${surname} /` : `/ ${fio} /` };
+  return { fio, shortName: parts.length >= 2 ? `ИП ${parts[0]} ${parts[1]}` : (fio ? `ИП ${fio}` : 'ИП'), ogrnip, inn, role: 'Индивидуальный предприниматель', signer: init ? `/${init} ${surname}/` : `/${fio}/` };
+}
+const actDonePoints = (db, cid) => {
+  const out = [];
+  for (const [jid, j] of Object.entries(db.jobs || {})) for (const pl of j.places || []) if (pl.doneAt && pl.cpAssignee === cid) {
+    const d = new Date(pl.doneAt), day = isNaN(d) ? '' : localDate(d);
+    out.push({ key: `${jid}|${pl.id}`, no: pl.dtNo || String(pl.label || '').split(' · ')[0] || pl.label || '', addr: actTxt(pl.addr, 300), doneAt: String(pl.doneAt), doneDay: day, jobId: jid, job: j.title || '', notWorking: !!pl.notWorking });
+  }
+  return out.sort((a, b) => a.doneAt.localeCompare(b.doneAt) || String(a.no).localeCompare(String(b.no), 'ru', { numeric: true }));
+};
+function actDefaults(db, c, kind) {
+  const contracts = (Array.isArray(c.contracts) ? c.contracts : []).filter(k => k && typeof k === 'object').map(k => ({ id: String(k.id || ''), number: actTxt(k.number, 80), date: actDay(k.date), subject: actTxt(k.subject, 1000), jobId: k.jobId || null })).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  const k = contracts[0] || null, points = actDonePoints(db, c.id), today = localDate(), doneDays = points.map(p => p.doneDay).filter(Boolean).sort();
+  let date = today, from = (k && actDay(k.date)) || doneDays[0] || today; if (from > date) date = from;
+  return { kind, date, city: 'Москва', contractId: k ? k.id : '', contractNo: k ? k.number : '', contractDate: k ? actDay(k.date) : '', work: (k && k.subject) || CONTRACT_ACTS.WORK_DEFAULT,
+    periodFrom: from, periodTo: date, price: 692, contracts, points, customer: actCustomerDefaults(db), contractor: actContractorDefaults(c, kind) };
+}
 /* the administrator removes the completion from a work point: photos, comment and the mark go, the point is open again,
    a finished work becomes «В работе» again (used by «Удалить выполнение» and «Убрать из закрытых» on the object map) */
 function clearPlaceDone(j, pl, user) {
@@ -3826,6 +3901,46 @@ async function apiInner(req, res, url) {
     return fail(res, 405, 'Метод не поддерживается');
   }
 
+  /* акты выполненных работ с подрядчиком (ИП или самозанятый): настройки по умолчанию и Word-файл;
+     адреса берутся только из сделанных точек этого подрядчика */
+  if (p[1] === 'counterparties' && p[3] === 'act' && (p[4] === 'ip' || p[4] === 'sz') && p.length === 5) {
+    if (!HEAD(user)) return fail(res, 403, 'Акты с подрядчиками составляет руководитель или администратор');
+    const found = db.counterparties[p[2]]; if (!found) return fail(res, 404, 'Контрагент не найден');
+    const c = { ...found, id: p[2] };
+    const kind = p[4];
+    if (m === 'GET') return send(res, 200, { defaults: actDefaults(db, c, kind) });
+    if (m !== 'POST') return fail(res, 405, 'Метод не поддерживается');
+    const b = await readJsonBody(req) || {}, defC = actCustomerDefaults(db), defP = actContractorDefaults(c, kind);
+    const has = (o, k) => o && Object.prototype.hasOwnProperty.call(o, k), pick = (o, k, base, n) => actTxt(has(o, k) ? o[k] : base, n);
+    const cs = b.customer && typeof b.customer === 'object' ? b.customer : {}, ps = b.contractor && typeof b.contractor === 'object' ? b.contractor : {};
+    const cust = { full: pick(cs, 'full', defC.full, 400), short: pick(cs, 'short', defC.short, 250), ogrn: actDig(pick(cs, 'ogrn', defC.ogrn, 30), 15), inn: actDig(pick(cs, 'inn', defC.inn, 30), 12), kpp: actDig(pick(cs, 'kpp', defC.kpp, 30), 9),
+      rep: pick(cs, 'rep', defC.rep, 400), basis: pick(cs, 'basis', defC.basis, 200) || 'Устава', position: pick(cs, 'position', defC.position, 250), signer: pick(cs, 'signer', defC.signer, 160) };
+    const con = { fio: pick(ps, 'fio', defP.fio, 250), shortName: kind === 'ip' ? pick(ps, 'shortName', defP.shortName, 300) : '', ogrnip: kind === 'ip' ? actDig(pick(ps, 'ogrnip', defP.ogrnip, 30), 15) : '',
+      inn: actDig(pick(ps, 'inn', defP.inn, 30), 12), role: kind === 'ip' ? (pick(ps, 'role', defP.role, 150) || 'Индивидуальный предприниматель') : 'Самозанятый', signer: pick(ps, 'signer', defP.signer, 160) };
+    if (!cust.full || !cust.short) return fail(res, 400, 'Заполните наименование заказчика в реквизитах для акта');
+    if (!cust.rep) return fail(res, 400, 'Укажите представителя заказчика (должность и ФИО) в реквизитах для акта');
+    if (!con.fio) return fail(res, 400, 'Не указано ФИО подрядчика в карточке контрагента');
+    const done = new Map(actDonePoints(db, c.id).map(x => [x.key, x])), picked = [], seen = new Set();
+    for (const raw of (Array.isArray(b.keys) ? b.keys : []).slice(0, 5000)) { const key = String(raw || ''), x = done.get(key); if (!x || seen.has(key)) continue; seen.add(key);
+      if (!x.addr) return fail(res, 400, `У точки ${x.no || '—'} не указан адрес — укажите адрес в работе и повторите`); picked.push(x); }
+    if (!picked.length) return fail(res, 400, 'Отметьте хотя бы одну сделанную точку с адресом');
+    const priceNum = Number(String(b.price ?? '').replace(/\s/g, '').replace(',', '.')), price = Math.round(priceNum * 100) / 100;
+    if (!(price > 0) || !isFinite(price)) return fail(res, 400, 'Укажите цену за точку больше нуля');
+    const date = actDay(b.date), contractDate = actDay(b.contractDate), periodFrom = actDay(b.periodFrom), periodTo = actDay(b.periodTo);
+    if (!date) return fail(res, 400, 'Укажите дату акта');
+    if (!actTxt(b.contractNo, 80)) return fail(res, 400, 'Укажите номер договора');
+    if (!contractDate) return fail(res, 400, 'Укажите дату договора');
+    if (!periodFrom || !periodTo) return fail(res, 400, 'Укажите период выполнения работ');
+    if (periodFrom > periodTo) return fail(res, 400, 'Начало периода позже окончания');
+    let buf;
+    try { buf = CONTRACT_ACTS.generateAct({ kind, date, city: actTxt(b.city, 100) || 'Москва', contractNo: actTxt(b.contractNo, 80), contractDate, work: actTxt(b.work, 1000) || CONTRACT_ACTS.WORK_DEFAULT,
+      periodFrom, periodTo, price, rows: picked.map(x => ({ address: x.addr, price })), customer: cust, contractor: con }); }
+    catch(e) { return fail(res, 400, e.message || 'Не удалось сформировать акт'); }
+    const baseName = `Акт с ${kind === 'ip' ? 'ИП' : 'самозанятым'} ${con.fio.replace(/\s+/g, ' ')} от ${date.split('-').reverse().join('.')}`.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
+    res.writeHead(200, { ...SEC_HEADERS, 'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Content-Length': buf.length,
+      'Content-Disposition': `attachment; filename="act.docx"; filename*=UTF-8''${encodeURIComponent(baseName + '.docx')}`, 'Cache-Control': 'no-store' });
+    return res.end(buf);
+  }
   /* comments on orders and counterparties: everyone except «Просмотр» may write; author or admin may delete */
   if ((p[1] === 'orders' || p[1] === 'counterparties') && p[3] === 'comments') {
     const o = db[p[1]][p[2]];
