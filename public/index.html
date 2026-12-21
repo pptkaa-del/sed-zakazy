@@ -399,6 +399,20 @@ table.devacc{width:100%;border-collapse:collapse;font-size:14px}table.devacc th{
 .cklist{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}.ckcard{display:flex;gap:12px;padding:12px}.ckph{display:flex;flex-direction:column;gap:6px}.ckph img{width:84px;height:110px;object-fit:cover;border-radius:6px;border:1px solid var(--rule)}
 .ckocr{display:block;font-size:13px;color:var(--ink-2)}.ckocr:empty{display:none}
 .ckb{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;font-size:14px}.ckul{margin:2px 0;padding-left:18px;font-size:13px}
+/* «Путевые листы»: по 3 карточки в ряд; сверху дата, название и кто загрузил, снизу фотографии */
+.tripgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start}
+.tripcard{position:relative;display:flex;flex-direction:column;gap:10px;padding:12px 14px;min-width:0}
+.tripcard .trip-head{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:14px}
+.tripcard .trip-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.tripcard .trip-title{font-weight:600;overflow-wrap:anywhere}
+.tripcard .trip-meta{font-size:13px;color:var(--ink-2);overflow-wrap:anywhere}
+.tripcard .trip-photos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:start}
+.tripcard .trip-photos a{display:block;min-width:0}
+.tripcard .trip-photos img{display:block;width:100%;height:auto;aspect-ratio:3/4;object-fit:cover;border-radius:6px;border:1px solid var(--rule)}
+.tripcard .trip-files{display:flex;flex-wrap:wrap;gap:6px}
+.tripcard.nwrow::after{top:12px;right:46px}
+@media (max-width:900px){.tripgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.tripgrid{grid-template-columns:1fr}}
 .refgroup{margin-bottom:18px}.refgroup h3{margin:0 0 8px;font-size:16px}.refgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
 .refcard{padding:12px 14px;display:flex;flex-direction:column;gap:8px}.reftext{white-space:pre-wrap;font-size:14px;max-height:7.5em;overflow:hidden;position:relative}.reftext.open{max-height:none}
 .reffiles{display:flex;flex-direction:column;gap:4px}.reffile{display:flex;gap:8px;align-items:center;text-align:left;border:1px solid var(--rule);background:var(--paper);border-radius:8px;padding:6px 10px;cursor:pointer;font:inherit;color:inherit}.reffile:hover{border-color:var(--stamp)}.reffile span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.reffile small{color:var(--ink-2);font-size:12px}
@@ -9607,12 +9621,13 @@ function vTrips(){
       <select class="f" id="tp-fjob" aria-label="Работа"><option value="">${transMode() ? 'Все заказы' : 'Все работы'}</option>${(transMode() ? TORDERS.slice().sort((a, b) => b.no - a.no).map(o => [o.id, `Заказ № ${o.no} · ${o.clientName}`]) : S.jobs.slice().sort((a, b) => jobNo(b) - jobNo(a)).map(j => [j.id, j.title])).map(([id, l]) => `<option value="${id}" ${ui.tpFJob === id ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
       <select class="f" id="tp-fwho" aria-label="Сотрудник"><option value="">Все сотрудники</option>${authors.map(id => `<option value="${id}" ${ui.tpFWho === id ? 'selected' : ''}>${esc(who(id))}</option>`).join('')}</select></div>`
     : `<h3 style="margin:16px 0 8px">Мои путевые листы <span class="dim">${L.length}</span></h3>`;
-  const list = L.length ? `<div class="cklist">${L.map(x => { const j = jobOf(x.jobId); return `<div class="card ckcard${nwc('trips', x.at, x.by)}">
-      <div class="ckph">${(x.files || []).map(f => /^image\//.test(f.type || '') ? `<a href="/files/${esc(f.id)}" target="_blank" rel="noopener"><img src="/files/${esc(f.id)}" alt="Путевой лист" loading="lazy"></a>` : `<a href="/files/${esc(f.id)}" target="_blank" rel="noopener" class="chip c-mute">📄 ${esc(f.name)}</a>`).join('')}</div>
-      <div class="ckb"><div class="row-g" style="justify-content:space-between"><b>${fmtD(x.date)}</b>${x.by === me.id || isHead() ? armBtn('tpd:' + x.id, '✕', 'tpDel', x.id, 'btn sm ghost') : ''}</div>
-        <div>${x.orderId ? '🚚' : '🏗'} ${tripRef(x) ? esc(tripRef(x)) : `<span class="dim">${x.orderId ? 'заказ удалён' : 'работа удалена'}</span>`}</div>
-        ${x.vehicleId ? `<div>🚚 ${esc(vehLabel(x.vehicleId))}</div>` : ''}${x.note ? `<div class="otn">${esc(x.note)}</div>` : ''}
-        <small class="dim">${all ? esc(who(x.by)) + ' · ' : ''}загружен ${esc(fmtDT(x.at))}</small></div></div>`; }).join('')}</div>`
+  const list = L.length ? `<div class="tripgrid">${L.map(x => { const files = x.files || [], imgs = files.filter(f => /^image\//.test(f.type || '')), docs = files.filter(f => !/^image\//.test(f.type || '')), ref = tripRef(x); return `<article class="card tripcard${nwc('trips', x.at, x.by)}">
+      <div class="trip-head"><div class="trip-top"><b>${fmtD(x.date)}</b>${x.by === me.id || isHead() ? armBtn('tpd:' + x.id, '✕', 'tpDel', x.id, 'btn sm ghost') : ''}</div>
+        <div class="trip-title">${x.orderId ? '🚚' : '🏗'} ${ref ? esc(ref) : `<span class="dim">${x.orderId ? 'заказ удалён' : 'работа удалена'}</span>`}</div>
+        <small class="dim">${all ? esc(who(x.by)) + ' · ' : ''}загружен ${esc(fmtDT(x.at))}</small>
+        ${x.vehicleId ? `<div class="trip-meta">🚚 ${esc(vehLabel(x.vehicleId))}</div>` : ''}${x.note ? `<div class="trip-meta">${esc(x.note)}</div>` : ''}</div>
+      ${imgs.length ? `<div class="trip-photos">${imgs.map(f => `<a href="/files/${esc(f.id)}" target="_blank" rel="noopener"><img src="/files/${esc(f.id)}" alt="Путевой лист" loading="lazy"></a>`).join('')}</div>` : ''}
+      ${docs.length ? `<div class="trip-files">${docs.map(f => `<a href="/files/${esc(f.id)}" target="_blank" rel="noopener" class="chip c-mute">📄 ${esc(f.name)}</a>`).join('')}</div>` : ''}</article>`; }).join('')}</div>`
     : `<div class="empty">${all ? 'За этот месяц путевых листов нет.' : 'Вы ещё не загружали путевые листы.'}</div>`;
   return form + filters + list;
 }
