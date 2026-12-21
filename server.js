@@ -717,6 +717,14 @@ const ACT_CUSTOMER_FALLBACK = { full: 'Общество с ограниченн�
 const actTxt = (v, n = 300) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 const actDig = (v, n) => String(v ?? '').replace(/\D/g, '').slice(0, n);
 const actDay = v => { const s = String(v || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return ''; const d = new Date(s + 'T00:00:00Z'); return !isNaN(d) && d.toISOString().slice(0, 10) === s ? s : ''; };
+const actPriceNum = v => { const s = String(v ?? '').replace(/\s/g, '').replace(',', '.'); if (s === '') return NaN; const n = Number(s); return isFinite(n) ? Math.round(n * 100) / 100 : NaN; };
+/* цены за точку: базовая — для точек, выполненных до изменений; правила { from, price } действуют с даты включительно */
+function actSavedPrices(c) {
+  const savedBase = actPriceNum(c && c.actBasePrice), base = savedBase > 0 ? savedBase : 692;
+  const rules = Array.isArray(c && c.actPriceRules) ? c.actPriceRules.map(r => ({ from: actDay(r && r.from), price: actPriceNum(r && r.price) })).filter(r => r.from && r.price > 0).sort((a, b) => a.from.localeCompare(b.from)) : [];
+  return { base, rules };
+}
+const actPriceForDay = (day, base, rules) => { let p = base; for (const r of rules || []) if (day && r.from <= day && r.price > 0) p = r.price; return p; };
 function actOrgNames(raw) {
   const s = actTxt(raw, 400), m = /^(?:Общество\s+с\s+ограниченной\s+ответственностью|ООО)\s*[«"']?([^»"']+?)[»"']?$/i.exec(s);
   if (!m) return { full: s, short: s };
@@ -780,10 +788,10 @@ const actDonePoints = (db, cid) => {
 };
 function actDefaults(db, c, kind) {
   const contracts = (Array.isArray(c.contracts) ? c.contracts : []).filter(k => k && typeof k === 'object').map(k => ({ id: String(k.id || ''), number: actTxt(k.number, 80), date: actDay(k.date), subject: actTxt(k.subject, 1000), jobId: k.jobId || null })).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
-  const k = contracts[0] || null, points = actDonePoints(db, c.id), today = localDate(), doneDays = points.map(p => p.doneDay).filter(Boolean).sort();
+  const k = contracts[0] || null, prices = actSavedPrices(c), points = actDonePoints(db, c.id).map(p => ({ ...p, price: actPriceForDay(p.doneDay, prices.base, prices.rules) })), today = localDate(), doneDays = points.map(p => p.doneDay).filter(Boolean).sort();
   let date = today, from = (k && actDay(k.date)) || doneDays[0] || today; if (from > date) date = from;
   return { kind, date, city: 'Москва', contractId: k ? k.id : '', contractNo: k ? k.number : '', contractDate: k ? actDay(k.date) : '', work: (k && k.subject) || CONTRACT_ACTS.WORK_DEFAULT,
-    periodFrom: from, periodTo: date, price: 692, contracts, points, customer: actCustomerDefaults(db), contractor: actContractorDefaults(c, kind) };
+    periodFrom: from, periodTo: date, price: prices.base, basePrice: prices.base, priceRules: prices.rules, contracts, points, customer: actCustomerDefaults(db), contractor: actContractorDefaults(c, kind) };
 }
 /* the administrator removes the completion from a work point: photos, comment and the mark go, the point is open again,
    a finished work becomes «В работе» again (used by «Удалить выполнение» and «Убрать из закрытых» on the object map) */
@@ -3924,8 +3932,16 @@ async function apiInner(req, res, url) {
     for (const raw of (Array.isArray(b.keys) ? b.keys : []).slice(0, 5000)) { const key = String(raw || ''), x = done.get(key); if (!x || seen.has(key)) continue; seen.add(key);
       if (!x.addr) return fail(res, 400, `У точки ${x.no || '—'} не указан адрес — укажите адрес в работе и повторите`); picked.push(x); }
     if (!picked.length) return fail(res, 400, 'Отметьте хотя бы одну сделанную точку с адресом');
-    const priceNum = Number(String(b.price ?? '').replace(/\s/g, '').replace(',', '.')), price = Math.round(priceNum * 100) / 100;
-    if (!(price > 0) || !isFinite(price)) return fail(res, 400, 'Укажите цену за точку больше нуля');
+    const savedPrices = actSavedPrices(found), basePrice = actPriceNum(b.basePrice !== undefined ? b.basePrice : b.price !== undefined ? b.price : savedPrices.base);
+    if (!(basePrice > 0)) return fail(res, 400, 'Укажите цену за точку больше нуля');
+    let rules = savedPrices.rules;
+    if (b.priceRules !== undefined) {
+      if (!Array.isArray(b.priceRules)) return fail(res, 400, 'Неверный список изменения стоимости');
+      if (b.priceRules.length > 50) return fail(res, 400, 'Слишком много изменений стоимости');
+      const byDate = new Map();
+      for (const r of b.priceRules) { const from = actDay(r && r.from), pr = actPriceNum(r && r.price); if (!from || !(pr > 0)) return fail(res, 400, 'Проверьте дату и цену каждого изменения стоимости'); byDate.set(from, { from, price: pr }); }
+      rules = [...byDate.values()].sort((a, b) => a.from.localeCompare(b.from));
+    }
     const date = actDay(b.date), contractDate = actDay(b.contractDate), periodFrom = actDay(b.periodFrom), periodTo = actDay(b.periodTo);
     if (!date) return fail(res, 400, 'Укажите дату акта');
     if (!actTxt(b.contractNo, 80)) return fail(res, 400, 'Укажите номер договора');
@@ -3934,11 +3950,12 @@ async function apiInner(req, res, url) {
     if (periodFrom > periodTo) return fail(res, 400, 'Начало периода позже окончания');
     let buf;
     try { buf = CONTRACT_ACTS.generateAct({ kind, date, city: actTxt(b.city, 100) || 'Москва', contractNo: actTxt(b.contractNo, 80), contractDate, work: actTxt(b.work, 1000) || CONTRACT_ACTS.WORK_DEFAULT,
-      periodFrom, periodTo, price, rows: picked.map(x => ({ address: x.addr, price })), customer: cust, contractor: con }); }
+      periodFrom, periodTo, price: basePrice, rows: picked.map(x => ({ address: x.addr, price: actPriceForDay(x.doneDay, basePrice, rules) })), customer: cust, contractor: con }); }
     catch(e) { return fail(res, 400, e.message || 'Не удалось сформировать акт'); }
+    if (b.savePrices === true) { found.actBasePrice = basePrice; found.actPriceRules = rules; found.updatedAt = new Date().toISOString(); found.updatedBy = user.id; saveDb(); }
     const baseName = `Акт с ${kind === 'ip' ? 'ИП' : 'самозанятым'} ${con.fio.replace(/\s+/g, ' ')} от ${date.split('-').reverse().join('.')}`.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
     res.writeHead(200, { ...SEC_HEADERS, 'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Content-Length': buf.length,
-      'Content-Disposition': `attachment; filename="act.docx"; filename*=UTF-8''${encodeURIComponent(baseName + '.docx')}`, 'Cache-Control': 'no-store' });
+      'Content-Disposition': `attachment; filename="act.docx"; filename*=UTF-8''${encodeURIComponent(baseName + '.docx')}`, 'X-Act-Prices-Saved': b.savePrices === true ? '1' : '0', 'Cache-Control': 'no-store' });
     return res.end(buf);
   }
   /* comments on orders and counterparties: everyone except «Просмотр» may write; author or admin may delete */
