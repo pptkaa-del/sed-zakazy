@@ -772,6 +772,12 @@ function actCustomerDefaults(db) {
   return { full: names.full || fb.full, short: names.short || names.full || fb.short, ogrn: actDig(or.ogrn, 15) || base.ogrn, inn: actDig(or.inn, 12) || base.inn, kpp: actDig(or.kpp, 9) || base.kpp,
     rep, basis: same ? 'Устава' : '', position, signer };
 }
+/* другие подписанты заказчика для актов: сохраняются в реквизитах организации (meta.actSigners) и выбираются в окне акта */
+const actSignerFields = src => { const s = src && typeof src === 'object' ? src : {}; return { rep: actTxt(s.rep, 400), basis: actTxt(s.basis, 200), position: actTxt(s.position, 250), signer: actTxt(s.signer, 160) }; };
+function actSavedSigners(db) {
+  const L = db.meta && Array.isArray(db.meta.actSigners) ? db.meta.actSigners : [];
+  return L.slice(0, 50).map(s => ({ id: String(s && s.id || ''), ...actSignerFields(s) })).filter(s => s.id && s.rep && s.basis && s.position && s.signer);
+}
 function actContractorDefaults(c, kind) {
   const req = c.req || {}, fio = actFio(req.full) || actFio(c.name) || actTxt(c.name, 250), parts = fio.split(/\s+/).filter(Boolean);
   const inn = actDig(c.inn || req.inn || '', 12), ogrnip = actDig(req.ogrn || c.ogrn || '', 15), init = actInitials(parts), surname = parts[0] || fio;
@@ -791,7 +797,7 @@ function actDefaults(db, c, kind) {
   const k = contracts[0] || null, prices = actSavedPrices(c), points = actDonePoints(db, c.id).map(p => ({ ...p, price: actPriceForDay(p.doneDay, prices.base, prices.rules) })), today = localDate(), doneDays = points.map(p => p.doneDay).filter(Boolean).sort();
   let date = today, from = (k && actDay(k.date)) || doneDays[0] || today; if (from > date) date = from;
   return { kind, date, city: 'Москва', contractId: k ? k.id : '', contractNo: k ? k.number : '', contractDate: k ? actDay(k.date) : '', work: (k && k.subject) || CONTRACT_ACTS.WORK_DEFAULT,
-    periodFrom: from, periodTo: date, price: prices.base, basePrice: prices.base, priceRules: prices.rules, contracts, points, customer: actCustomerDefaults(db), contractor: actContractorDefaults(c, kind) };
+    periodFrom: from, periodTo: date, price: prices.base, basePrice: prices.base, priceRules: prices.rules, contracts, points, signers: actSavedSigners(db), customer: actCustomerDefaults(db), contractor: actContractorDefaults(c, kind) };
 }
 /* the administrator removes the completion from a work point: photos, comment and the mark go, the point is open again,
    a finished work becomes «В работе» again (used by «Удалить выполнение» and «Убрать из закрытых» on the object map) */
@@ -3599,6 +3605,29 @@ async function apiInner(req, res, url) {
     if (m === 'PUT') { if (user.role !== 'admin') return fail(res, 403, 'Реквизиты организации вносит администратор');
       const b = await readJsonBody(req) || {}, out = {}; for (const [k, v] of Object.entries(b.req || {}).slice(0, 40)) if (/^[a-zA-Z]{2,20}$/.test(k)) out[k] = String(v ?? '').trim().slice(0, 500);
       db.meta = db.meta || {}; db.meta.orgReq = { ...out, at: new Date().toISOString(), by: user.id }; saveDb(); return send(res, 200, { req: db.meta.orgReq, rev: db.rev }); }
+    return fail(res, 405, 'Метод не поддерживается');
+  }
+  /* другие подписанты заказчика для актов: список хранится в реквизитах организации, доступен руководителю/офису/администратору */
+  if (p[1] === 'act-signers') {
+    if (!HEAD(user)) return fail(res, 403, 'Подписантов актов ведёт руководитель или администратор');
+    const meta = db.meta = db.meta || {}, L = Array.isArray(meta.actSigners) ? meta.actSigners : [];
+    if (m === 'GET') return send(res, 200, { list: actSavedSigners(db) });
+    if (m === 'POST') {
+      if (L.length >= 50) return fail(res, 400, 'Слишком много подписантов');
+      const f = actSignerFields(await readJsonBody(req));
+      if (!f.rep || !f.basis || !f.position || !f.signer) return fail(res, 400, 'Заполните представителя в родительном падеже, основание, должность и подпись');
+      const x = { id: newId(), ...f, at: new Date().toISOString(), by: user.id }; L.push(x); meta.actSigners = L; saveDb();
+      return send(res, 200, { ok: true, item: x, list: actSavedSigners(db), rev: db.rev });
+    }
+    const x = p[2] && L.find(e => e && e.id === p[2]);
+    if (!x) return fail(res, 404, 'Подписант не найден — обновите страницу');
+    if (m === 'PUT') {
+      const f = actSignerFields(await readJsonBody(req));
+      if (!f.rep || !f.basis || !f.position || !f.signer) return fail(res, 400, 'Заполните представителя в родительном падеже, основание, должность и подпись');
+      Object.assign(x, f, { upd: new Date().toISOString(), updBy: user.id }); meta.actSigners = L; saveDb();
+      return send(res, 200, { ok: true, item: x, list: actSavedSigners(db), rev: db.rev });
+    }
+    if (m === 'DELETE') { meta.actSigners = L.filter(e => e !== x); saveDb(); return send(res, 200, { ok: true, list: actSavedSigners(db), rev: db.rev }); }
     return fail(res, 405, 'Метод не поддерживается');
   }
   /* «Накладная на отпуск материалов на сторону» (форма М-15) — to a contractor of «Контрагенты» for a work */
