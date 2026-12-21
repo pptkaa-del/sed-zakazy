@@ -3666,6 +3666,28 @@ async function cpDoneXlsx(c){
   const ws = X.utils.aoa_to_sheet(a); ws['!cols'] = [6, 16, 50, 34, 16, 18, 12, 24].map(w => ({ wch: w })); X.utils.book_append_sheet(wb, ws, 'Сделанные точки');
   X.writeFile(wb, `Сделанные точки — ${String(c.name).replace(/[\\/:*?"<>|]/g, ' ')} — ${today()}.xlsx`);
 }
+function cpActsBox(c){
+  if (!HEADish() || !isCtr(c)) return '';
+  const D = cpDonePts(c), ready = D.filter(x => String(x.pl.addr || '').trim()).length;
+  return `<section class="card"><div class="ch"><h3>📄 Акты выполненных работ</h3></div>
+    <p class="dim" style="margin:0">Сформируйте и скачайте акт приема-передачи выполненных работ в Word по образцу. Адреса берутся из сделанных точек подрядчика${D.length ? `: с адресом ${ready} из ${D.length}` : ''}.</p>
+    <div class="row-g" style="margin-top:8px"><button class="btn primary" data-act="cpAct" data-id="${esc(c.id)}|ip">📄 Акт с ИП</button><button class="btn primary" data-act="cpAct" data-id="${esc(c.id)}|sz">📄 Акт с самозанятым (СЗ)</button></div></section>`;
+}
+document.addEventListener('change', e => {
+  const t = e.target; if (!t || ui.drawer?.kind !== 'contractAct') return;
+  if (t.id === 'act-contract') {
+    const A = ui.actDefaults || {}, k = (A.contracts || []).find(x => x.id === t.value); if (!k) return;
+    if ($('act-cno')) $('act-cno').value = k.number || '';
+    if ($('act-cdate')) $('act-cdate').value = k.date || '';
+    if ($('act-work') && k.subject) $('act-work').value = k.subject;
+    if ($('act-from') && k.date) $('act-from').value = k.date;
+    if (k.date && $('act-to')?.value && $('act-to').value < k.date) $('act-to').value = k.date;
+    if (k.date && $('act-date')?.value && $('act-date').value < k.date) { $('act-date').value = k.date; if ($('act-to')) $('act-to').value = k.date; }
+    return;
+  }
+  if (t.id === 'act-all') { document.querySelectorAll('#drawer .act-pt:not(:disabled)').forEach(x => { x.checked = t.checked; }); return; }
+  if (t.classList?.contains('act-pt') && $('act-all')) { const B = [...document.querySelectorAll('#drawer .act-pt:not(:disabled)')]; $('act-all').checked = B.length > 0 && B.every(x => x.checked); }
+});
 function cpM15Box(c){
   if (!HEADish()) return ''; if (M15 == null) { if (!ui.m15Ask) { ui.m15Ask = true; m15Load(); } return ''; }
   const W = m15Of(c.id).slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.no || 0) - (a.no || 0)), isC = (c.roles || []).includes('contractor');
@@ -3729,6 +3751,7 @@ function cpDetail(c){
     ${ks.length ? `<ul class="files">${ks.map(k => `<li>${k.file ? `<a href="${esc(fileUrl(k.file))}" target="_blank" rel="noopener">` : '<span style="flex:1">'}Договор № ${esc(k.number || 'б/н')}${k.date ? ' от ' + fmtD(k.date) : ''}${k.file ? '</a>' : '</span>'}<small>${esc([k.subject, k.file && k.file.name, k.file && fmtSize(k.file.size)].filter(Boolean).join(' · '))}</small><select class="in sm kjob" data-kjob="${c.id}|${k.id}" aria-label="Работа договора" title="К какой работе относится договор"><option value="">— не к работе —</option>${S.jobs.filter(j => j.status !== 'done' || j.id === k.jobId).slice().sort((a, b) => a.title.localeCompare(b.title, 'ru')).map(j => `<option value="${j.id}" ${k.jobId === j.id ? 'selected' : ''}>📁 ${esc(j.title)}</option>`).join('')}</select>${isCtr(c) ? kPaidChip(c, k) : ''}${armBtn('k:'+k.id,'✕','delContract',c.id+'|'+k.id,'icon')}${isCtr(c) ? kTree(c, k) : ''}</li>`).join('')}</ul>` : '<p class="dim" style="margin:0">Договоры не загружены.</p>'}
   </section>
   ${cpM15Box(c)}
+  ${cpActsBox(c)}
   ${cpDoneBox(c)}
   <section class="card"><div class="ch"><h3>Заказы <span class="dim">${orders.length||''}</span></h3></div>
     ${orders.length ? `<ul class="tlist">${orders.map(o => `<li data-act="gotoOrder" data-id="${o.id}" tabindex="0" role="button"><span class="t">${esc(o.number)} · ${esc(o.title)}</span><span class="chip c-${o.status||'new'}">${ORDER_ST[o.status||'new']}</span></li>`).join('')}</ul>` : '<p class="dim" style="margin:0">Заказов с этим заказчиком нет.</p>'}
@@ -10783,9 +10806,9 @@ function vPlan(){
 /* ---------- drawer ---------- */
 function openDrawer(kind, id, ctx){ const full = kind === 'wdo' || (isWorker() && phoneLayout()); const WIN = k => k === 'job' || k === 'prodWin'; if (WIN(kind)) ui.drawerBack = null; else if (ui.drawer && WIN(ui.drawer.kind) && ui.drawer.ctx !== 'full') ui.drawerBack = { ...ui.drawer };   // a form opened from the window returns to it
   /* every window opens in the middle, as the window of a work (not the ones on the whole screen and not on the phone of a worker) */
-  const bigWin = (kind === 'job' && ctx !== 'full') || ['gmImport', 'gmTable', 'preq', 'mailNew', 'empCard', 'prodWin', 'jobForm', 'm15', 'jobToCp', 'writeoff', 'jobPlan', 'dev', 'devForm', 'acctImport', 'income', 'receipt', 'invoiceForm', 'jobReport', 'jobDone', 'catEdit', 'catalog', 'ipContract', 'ipInvoice'].includes(kind) || (['orderProduct', 'product'].includes(kind) && !!ui.drawerBack && WIN(ui.drawerBack.kind));
+  const bigWin = (kind === 'job' && ctx !== 'full') || ['gmImport', 'gmTable', 'preq', 'mailNew', 'empCard', 'prodWin', 'jobForm', 'm15', 'jobToCp', 'writeoff', 'jobPlan', 'dev', 'devForm', 'acctImport', 'income', 'receipt', 'invoiceForm', 'jobReport', 'jobDone', 'catEdit', 'catalog', 'ipContract', 'ipInvoice', 'contractAct'].includes(kind) || (['orderProduct', 'product'].includes(kind) && !!ui.drawerBack && WIN(ui.drawerBack.kind));
   $('drawer').classList.toggle('jobwin', !full && !((kind === 'job' && ctx === 'full') || kind === 'refView' || kind === 'eqCard' || kind === 'helpDoc')); $('drawer').classList.toggle('jwsm', !bigWin);   /* a new work — the same window as an opened one */ const whole = (kind === 'job' && ctx === 'full') || kind === 'refView' || kind === 'eqCard' || kind === 'helpDoc';
-  if (kind === 'ipContract' || kind === 'ipInvoice') $('drawer').classList.add('wide'); $('drawer').classList.toggle('whole', whole); $('scrim').classList.toggle('whole', whole); $('drawer').classList.toggle('full', full); $('scrim').classList.toggle('full', full); $('drawer').classList.toggle('wide', kind === 'dev' || kind === 'devForm' || kind === 'writeoff' || kind === 'acctImport' || kind === 'income' || kind === 'receipt' || kind === 'invoiceForm' || kind === 'jobReport' || kind === 'jobDone' || kind === 'catEdit' || kind === 'catalog');
+  if (kind === 'ipContract' || kind === 'ipInvoice') $('drawer').classList.add('wide'); $('drawer').classList.toggle('whole', whole); $('scrim').classList.toggle('whole', whole); $('drawer').classList.toggle('full', full); $('scrim').classList.toggle('full', full); $('drawer').classList.toggle('wide', kind === 'dev' || kind === 'devForm' || kind === 'writeoff' || kind === 'acctImport' || kind === 'income' || kind === 'receipt' || kind === 'invoiceForm' || kind === 'jobReport' || kind === 'jobDone' || kind === 'catEdit' || kind === 'catalog' || kind === 'contractAct');
   if (kind === 'jobForm') { const j = id && jobOf(id); ui.jPlaces = j ? (j.places || []).map(x => ({ ...x })) : []; }
   if (kind === 'invoiceForm') { ui.supAuto = null; const i = id && inv(id); ui.invItems = i ? (i.items || []).map(x => ({ ...x })) : []; ui.invInn = i?.supplierInn || ''; ui.invSplits = i ? (i.splits || []).map(x => ({ ...x })) : []; ui.invMain = ''; ui.invVat = i?.vat || ''; }
   if (kind === 'income') { const i = inv(id), pt = !!i?.income?.partial; ui.incEdo = false; ui.incWb = i && (!i.income || pt) ? { supplier: i.supplier } : null; ui.incLines = i ? (pt ? incRest(i) : (i.items || []).map(x => ({ ...x }))) : []; if (pt && !ui.incLines.length) ui.incLines = [{ id:uid(), name:'', qty:'', unit:'шт', price:'' }]; if (i && !i.income && !ui.incLines.length) ui.incLines = [{ id:uid(), name:'', qty:'', unit:'шт', price:'' }]; }
@@ -11576,6 +11599,51 @@ function renderDrawer(){
       <label class="wide">Картинка чека<input class="in" type="file" id="kc-file" accept="image/*,.pdf" multiple></label></div>
       <p class="hint" style="margin:0">Укажите ссылку, приложите картинку или и то и другое.</p>
       <div class="err" id="ferr"></div><div class="row-g"><button class="btn primary" type="submit">💾 Сохранить</button><button class="btn" type="button" data-act="close">Отмена</button></div></form>`;
+    return;
+  }
+  if (d.kind === 'contractAct') {
+    const c = cpOf(d.id), A = ui.actDefaults;
+    if (!c || !A) return closeDrawer();
+    const kind = A.kind === 'sz' ? 'sz' : 'ip', title = kind === 'sz' ? 'Акт выполненных работ · самозанятый (СЗ)' : 'Акт выполненных работ · индивидуальный предприниматель (ИП)';
+    const pts = Array.isArray(A.points) ? A.points : [], ready = pts.filter(p => p.addr).length, cs = Array.isArray(A.contracts) ? A.contracts : [], C = A.customer || {}, P = A.contractor || {};
+    const ptRows = pts.map(p => `<tr><td style="width:34px"><input type="checkbox" class="act-pt" value="${esc(p.key)}" ${p.addr ? 'checked' : 'disabled'} aria-label="Точка ${esc(p.no || '')}" style="width:18px;height:18px"></td><td class="mono nowrap">${esc(p.no || '—')}</td><td>${p.addr ? esc(p.addr) : '<span class="bad-t">адрес не указан в работе</span>'}</td><td>${esc(p.job || '')}<small class="dim" style="display:block">${esc(p.doneDay ? fmtD(p.doneDay) : '')}${p.notWorking ? ' · не работает' : ''}</small></td></tr>`).join('');
+    D.innerHTML = dh(title) + `<div class="d-body actform">
+      <p class="hint" style="margin:0">Данные подставятся из карточки подрядчика, договора и сделанных точек. Проверьте их и скачайте готовый акт в Word (.docx).</p>
+      <div class="form">
+        <label class="wide">Договор<select class="in" id="act-contract"><option value="">— ввести номер и дату вручную —</option>${cs.map(k => `<option value="${esc(k.id)}" ${k.id === A.contractId ? 'selected' : ''}>${esc('№ ' + (k.number || 'б/н') + (k.date ? ' от ' + fmtD(k.date) : '') + (k.subject ? ' — ' + k.subject : ''))}</option>`).join('')}</select>${cs.length ? '' : '<small class="dim">В карточке контрагента договоров нет — впишите номер и дату ниже.</small>'}</label>
+        <label>Дата акта<input class="in" type="date" id="act-date" value="${esc(A.date || today())}"></label>
+        <label>Город<input class="in" id="act-city" value="${esc(A.city || 'Москва')}"></label>
+        <label>Номер договора<input class="in mono" id="act-cno" value="${esc(A.contractNo || '')}" autocomplete="off"></label>
+        <label>Дата договора<input class="in" type="date" id="act-cdate" value="${esc(A.contractDate || '')}"></label>
+        <label class="wide">Виды работ (предмет акта)<input class="in" id="act-work" value="${esc(A.work || 'монтаж/замена 4G-коммуникаторов')}"></label>
+        <label>Период выполнения: с<input class="in" type="date" id="act-from" value="${esc(A.periodFrom || '')}"></label>
+        <label>по<input class="in" type="date" id="act-to" value="${esc(A.periodTo || '')}"></label>
+        <label>Цена за точку, ₽<input class="in mono" id="act-price" value="${esc(Number(A.price || 692).toFixed(2).replace('.', ','))}" inputmode="decimal"></label>
+      </div>
+      <div class="box"><div class="ch"><h4>Сделанные точки для акта <span class="dim">${ready ? `с адресом ${ready} из ${pts.length}` : ''}</span></h4>${ready ? '<label class="chk" style="flex-direction:row;display:flex;gap:6px;font-size:13px"><input type="checkbox" id="act-all" checked> Выбрать все</label>' : ''}</div>
+        ${pts.length ? (ready ? `<div class="tscroll" style="max-height:300px;overflow:auto"><table class="comp actpts"><thead><tr><th></th><th>№ точки</th><th>Адрес</th><th>Работа и дата</th></tr></thead><tbody>${ptRows}</tbody></table></div>` : '<p class="bad-t" style="margin:0">У сделанных точек подрядчика не указаны адреса. Заполните адреса в работах — после этого они появятся здесь для акта.</p>')
+          : '<p class="dim" style="margin:0">У этого подрядчика пока нет сделанных точек. Акты формируются по закрытым точкам, назначенным ему как подрядчику.</p>'}</div>
+      <details class="wide reqbox"><summary>✎ Реквизиты сторон для акта</summary>
+        <p class="dim" style="margin:6px 0;font-size:13px">Обычно заполнены автоматически: заказчик — из «Реквизиты организации», подрядчик — из его реквизитов. Здесь можно поправить текст только для этого акта.</p>
+        <div class="form">
+          <label class="wide">Заказчик — полное наименование<input class="in" id="act-cfull" value="${esc(C.full || '')}"></label>
+          <label class="wide">Краткое наименование<input class="in" id="act-cshort" value="${esc(C.short || '')}"></label>
+          <label>ОГРН<input class="in mono" id="act-cogrn" value="${esc(C.ogrn || '')}" inputmode="numeric"></label>
+          <label>ИНН<input class="in mono" id="act-cinn" value="${esc(C.inn || '')}" inputmode="numeric"></label>
+          <label>КПП<input class="in mono" id="act-ckpp" value="${esc(C.kpp || '')}" inputmode="numeric"></label>
+          <label class="wide">Представитель заказчика (в родительном падеже: должность и ФИО)<input class="in" id="act-crep" value="${esc(C.rep || '')}"></label>
+          <label>Действует на основании<input class="in" id="act-cbasis" value="${esc(C.basis || 'Устава')}"></label>
+          <label>Должность для подписи<input class="in" id="act-cpos" value="${esc(C.position || '')}"></label>
+          <label>Подпись заказчика (инициалы, фамилия)<input class="in" id="act-csign" value="${esc(C.signer || '')}"></label>
+          <label class="wide">Подрядчик — ФИО / наименование<input class="in" id="act-pfio" value="${esc(P.fio || '')}"></label>
+          ${kind === 'ip' ? `<label>Кратко для ИП<input class="in" id="act-pshort" value="${esc(P.shortName || '')}"></label><label>ОГРНИП<input class="in mono" id="act-pogrn" value="${esc(P.ogrnip || '')}" inputmode="numeric"></label>` : ''}
+          <label>ИНН подрядчика<input class="in mono" id="act-pinn" value="${esc(P.inn || '')}" inputmode="numeric"></label>
+          ${kind === 'ip' ? `<label>Роль в подписи<input class="in" id="act-prole" value="${esc(P.role || 'Индивидуальный предприниматель')}"></label>` : ''}
+          <label>Подпись подрядчика (инициалы, фамилия)<input class="in" id="act-psign" value="${esc(P.signer || '')}"></label>
+        </div>
+      </details>
+      <div class="err" id="act-err"></div>
+      <div class="row-g"><button type="button" class="btn primary" data-act="actDownload" data-id="${esc(c.id)}|${kind}" ${ready ? '' : 'disabled'}>⬇ Скачать акт (.docx)</button><button type="button" class="btn" data-act="close">Отмена</button></div></div>`;
     return;
   }
   if (d.kind === 'contract') {
@@ -12890,6 +12958,35 @@ async function act(el){
     case 'm15New': { const [cpId, jobId] = id.split('|'), tj = jobId && jobOf(jobId); ui.m15Lines = tj && (tj.toCp || []).length ? tj.toCp.map(m15FromCp) : [{ name: '', unit: 'шт', qty: '', price: 0 }]; ui.m15Vat = undefined; return openDrawer('m15', null, { cpId, jobId }); }
     case 'm15Open': { const x = (M15 || []).find(e => e.id === id); ui.m15Lines = x ? x.lines.map(l => ({ ...l })) : null; ui.m15Vat = undefined; return openDrawer('m15', id); }
     case 'cpDoneXlsx': { const c = S.counterparties.find(e => e.id === id); if (c) await cpDoneXlsx(c); return; }
+    case 'cpAct': {
+      const [cid, kind] = String(id || '').split('|'); if (!cid || !['ip', 'sz'].includes(kind)) return;
+      try { const r = await api('GET', `/api/counterparties/${encodeURIComponent(cid)}/act/${kind}`); if (!r.defaults) throw new Error('Не удалось подготовить данные акта'); ui.actDefaults = r.defaults; openDrawer('contractAct', cid, kind); }
+      catch(e) { toast(errText(e)); }
+      return;
+    }
+    case 'actDownload': {
+      const [cid, kind] = String(id || '').split('|'), err = $('act-err'); if (err) err.textContent = '';
+      const val = k => ($(k)?.value || '').trim();
+      const keys = [...document.querySelectorAll('#drawer .act-pt:checked')].map(x => x.value);
+      const showErr = m => { if (err) err.textContent = m; else toast(m); };
+      if (!keys.length) return showErr('Отметьте хотя бы одну сделанную точку с адресом.');
+      if (!(num(val('act-price')) > 0)) return showErr('Укажите цену за точку больше нуля.');
+      if (!val('act-date')) return showErr('Укажите дату акта.');
+      if (!val('act-cno')) return showErr('Укажите номер договора.');
+      if (!val('act-cdate')) return showErr('Укажите дату договора.');
+      if (!val('act-from') || !val('act-to')) return showErr('Укажите период выполнения работ.');
+      const body = { date: val('act-date'), city: val('act-city'), contractNo: val('act-cno'), contractDate: val('act-cdate'), work: val('act-work'), periodFrom: val('act-from'), periodTo: val('act-to'), price: num(val('act-price')), keys,
+        customer: { full: val('act-cfull'), short: val('act-cshort'), ogrn: val('act-cogrn'), inn: val('act-cinn'), kpp: val('act-ckpp'), rep: val('act-crep'), basis: val('act-cbasis'), position: val('act-cpos'), signer: val('act-csign') },
+        contractor: { fio: val('act-pfio'), shortName: kind === 'ip' ? val('act-pshort') : '', ogrnip: kind === 'ip' ? val('act-pogrn') : '', inn: val('act-pinn'), role: kind === 'ip' ? val('act-prole') : 'Самозанятый', signer: val('act-psign') } };
+      try {
+        const r = await fetch(`/api/counterparties/${encodeURIComponent(cid)}/act/${kind}`, { method: 'POST', credentials: 'same-origin', headers: { 'X-Sed': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        if (!r.ok) { let m = ''; try { m = (await r.json()).error; } catch(x) {} throw new Error(m || 'Ошибка сервера ' + r.status); }
+        const bl = await r.blob(), cd = r.headers.get('Content-Disposition') || '', mm = /filename\*=UTF-8''([^;]+)/i.exec(cd), name = mm ? decodeURIComponent(mm[1]) : 'Акт выполненных работ.docx';
+        const u = URL.createObjectURL(bl), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+        toast('Акт скачан: ' + name);
+      } catch(e) { showErr('Не удалось сформировать акт: ' + (e.message || String(e))); }
+      return;
+    }
     case 'fdDrop': { const k = ui.fdKey, dr = ui.drawer; await fdDrop(k); FD_UI[dr?.kind]?.forEach(n => { ui[n] = null; }); if (dr) { ui.fdKey = ''; const { kind, id: did, ctx } = dr; if (kind === 'm15') { const x = (M15 || []).find(e => e.id === did); ui.m15Lines = x ? x.lines.map(l => ({ ...l })) : [{ name: '', unit: 'шт', qty: '', price: 0 }]; ui.m15Vat = undefined; } if (kind === 'jobToCp') { ui.m15Lines = (jobOf(did)?.toCp || []).map(x => ({ ...x })); if (!ui.m15Lines.length) ui.m15Lines.push({ name: '', unit: 'шт', qty: '', price: '' }); } if (kind === 'receipt') ui.incLines = null; openDrawer(kind, did, ctx); } toast('Черновик удалён — форма как было'); return; }
     case 'ipbAdd': { const D = ui.ipbD || {}; ['name', 'for', 'qty', 'unit', 'price', 'note'].forEach(k => { const e = $('ipb-' + k); if (e) D[k] = e.value; });
       try { const r = await api('POST', '/api/ipbuys', D); IPB.push(r.item); ui.ipbD = { name: '', unit: 'шт', qty: '', price: '', for: D.for, note: '' }; document.activeElement?.blur(); render(); return toast(`Позиция № ${r.item.no} добавлена`); } catch(e) { return toast(errText(e)); } }
