@@ -3804,13 +3804,15 @@ async function cpDoneXlsx(c){
 const ACT_SIGNER_INPUTS = [['rep', 'act-crep'], ['basis', 'act-cbasis'], ['position', 'act-cpos'], ['signer', 'act-csign']];
 function actSignerLabel(s){ const pos = String(s && s.position || 'Подписант').replace(/\s+/g, ' ').trim(), sn = String(s && s.signer || '').replace(/\//g, '').trim(); return pos + (sn ? ' — ' + sn : ''); }
 function actSignerOptions(A, selected){
-  const C = A && A.customer || {}, saved = Array.isArray(A && A.signers) ? A.signers : [];
-  return `<option value="default" ${selected === 'default' ? 'selected' : ''}>Основной — ${esc(actSignerLabel(C))}</option>` + saved.map(s => `<option value="${esc(s.id)}" ${selected === s.id ? 'selected' : ''}>${esc(actSignerLabel(s))}</option>`).join('') + `<option value="__new" ${selected === '__new' ? 'selected' : ''}>＋ Другой подписант (ввести вручную)</option>`;
+  const C = A && (A.primarySigner || A.customer) || {}, saved = Array.isArray(A && A.signers) ? A.signers : [], defId = A && A.defaultSignerId || '';
+  const mark = id => (!defId && id === 'default') || (defId && id === defId) ? ' ⭐ по умолчанию' : '';
+  return `<option value="default" ${selected === 'default' ? 'selected' : ''}>Основной — ${esc(actSignerLabel(C))}${mark('default')}</option>` + saved.map(s => `<option value="${esc(s.id)}" ${selected === s.id ? 'selected' : ''}>${esc(actSignerLabel(s))}${mark(s.id)}</option>`).join('') + `<option value="__new" ${selected === '__new' ? 'selected' : ''}>＋ Другой подписант (ввести вручную)</option>`;
 }
 function actSignerFill(s){ for (const [k, id] of ACT_SIGNER_INPUTS) { const el = $(id); if (el) el.value = s ? (s[k] || '') : ''; } }
 function actSignerPaint(){
   const A = ui.actDefaults || {}, sel = $('act-signer-sel')?.value || 'default', saved = (Array.isArray(A.signers) ? A.signers : []).some(s => s.id === sel);
   const del = $('act-signer-del'), btn = $('act-signer-save'); if (del) del.hidden = !saved; if (btn) btn.textContent = saved ? '💾 Сохранить изменения подписанта' : '💾 Сохранить как подписанта';
+  const defBtn = $('act-signer-default'); if (defBtn) { const isDef = sel === (A.defaultSignerId || 'default'); defBtn.hidden = sel === '__new'; defBtn.disabled = isDef; defBtn.textContent = isDef ? '⭐ По умолчанию' : '⭐ Сделать по умолчанию'; }
 }
 function actSignerSetOptions(A, selected){ const sel = $('act-signer-sel'); if (!sel) return; sel.innerHTML = actSignerOptions(A, selected); sel.value = selected; actSignerPaint(); }
 /* загруженный акт (.doc / .docx): читаем текст в браузере, берём дату, договор (и ДС) для автозаполнения формы */
@@ -3945,7 +3947,7 @@ document.addEventListener('change', e => {
   const t = e.target; if (!t || ui.drawer?.kind !== 'contractAct') return;
   if (t.id === 'act-signer-sel') {
     const A = ui.actDefaults || {}, v = t.value;
-    if (v === 'default') actSignerFill(A.customer || {});
+    if (v === 'default') actSignerFill(A.primarySigner || A.customer || {});
     else if (v === '__new') actSignerFill(null);
     else { const s = (Array.isArray(A.signers) ? A.signers : []).find(x => x.id === v); if (s) actSignerFill(s); }
     actSignerPaint();
@@ -12345,9 +12347,9 @@ function renderDrawer(){
         <p class="dim" style="margin:6px 0;font-size:13px">Обычно заполнены автоматически: заказчик — из «Реквизиты организации», подрядчик — из его реквизитов. Здесь можно поправить текст только для этого акта.</p>
         <div class="form">
           <div class="wide" style="border-bottom:1px dashed var(--rule);padding-bottom:8px">
-            <label>Подписант заказчика<select class="in" id="act-signer-sel">${actSignerOptions(A, 'default')}</select></label>
-            <div class="row-g" style="margin-top:6px"><button type="button" class="btn sm" id="act-signer-save" data-act="actSignerSave">💾 Сохранить как подписанта</button><button type="button" class="btn sm danger" id="act-signer-del" data-act="actSignerDelete" hidden>Удалить из списка</button></div>
-            <small class="dim" style="display:block;margin-top:4px">Выберите основного или сохранённого подписанта либо укажите другого в полях ниже. Нового подписанта можно сохранить в списке для следующих актов.</small>
+            <label>Подписант заказчика<select class="in" id="act-signer-sel">${actSignerOptions(A, A.defaultSignerId || 'default')}</select></label>
+            <div class="row-g" style="margin-top:6px"><button type="button" class="btn sm" id="act-signer-save" data-act="actSignerSave">💾 Сохранить как подписанта</button><button type="button" class="btn sm" id="act-signer-default" data-act="actSignerDefault">⭐ Сделать по умолчанию</button><button type="button" class="btn sm danger" id="act-signer-del" data-act="actSignerDelete" hidden>Удалить из списка</button></div>
+            <small class="dim" style="display:block;margin-top:4px">Выберите основного или сохранённого подписанта либо укажите другого в полях ниже. Кнопка «⭐ Сделать по умолчанию» запоминает подписанта для следующих актов; нового подписанта можно сохранить в списке.</small>
           </div>
           <label class="wide">Заказчик — полное наименование<input class="in" id="act-cfull" value="${esc(C.full || '')}"></label>
           <label class="wide">Краткое наименование<input class="in" id="act-cshort" value="${esc(C.short || '')}"></label>
@@ -12367,6 +12369,7 @@ function renderDrawer(){
       </details>
       <div class="err" id="act-err"></div>
       <div class="row-g"><button type="button" class="btn primary" data-act="actDownload" data-id="${esc(c.id)}|${routeKind}" ${ready ? '' : 'disabled'}>⬇ Скачать акт (.docx)</button><button type="button" class="btn" data-act="close">Отмена</button></div></div>`;
+    actSignerPaint();
     return;
   }
   if (d.kind === 'contract') {
@@ -13708,15 +13711,30 @@ async function act(el){
         const r = saved ? await api('PUT', '/api/act-signers/' + encodeURIComponent(sel), body) : await api('POST', '/api/act-signers', body);
         A.signers = Array.isArray(r.list) ? r.list : []; const id = r.item?.id || sel;
         if (saved && r.item) Object.assign(A.signers.find(s => s.id === id) || {}, r.item);
-        actSignerSetOptions(A, id); if (META) META.actSigners = A.signers.map(s => ({ ...s }));
+        if (r.defaultSignerId !== undefined) A.defaultSignerId = r.defaultSignerId;
+        actSignerSetOptions(A, id); if (META) { META.actSigners = A.signers.map(s => ({ ...s })); META.actDefaultSigner = A.defaultSignerId || ''; }
         toast(saved ? 'Изменения подписанта сохранены' : 'Подписант добавлен в список — его можно выбрать в следующих актах');
+      } catch(e) { toast(errText(e)); }
+      return;
+    }
+    case 'actSignerDefault': {
+      const A = ui.actDefaults; if (!A || ui.drawer?.kind !== 'contractAct') return;
+      const sel = $('act-signer-sel')?.value || 'default'; if (sel === '__new') return toast('Сначала сохраните подписанта в списке');
+      try {
+        const r = await api('PUT', '/api/act-signers/default', { id: sel === 'default' ? '' : sel });
+        A.defaultSignerId = r.defaultSignerId || '';
+        if (META) META.actDefaultSigner = A.defaultSignerId;
+        actSignerSetOptions(A, sel);
+        toast(A.defaultSignerId ? 'Подписант по умолчанию сохранён для следующих актов' : 'По умолчанию — основной подписант');
       } catch(e) { toast(errText(e)); }
       return;
     }
     case 'actSignerDelete': {
       const A = ui.actDefaults, sel = $('act-signer-sel')?.value || '', s = (Array.isArray(A?.signers) ? A.signers : []).find(x => x.id === sel); if (!A || !s) return;
       if (!(await askDel(`Удалить подписанта «${actSignerLabel(s)}» из списка? Уже скачанные акты не изменятся.`, 'Удалить'))) return;
-      try { const r = await api('DELETE', '/api/act-signers/' + encodeURIComponent(s.id)); A.signers = Array.isArray(r.list) ? r.list : []; if (META) META.actSigners = A.signers.map(x => ({ ...x })); actSignerSetOptions(A, 'default'); actSignerFill(A.customer || {}); toast('Подписант удалён из списка'); }
+      try { const r = await api('DELETE', '/api/act-signers/' + encodeURIComponent(s.id)); A.signers = Array.isArray(r.list) ? r.list : []; A.defaultSignerId = r.defaultSignerId || ''; if (META) { META.actSigners = A.signers.map(x => ({ ...x })); META.actDefaultSigner = A.defaultSignerId; }
+        const next = A.defaultSignerId || 'default', nxt = next !== 'default' ? (A.signers.find(x => x.id === next) || null) : null;
+        actSignerSetOptions(A, next); actSignerFill(nxt || A.primarySigner || A.customer || {}); toast('Подписант удалён из списка'); }
       catch(e) { toast(errText(e)); }
       return;
     }
