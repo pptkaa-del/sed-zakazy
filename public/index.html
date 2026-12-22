@@ -3828,7 +3828,8 @@ async function actFileText(file){
   if (ext === 'docx' || /openxmlformats.*wordprocessingml/i.test(type)) return actDocxPlainText(file);
   if (ext === 'doc' || /msword/i.test(type)) {
     const buf = await file.arrayBuffer(), u = new TextDecoder('utf-16le').decode(buf), w = new TextDecoder('windows-1251').decode(buf);
-    const sc = s => (s.match(/выполненных\s+работ/gi) || []).length * 1000 + (s.match(/[А-Яа-яЁё]/g) || []).length;
+    // декодирование UTF-16 как cp1251 даёт много случайных кириллических байт, поэтому считаем осмысленные слова/заголовки
+    const sc = s => (s.match(/(?:выполненных\s+работ|Дополнительн[А-Яа-яЁё]*\s+соглашени|Индивидуальный\s+предприниматель|налога\s+на\s+профессиональный\s+доход|Генерального\s+директора|Договору|Подрядчик|Заказчик|ИНН|ОГРН)/gi) || []).length * 10000 + (s.match(/[А-Яа-яЁё]{4,}/g) || []).length;
     return sc(u) >= sc(w) ? u : w;
   }
   if (ext === 'txt' || /^text\//.test(type)) return file.text();
@@ -3890,7 +3891,8 @@ function parseDsMetaText(raw){
   let m = /(?:Дополнительн[А-Яа-яЁё]*\s+соглашени[А-Яа-яЁё]*|ДС)\s*(?:№|N(?:o\.?)?|#)?\s*:?\s*([0-9A-Za-zА-Яа-яЁё][0-9A-Za-zА-Яа-яЁё\/._-]*)/i.exec(one);
   if (m && /\d/.test(m[1]) && !/^от$/i.test(m[1])) out.number = m[1].replace(/[.,;:]+$/, '');
   if (!out.number) { m = /(?:Дополнительн[А-Яа-яЁё]*\s+соглашени[А-Яа-яЁё]*|ДС|Соглашение)\s*(?:№|N(?:o\.?)?|#)\s*:?\s*([0-9A-Za-zА-Яа-яЁё\/._-]*\d[0-9A-Za-zА-Яа-яЁё\/._-]*)/i.exec(t); if (m) out.number = m[1].replace(/[.,;:]+$/, ''); }
-  let md = /[«"]\s*(\d{1,2})\s*[»"]\s+([А-Яа-яЁё]+)\s+(\d{4})\s*г\.?/i.exec(t);
+  const titleAt = t.search(/Дополнительн[А-Яа-яЁё]*\s+соглашени/i), scope = titleAt >= 0 ? t.slice(titleAt, titleAt + 4000) : t;
+  let md = /[«"]\s*(\d{1,2})\s*[»"]\s+([А-Яа-яЁё]+)\s+(\d{4})\s*г\.?/i.exec(scope) || /(?:^|[^\d])(\d{1,2})\s+([А-Яа-яЁё]+)\s+(\d{4})\s*г\./i.exec(scope);
   if (!md) {
     const dm = /(?:Дополнительн[А-Яа-яЁё]*\s+соглашени[А-Яа-яЁё]*|ДС|Соглашение)\s*(?:№|N(?:o\.?)?|#)?\s*:?\s*[0-9A-Za-zА-Яа-яЁё\/._-]*\d[0-9A-Za-zА-Яа-яЁё\/._-]*\s*(?:от\s*)?(\d{1,2})\.(\d{1,2})\.(\d{4})/i.exec(one.slice(0, 1500));
     if (dm) md = dm;
