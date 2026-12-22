@@ -2282,17 +2282,28 @@ async function apiInner(req, res, url) {
       if (!Array.isArray(job.places)) job.places = [];
       const places = job.places, at = new Date().toISOString(), plainName = cp ? txt(cp.name, 200) : whoUser ? txt(whoUser.name, 200) : '';
       const dtP = db.dt && Array.isArray(db.dt.points) ? db.dt.points : [];
+      // каждому выбранному месту на карте — своё место работы: уже занятое другим выбранным пунктом не переиспользуем
+      const existingPlaces = places.slice(), usedPlaces = new Set();
       let added = 0, updated = 0, cleared = 0, skipped = 0, count = 0;
       for (const f of targets) {
         const fa = f.a && typeof f.a === 'object' ? f.a : {}, lat = Number(f.g[0]), lng = Number(f.g[1]);
         const attrNo = txt(fa['№'] ?? fa['Номер'] ?? '', 60);
         const dq = (attrNo ? dtP.find(p => String(p.no ?? '') === attrNo) : null) || dtP.find(p => Math.abs(Number(p.lat) - lat) < 1e-6 && Math.abs(Number(p.lng) - lng) < 1e-6);
         const dtNo = attrNo || (dq ? txt(dq.no, 60) : '');
-        const findPlace = () => (dtNo ? places.find(pl => pl && pl.dtNo && String(pl.dtNo) === dtNo) : null) || places.find(pl => pl && Math.abs(Number(pl.lat) - lat) < 1e-6 && Math.abs(Number(pl.lng) - lng) < 1e-6);
+        const findPlace = () => {
+          const free = pl => pl && !usedPlaces.has(pl.id);
+          let pl = dtNo ? existingPlaces.find(pl => free(pl) && pl.dtNo && String(pl.dtNo) === dtNo) : null;
+          if (!pl) {
+            const near = existingPlaces.filter(pl => free(pl) && Math.abs(Number(pl.lat) - lat) < 1e-6 && Math.abs(Number(pl.lng) - lng) < 1e-6);
+            pl = near.find(pl => txt(pl.label, 200) === txt(f.n, 200)) || near[0] || null;
+          }
+          return pl || null;
+        };
         if (asg) {
           const pl = findPlace();
           if (pl && pl.doneAt) { skipped++; continue; }
           if (pl) {
+            usedPlaces.add(pl.id);
             if (cp) { pl.cpAssignee = cpId; delete pl.assignee; } else { pl.assignee = whoUser.id; delete pl.cpAssignee; }
             delete pl.coAssignees; updated++;
           } else {
@@ -2301,14 +2312,14 @@ async function apiInner(req, res, url) {
             const addr = txt(fa['Адрес'] ?? fa['адрес'] ?? '', 300); if (addr) np.addr = addr;
             const pt = txt(fa['Тип точки'] ?? fa['Тип'] ?? '', 100); if (pt) np.ptype = pt;
             if (cp) np.cpAssignee = cpId; else np.assignee = whoUser.id;
-            places.push(np); added++;
+            places.push(np); usedPlaces.add(np.id); added++;
           }
           f.asg = asg; f.a = f.a || {}; f.a['Исполнитель'] = plainName;
           if (dq) { if (cp) { dq.cpAssignee = cpId; delete dq.assignee; } else { dq.assignee = whoUser.id; delete dq.cpAssignee; } delete dq.coAssignees; dq.assignedAt = at; dq.assignedBy = user.id; }
           count++;
         } else {
           const pl = findPlace();
-          if (pl) { if (pl.assignee || pl.cpAssignee || (pl.coAssignees || []).length) cleared++; delete pl.assignee; delete pl.cpAssignee; delete pl.coAssignees; }
+          if (pl) { usedPlaces.add(pl.id); if (pl.assignee || pl.cpAssignee || (pl.coAssignees || []).length) cleared++; delete pl.assignee; delete pl.cpAssignee; delete pl.coAssignees; }
           if (dq) { delete dq.assignee; delete dq.cpAssignee; delete dq.coAssignees; delete dq.assignedAt; delete dq.assignedBy; }
           delete f.asg; if (f.a) { delete f.a['Исполнитель']; if (!Object.keys(f.a).length) delete f.a; }
           count++;
