@@ -1598,6 +1598,11 @@ body:has(#w98bar:not([hidden])) #gmView.gmfull{bottom:30px}
 .gm-sellist-h{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:13px}
 .gm-sel-nums{margin:0;padding-left:18px;overflow:auto;max-height:126px;font-size:13px;line-height:1.55}.gm-sel-nums li{padding-left:1px}
 .gm-sellist-r{padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--paper);max-height:200px}.gm-sellist-r .gm-sel-nums{max-height:112px}
+.gm-colorstats{margin:8px 12px 6px;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--paper);display:flex;flex-direction:column;gap:5px;font-size:13px}
+.gm-colorstats-h{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.gm-cstats{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:3px 10px;max-height:130px;overflow:auto}
+.gm-cstats li{display:flex;align-items:center;gap:6px;min-width:0}.gm-cstats i{flex:none;width:11px;height:11px;border-radius:50%;box-shadow:0 0 0 1px var(--rule)}
+.gm-cstats span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gm-cstats b{font-weight:600;font-variant-numeric:tabular-nums}
 .gm-body{flex:1;overflow:auto;min-height:0}
 .gm-layer{border-bottom:1px solid var(--rule);padding:6px 0}.gm-layer.act{box-shadow:inset 4px 0 0 #1a73e8}
 .gm-lh{display:flex;align-items:center;gap:6px;padding:2px 8px 2px 14px}.gm-lh .gm-ln{flex:1;min-width:0;text-align:left;font-weight:600;color:var(--ink);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -8393,6 +8398,23 @@ const gmMeasure = f => f.t === 'ln' ? 'Длина ' + gmFmtLen(gmLen(f.g)) : f.t
 /* цвет объекта: свой или по значению столбца слоя («Стиль: по столбцу») */
 function gmGroups(m, l){ if (!l.by) return null; const vals = []; (m.feats || []).forEach(f => { if (f.l !== l.id) return; const v = l.by === '__name' ? f.n : (f.a || {})[l.by] ?? ''; if (!vals.includes(v)) vals.push(v); }); const M = new Map(); vals.slice(0, 200).forEach((v, i) => M.set(v, GM_COLORS[i % GM_COLORS.length])); return M; }
 function gmColor(m, f, G){ const l = gmLayer(m, f.l); if (l?.by && G) { const v = l.by === '__name' ? f.n : (f.a || {})[l.by] ?? ''; return G.get(v) || '#757575'; } return f.c || (f.t === 'pt' ? '#db4437' : '#4285f4'); }
+const GM_COLOR_NAMES = { '#db4437': 'Красный', '#f4511e': 'Оранжевый', '#f6bf26': 'Жёлтый', '#0f9d58': 'Зелёный', '#009688': 'Бирюзовый', '#4285f4': 'Синий', '#3f51b5': 'Индиго', '#9c27b0': 'Фиолетовый', '#e91e63': 'Розовый', '#795548': 'Коричневый', '#757575': 'Серый', '#000000': 'Чёрный' };
+const gmColorName = c => { const k = String(c || '').toLowerCase(); return GM_COLOR_NAMES[k] || (k ? k.toUpperCase() : 'Без цвета'); };
+/* сколько видимых меток каждого цвета на карте (цвет — тот, что реально показан, с учётом стиля слоя по столбцу) */
+function gmPointColorStats(m){
+  const groups = new Map(), cache = new Map(); let total = 0, hidden = 0;
+  for (const f of (m?.feats || [])) { if (f.t !== 'pt') continue; total++; const l = gmLayer(m, f.l); if (!l || !l.on) { hidden++; continue; } let G = cache.get(l.id); if (G === undefined) { G = gmGroups(m, l); cache.set(l.id, G); }
+    const c = String(gmColor(m, f, G) || '#db4437').toLowerCase(), g = groups.get(c) || { color: c, count: 0 }; g.count++; groups.set(c, g); }
+  const ord = new Map(GM_COLORS.map((c, i) => [c.toLowerCase(), i]));
+  const list = [...groups.values()].sort((a, b) => (ord.has(a.color) ? ord.get(a.color) : GM_COLORS.length) - (ord.has(b.color) ? ord.get(b.color) : GM_COLORS.length) || b.count - a.count || a.color.localeCompare(b.color));
+  return { total, visible: total - hidden, hidden, groups: list };
+}
+function gmColorSummaryHtml(m){
+  const S = gmPointColorStats(m); if (!S.total) return '';
+  return `<div class="gm-colorstats" id="gmColorStats"><div class="gm-colorstats-h"><b>Точки на карте</b><span class="dim">${S.hidden ? `видимых ${S.visible} из ${S.total}` : `всего ${S.total}`}</span></div>
+    ${S.visible ? `<ul class="gm-cstats">${S.groups.map(g => `<li title="${esc(gmColorName(g.color))}: ${g.count}"><i style="background:${g.color}"></i><span>${esc(gmColorName(g.color))}</span><b>${g.count}</b></li>`).join('')}</ul>` : '<small class="dim">Видимых точек нет</small>'}
+    ${S.hidden ? `<small class="dim">Скрыто на выключенных слоях: ${S.hidden}</small>` : ''}</div>`;
+}
 async function gmLoad(quiet){
   try { const r = await api('GET', '/api/gmaps'); GM = r.list || []; } catch(e) { GM = GM || []; if (!quiet) toast(errText(e)); }
   if (ui.view === 'gmap') renderGm(true); else if (ui.drawer?.kind === 'job') renderDrawer?.();
@@ -8653,7 +8675,7 @@ function gmPaintLeft(force){
     ${ed ? `<div class="gm-namepick"><input class="in" id="gm-names" value="${esc(ui.gmNames || '')}" placeholder="Названия точек через пробел" autocomplete="off" aria-label="Названия точек через пробел" title="Введите несколько названий точек через пробел или запятую. Названия из нескольких слов можно взять в кавычки."><button class="btn sm" data-act="gmSelNames" title="Выделить точки с этими названиями (текущее выделение заменится)">Выбрать</button></div>` : ''}
     ${gmAnySel() ? gmSelListHtml(m, false) : ''}
     ${ui.gmExp ? `<div class="gm-lmenu gm-exp"><button class="linkish" data-act="gmExpKml">KML — для Google Мои карты, Google Earth</button><button class="linkish" data-act="gmExpGeo">GeoJSON</button><button class="linkish" data-act="gmExpXls">Excel — объекты с координатами и данными</button></div>` : ''}
-    <div class="gm-body">${layers}</div>
+    <div class="gm-body">${gmColorSummaryHtml(m)}${layers}</div>
     <div class="gm-base">Подложка: ${Object.entries(GM_BASES).map(([k, t]) => `<button class="btn sm ${(ui.gmBase || 'osm') === k ? 'primary' : 'ghost'}" data-act="gmBase" data-id="${k}">${t}</button>`).join('')}</div>`;
   const b = el.querySelector('.gm-body'); if (b) b.scrollTop = keep; gmStatus();
 }
@@ -8959,7 +8981,7 @@ async function gmAct(a, id, el){
     case 'gmLRen': return gmRenameLayer(id);
     case 'gmLLab': { const l = gmLayer(m, id); if (!l) return; if (gmEd()) { gmPush(m); l.labels = !l.labels; gmChanged(m); } else { l.labels = !l.labels; gmSync(); gmPaintLeft(true); } return; }
     case 'gmLDel': { const l = gmLayer(m, id); if (!l || m.layers.length < 2) return; gmPush(m); m.layers = m.layers.filter(x => x.id !== id); m.feats = m.feats.filter(f => f.l !== id); if (ui.gmLayer === id) ui.gmLayer = m.layers[0].id; ui.gmLMenu = null; gmPruneSel(m); gmChanged(m); return toast(`Слой «${l.name}» удалён · Ctrl+Z — вернуть`); }
-    case 'gmZoomL': { const g = gmLayers.get(id), l = gmLayer(m, id); if (l && !l.on) { l.on = true; gmSync(); } const b = gmLayers.get(id)?.getBounds(); if (b && b.isValid()) gmMap.fitBounds(b.pad(.15), { maxZoom: 17 }); else toast('В слое нет объектов'); return; }
+    case 'gmZoomL': { const g = gmLayers.get(id), l = gmLayer(m, id); if (l && !l.on) { l.on = true; gmSync(); gmPaintLeft(true); } const b = gmLayers.get(id)?.getBounds(); if (b && b.isValid()) gmMap.fitBounds(b.pad(.15), { maxZoom: 17 }); else toast('В слое нет объектов'); return; }
     case 'gmTable': ui.gmLMenu = null; gmPaintLeft(true); return openDrawer('gmTable', id);
     case 'gmColAdd': { const c = $('gmt-col')?.value.trim().slice(0, 120); const l = gmLayer(m, id); if (!c || !l) return; if ((l.cols || []).includes(c)) return toast('Такой столбец уже есть'); gmPush(m); l.cols = [...(l.cols || []), c]; gmQueue(m); return renderDrawer(); }
     case 'gmImport': ui.gmImp = null; return openDrawer('gmImport');
@@ -9052,7 +9074,7 @@ document.addEventListener('change', e => {
   if (k === 'pick') { if (m && m._dirty) gmSave(m); if (gmDraw || ui.gmMode === 'selrect') gmSetMode('hand'); ui.gmId = t.value; gmClearSel(); ui.gmLMenu = null; ui.gmQ = ''; return renderGm(true); }
   if (!m) return;
   if (k === 'sel') { if (!gmEd() || !gmFeat(m, t.dataset.id)) return; return gmToggleSel(t.dataset.id); }
-  if (k === 'lon') { const l = gmLayer(m, t.dataset.id); if (!l) return; l.on = t.checked; if (gmEd()) gmQueue(m); if (!l.on) { gmSetSel(gmSelIds(m).filter(id => gmFeat(m, id)?.l !== l.id)); gmPaintLeft(true); } gmSync(); return gmPaintInfo(); }
+  if (k === 'lon') { const l = gmLayer(m, t.dataset.id); if (!l) return; l.on = t.checked; if (gmEd()) gmQueue(m); if (!l.on) gmSetSel(gmSelIds(m).filter(id => gmFeat(m, id)?.l !== l.id)); gmSync(); gmPaintLeft(true); return gmPaintInfo(); }
   if (k === 'lby') { const l = gmLayer(m, t.dataset.id); if (!l) return; gmPush(m); l.by = t.value; return gmChanged(m); }
   if (k === 'fl') { const f = gmFeat(m, ui.gmSel); if (!f) return; gmPush(m); f.l = t.value; return gmChanged(m); }
   if (k === 'bl') { const to = String(t.value || ''), l = gmLayer(m, to); if (!l) return; if (!l.on) l.on = true; gmBulkEdit(m, fs => fs.forEach(f => { f.l = to; })); return; }
