@@ -1593,6 +1593,7 @@ body:has(#w98bar:not([hidden])) #gmView.gmfull{bottom:30px}
 .gm-title{display:flex;align-items:center;gap:6px;margin-top:4px}.gm-title b{font-size:18px;overflow-wrap:anywhere}
 .gm-desc{white-space:pre-wrap;color:var(--ink-2)}
 .gm-acts{display:flex;flex-wrap:wrap;gap:6px;padding:8px 14px;border-bottom:1px solid var(--rule)}
+.gm-namepick{display:flex;align-items:center;gap:6px;padding:8px 14px;border-bottom:1px solid var(--rule)}.gm-namepick .in{flex:1;min-width:0;padding:5px 8px;font-size:13px}.gm-namepick .btn{flex:none}
 .gm-body{flex:1;overflow:auto;min-height:0}
 .gm-layer{border-bottom:1px solid var(--rule);padding:6px 0}.gm-layer.act{box-shadow:inset 4px 0 0 #1a73e8}
 .gm-lh{display:flex;align-items:center;gap:6px;padding:2px 8px 2px 14px}.gm-lh .gm-ln{flex:1;min-width:0;text-align:left;font-weight:600;color:var(--ink);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -8331,6 +8332,42 @@ function gmDelSelected(){
   gmPush(m); const S = new Set(ids); m.feats = m.feats.filter(f => !S.has(f.id)); gmClearSel(); gmChanged(m); toast(`Удалено объектов: ${ids.length}${gmUndo.length ? ' · Ctrl+Z — вернуть' : ''}`);
 }
 function gmBulkEdit(m, fn){ if (!m || !gmEd()) return false; const fs = gmSelFeats(m); if (!fs.length) return false; gmPush(m); fn(fs); gmChanged(m); return true; }
+/* выбрать метки по названиям: несколько названий через пробел/запятую; название из нескольких слов — в кавычках или распознаётся автоматически */
+const gmNormName = s => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+function gmNameTerms(raw){
+  const out = [], re = /"([^"]*)"|'([^']*)'|«([^»]*)»|([^\s,;]+)/g; let q;
+  while ((q = re.exec(raw))) { const v = String(q[1] ?? q[2] ?? q[3] ?? q[4] ?? '').trim(); if (v) out.push(v); }
+  return out;
+}
+function gmFindByNames(m, raw){
+  const names = new Map();
+  for (const f of (m?.feats || [])) { if (f.t !== 'pt') continue; const k = gmNormName(f.n); if (!k) continue; if (!names.has(k)) names.set(k, []); names.get(k).push(f.id); }
+  const orig = String(raw || '').replace(/\s+/g, ' ').trim(), terms = gmNameTerms(orig); if (!terms.length) return { ids: [], miss: [] };
+  const ids = [], miss = []; let all = true;
+  for (const term of terms) { const k = gmNormName(term); if (names.has(k)) { for (const id of names.get(k)) if (!ids.includes(id)) ids.push(id); } else { all = false; miss.push(term); } }
+  if (all) return { ids, miss: [] };
+  // разбираем ввод как последовательность известных названий, включая названия из нескольких слов (кавычки убираем)
+  const greedyOrig = orig.replace(/[«»"']/g, ' ').replace(/\s+/g, ' ').trim();
+  const keys = [...names.keys()].sort((a, b) => b.length - a.length), s = gmNormName(greedyOrig), gids = [], gmiss = [], found = []; let i = 0;
+  while (i < s.length) {
+    while (i < s.length && /[\s,;]/.test(s[i])) i++;
+    if (i >= s.length) break;
+    let hit = ''; for (const k of keys) { if (s.startsWith(k, i)) { const e = i + k.length; if (e === s.length || /[\s,;]/.test(s[e])) { hit = k; break; } } }
+    if (hit) { for (const id of names.get(hit)) if (!gids.includes(id)) gids.push(id); found.push(hit); i += hit.length; continue; }
+    // неизвестный фрагмент — до следующего известного названия или до конца строки
+    let j = i;
+    while (j < s.length) {
+      while (j < s.length && !/[\s,;]/.test(s[j])) j++;
+      let k = j; while (k < s.length && /[\s,;]/.test(s[k])) k++;
+      if (k >= s.length) { j = s.length; break; }
+      let next = false; for (const key of keys) { if (s.startsWith(key, k)) { const e = k + key.length; if (e === s.length || /[\s,;]/.test(s[e])) { next = true; break; } } }
+      j = k; if (next) break;
+    }
+    const bad = greedyOrig.slice(i, j).trim(); if (bad) gmiss.push(bad); i = j;
+  }
+  if (found.length || gmiss.length) return { ids: gids, miss: gmiss };
+  return { ids, miss };
+}
 const gmRound = v => Math.round(v * 1e7) / 1e7;
 const gmLL = ll => [gmRound(ll.lat), gmRound(ll.lng)];
 /* геометрия: длина по дуге, площадь на сфере (как у Google) */
@@ -8553,6 +8590,7 @@ function gmPaintLeft(force){
         ${ed && m.layers.length > 1 ? armBtn('gml:' + l.id, '🗑 Удалить слой' + (all ? ' и ' + all + ' объ.' : ''), 'gmLDel', l.id, 'linkish danger') : ''}</div>` : ''}
       ${open ? leg + `<ul class="gm-fl">${F.slice(0, MAX).map(f => { const c = gmColor(m, f, G), on = gmIsSel(f.id); return `<li class="${on ? 'on' : ''}">${ed ? `<input type="checkbox" class="gm-selck" data-gm="sel" data-id="${esc(f.id)}" ${on ? 'checked' : ''} title="Выбрать для массового изменения" aria-label="Выбрать «${esc(f.n || GM_T[f.t])}»">` : ''}<button data-act="gmPick" data-id="${f.id}"><span class="gm-ico ${f.t}" style="--c:${c}">${f.t === 'pt' && f.i ? esc(f.i) : ''}</span><span class="gm-fn">${esc(f.n || GM_T[f.t])}</span></button></li>`; }).join('')}${F.length > MAX ? `<li class="dim" style="padding:4px 8px">…и ещё ${F.length - MAX} — найдите поиском</li>` : ''}${!F.length ? `<li class="dim" style="padding:4px 8px;font-size:13px">${flt ? 'Ничего не найдено' : ed ? 'Пусто: рисуйте инструментами сверху или загрузите точки из таблицы' : 'Пусто'}</li>` : ''}</ul>` : ''}</div>`; }).join('');
   el.innerHTML = head + `<div class="gm-acts">${ed ? '<button class="btn sm" data-act="gmLAdd">＋ Слой</button><button class="btn sm" data-act="gmImport">📥 Импорт из таблицы</button><button class="btn sm" data-act="gmSelAll" title="Выделить все видимые объекты (с учётом поиска)">☑ Выделить все</button>' + (gmAnySel() ? `<button class="btn sm" data-act="gmSelClear" title="Снять выделение">Снять выделение (${gmSelIds(m).length})</button>` : '') : ''}<button class="btn sm" data-act="gmExport" aria-expanded="${!!ui.gmExp}">📤 Экспорт</button></div>
+    ${ed ? `<div class="gm-namepick"><input class="in" id="gm-names" value="${esc(ui.gmNames || '')}" placeholder="Названия точек через пробел" autocomplete="off" aria-label="Названия точек через пробел" title="Введите несколько названий точек через пробел или запятую. Названия из нескольких слов можно взять в кавычки."><button class="btn sm" data-act="gmSelNames" title="Выделить точки с этими названиями (текущее выделение заменится)">Выбрать</button></div>` : ''}
     ${ui.gmExp ? `<div class="gm-lmenu gm-exp"><button class="linkish" data-act="gmExpKml">KML — для Google Мои карты, Google Earth</button><button class="linkish" data-act="gmExpGeo">GeoJSON</button><button class="linkish" data-act="gmExpXls">Excel — объекты с координатами и данными</button></div>` : ''}
     <div class="gm-body">${layers}</div>
     <div class="gm-base">Подложка: ${Object.entries(GM_BASES).map(([k, t]) => `<button class="btn sm ${(ui.gmBase || 'osm') === k ? 'primary' : 'ghost'}" data-act="gmBase" data-id="${k}">${t}</button>`).join('')}</div>`;
@@ -8879,6 +8917,15 @@ async function gmAct(a, id, el){
       return;
     }
     case 'gmSelClear': gmClearSel(); gmSync(); gmPaintInfo(); gmPaintLeft(true); return;
+    case 'gmSelNames': {
+      if (!m || !gmEd()) return;
+      const raw = String($('gm-names')?.value ?? ui.gmNames ?? '').trim(); if (!raw) return toast('Введите названия точек через пробел');
+      const r = gmFindByNames(m, raw);
+      if (!r.ids.length) return toast(r.miss.length ? `Точки не найдены: ${r.miss.join(', ')}` : 'Точки не найдены');
+      gmSetSel(r.ids); ui.gmInfoMode = null; ui.gmNames = ''; gmSync(); gmPaintInfo(); gmPaintLeft(true);
+      const hidden = r.ids.filter(id => { const f = gmFeat(m, id); return f && !gmLayer(m, f.l)?.on; }).length;
+      return toast(`Выбрано точек: ${r.ids.length}${r.miss.length ? ` · не найдены: ${r.miss.join(', ')}` : ''}${hidden ? ` · на скрытых слоях: ${hidden}` : ''}`);
+    }
     case 'gmSelDel': return gmDelSelected();
     case 'gmBulkName': { const v = ($('gm-b-name')?.value || '').trim(); if (!v) return toast('Напишите новое название'); gmBulkEdit(m, fs => fs.forEach(f => { f.n = v.slice(0, 200); })); return toast(`Название изменено у объектов: ${gmSelIds(m).length}`); }
     case 'gmBulkDesc': {
@@ -8912,6 +8959,7 @@ function gmRenameLayer(id){
 let gmTypT = null;
 document.addEventListener('input', e => {
   const t = e.target, k = t.dataset?.gm, m = gmCur();
+  if (t.id === 'gm-names') { ui.gmNames = t.value; return; }
   if (t.id === 'gm-q') { ui.gmQ = t.value; gmSearch(t.value); clearTimeout(gmTypT); gmTypT = setTimeout(() => { const s = t.selectionStart; gmPaintLeft(true); t.focus(); try { t.setSelectionRange(s, s); } catch(err) {} }, 250); return; }
   if (t.dataset?.gmt) { const f = gmFeat(m, t.dataset.gmt), key = t.dataset.k; if (!f) return; if (!t._pushed) { gmPush(m); t._pushed = true; }
     if (key === '__n') f.n = t.value.slice(0, 200); else if (key === '__d') f.d = t.value.slice(0, 4000); else { f.a = f.a || {}; f.a[key] = t.value.slice(0, 1000); }
@@ -8943,6 +8991,7 @@ document.addEventListener('change', e => {
   if (k === 'bo') { if (t.value === '') return; gmBulkEdit(m, fs => fs.forEach(f => { if (f.t === 'pg' || f.t === 'ci') f.o = Number(t.value) / 100; })); return; }
   if (k === 'bcolor') { const c = String(t.value || '').toLowerCase(); if (!/^#[0-9a-f]{6}$/.test(c)) return; return void gmBulkEdit(m, fs => fs.forEach(f => { f.c = c; })); }
 });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target?.id === 'gm-names') { e.preventDefault(); gmAct('gmSelNames', '', e.target); } });
 document.addEventListener('focusin', e => { if (e.target.id === 'gm-q' && e.target.value.trim()) gmSearch(e.target.value); });
 document.addEventListener('click', e => { const r = $('gmRes'); if (r && !r.hidden && !e.target.closest('.gm-srch')) r.hidden = true; }, true);
 setTimeout(() => { if (me && !me.sys && !$('gmapTab')?.hidden && !GM) gmLoad(true); }, 4000);
