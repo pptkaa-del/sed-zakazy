@@ -120,6 +120,7 @@ const WORK_DEFAULT = 'монтаж/замена 4G-коммуникаторов'
 function generateAct(input) {
   const d = input || {}, kind = d.kind === 'sz' ? 'sz' : 'ip';
   const docKind = d.docKind === 'ds' ? 'ds' : 'dog';
+  const modernIp = d.modernIp === true;
   const cust = d.customer || {}, con = d.contractor || {};
   const rows = (Array.isArray(d.rows) ? d.rows : []).map(r => ({ address: String(r && r.address || '').trim(), price: Number(r && r.price != null ? r.price : d.price) || 0 }));
   if (!rows.length) throw new Error('Не выбрано ни одной выполненной точки');
@@ -141,9 +142,11 @@ function generateAct(input) {
   req.push(p([run(city), TAB, run(`«${n2(DAY(d.date).d)}» ${MONTHS_GEN[DAY(d.date).m - 1]} ${DAY(d.date).y} г.`)], { after: 220, tabs: [['right', PAGE_W]] }));
   const custName = [cust.full, cust.short && cust.short !== cust.full ? `(${cust.short})` : ''].filter(Boolean).join(' ');
   req.push(p(`${custName}, именуемое в дальнейшем «Заказчик», в лице ${cust.rep}, действующего на основании ${cust.basis || 'Устава'}, с одной стороны, и`, BODY));
-  if (kind === 'ip') req.push(p(`Индивидуальный предприниматель ${con.fio}${con.shortName ? ` (${con.shortName})` : ''}, именуемый в дальнейшем «Подрядчик»${con.ogrnip ? ', ОГРНИП ' + con.ogrnip : ''}, с другой стороны,`, BODY));
+  if (kind === 'ip') req.push(p(modernIp
+    ? `Индивидуальный предприниматель ${con.fio}${con.shortName ? ` (${con.shortName})` : ''}${con.ogrnip ? ', ОГРНИП ' + con.ogrnip : ''}, именуемый в дальнейшем «Подрядчик», с другой стороны,`
+    : `Индивидуальный предприниматель ${con.fio}${con.shortName ? ` (${con.shortName})` : ''}, именуемый в дальнейшем «Подрядчик»${con.ogrnip ? ', ОГРНИП ' + con.ogrnip : ''}, с другой стороны,`, BODY));
   else req.push(p(`${con.fio}, являющийся плательщиком налога на профессиональный доход, именуемый в дальнейшем «Подрядчик», с другой стороны,`, BODY));
-  const dsPart = docKind === 'ds' ? `к Дополнительному соглашению №${String(d.dsNo).trim()} от ${dateShort(d.dsDate)} г. (далее – Дополнительное соглашение) ` : '';
+  const dsPart = docKind === 'ds' ? `к Дополнительному соглашению №${String(d.dsNo).trim()} от ${dateShort(d.dsDate)}${kind === 'ip' ? 'г.' : ' г.'} (далее – Дополнительное соглашение) ` : '';
   req.push(p(`далее совместно именуемые «Стороны», а каждый по отдельности «Сторона», составили настоящий акт приема-передачи выполненных работ (далее – Акт) ${dsPart}к Договору №${String(d.contractNo).trim()} от ${dateShort(d.contractDate)}г., заключенному между Сторонами, (далее – Договор) о нижеследующем:`, BODY));
   req.push(p(`Подрядчик в соответствии с условиями ${docKind === 'ds' ? 'Договора и Дополнительного соглашения' : 'Договора'} выполнил следующие виды работ, предусмотренные Договором (далее – Работы): ${work}`, BODY));
   req.push(p('Объем выполненных работ:', { ...BODY, after: 100, keepNext: true }));

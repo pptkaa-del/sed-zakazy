@@ -3872,8 +3872,9 @@ function parseActMetaText(raw){
   if (mp) { meta.periodFrom = actUploadDate(mp[1], mp[2], mp[3]); meta.periodTo = actUploadDate(mp[4], mp[5], mp[6]); }
   const ta = t.search(/Объем\s+выполненных\s+работ/i), tb = t.search(/Период\s+выполнения\s+работ/i);
   if (ta >= 0 && tb > ta) { const seg = t.slice(ta, tb), mm = /\d{1,3}(?:[ \u00a0]\d{3})*,\d{2}(?!\d)|\d+,\d{2}(?!\d)/.exec(seg); if (mm) { const n = Number(mm[0].replace(/\s/g, '').replace(',', '.')); if (n > 0) meta.price = n; } }
-  const mf = /(?:^|\n)\s*([А-ЯЁ][^\n,]{2,120}?),\s*являющ(?:ийся|аяся)\s+плательщиком\s+налога\s+на\s+профессиональный\s+доход/i.exec(t);
-  if (mf) meta.contractorFio = mf[1].replace(/\s+/g, ' ').trim().slice(0, 250);
+  const mip = /(?:^|\n)\s*Индивидуальный\s+предприниматель\s+([А-ЯЁ][^\n(,;]{2,120}?)\s*(?:\(([^)]+)\))?\s*(?:,\s*ОГРНИП\s*(\d{15}))?\s*,/i.exec(t);
+  if (mip) { meta.contractorKind = 'ip'; meta.contractorFio = mip[1].replace(/\s+/g, ' ').trim().slice(0, 250); if (mip[2]) meta.contractorShort = mip[2].replace(/\s+/g, ' ').trim().slice(0, 300); if (mip[3]) meta.contractorOgrnip = mip[3]; }
+  else { const mf = /(?:^|\n)\s*([А-ЯЁ][^\n,]{2,120}?),\s*являющ(?:ийся|аяся)\s+плательщиком\s+налога\s+на\s+профессиональный\s+доход/i.exec(t); if (mf) { meta.contractorKind = 'sz'; meta.contractorFio = mf[1].replace(/\s+/g, ' ').trim().slice(0, 250); } }
   const last = t.lastIndexOf('ПОДРЯДЧИК');
   if (last >= 0) { const mi = /ИНН\s*:?\s*(\d{10,12})(?!\d)/.exec(t.slice(last)); if (mi) meta.contractorInn = mi[1]; }
   return meta;
@@ -3884,10 +3885,12 @@ function cpActsBox(c){
   const savedBase = Number(c.actBasePrice) > 0 ? Number(c.actBasePrice) : 692, savedRules = (Array.isArray(c.actPriceRules) ? c.actPriceRules : []).filter(r => r && r.from && Number(r.price) > 0).sort((a, b) => String(a.from).localeCompare(String(b.from)));
   const priceLine = `Цена за точку: ${money(savedBase)}${savedRules.map(r => `, с ${fmtD(r.from)} — ${money(Number(r.price))}`).join('')}.`;
   const docs = (Array.isArray(c.actDocs) ? c.actDocs : []).filter(d => d && d.file && d.file.id);
-  const docList = docs.length ? `<div style="margin-top:8px"><small class="dim">Загруженные акты — дата и договор подставляются в форму:</small><ul class="files">${docs.slice().reverse().map(d => `<li><a href="${esc(fileUrl(d.file))}" target="_blank" rel="noopener">📄 ${esc(actUploadDocLabel(d.docKind))} — ${esc(d.file.name)}</a><small>${[d.date ? `дата ${fmtD(d.date)}` : 'дата не распознана', d.contractNo ? `договор № ${esc(d.contractNo)}${d.contractDate ? ' от ' + fmtD(d.contractDate) : ''}` : 'договор не распознан', d.dsNo ? `ДС № ${esc(d.dsNo)}${d.dsDate ? ' от ' + fmtD(d.dsDate) : ''}` : ''].filter(Boolean).join(' · ')}</small>${armBtn('cpad:' + d.id, '✕', 'cpActDocDel', c.id + '|' + d.id, 'icon', 'Убрать загруженный акт')}</li>`).join('')}</ul></div>` : '<small class="dim" style="display:block;margin-top:8px">Акты ещё не загружены — дату и договор можно вписать в форме вручную.</small>';
+  const docList = docs.length ? `<div style="margin-top:8px"><small class="dim">Загруженные акты — дата и договор подставляются в форму:</small><ul class="files">${docs.slice().reverse().map(d => `<li><a href="${esc(fileUrl(d.file))}" target="_blank" rel="noopener">📄 ${esc(actUploadDocLabel(d.docKind))}${d.contractorKind === 'ip' ? ' (ИП)' : ''} — ${esc(d.file.name)}</a><small>${[d.date ? `дата ${fmtD(d.date)}` : 'дата не распознана', d.contractNo ? `договор № ${esc(d.contractNo)}${d.contractDate ? ' от ' + fmtD(d.contractDate) : ''}` : 'договор не распознан', d.dsNo ? `ДС № ${esc(d.dsNo)}${d.dsDate ? ' от ' + fmtD(d.dsDate) : ''}` : ''].filter(Boolean).join(' · ')}</small>${armBtn('cpad:' + d.id, '✕', 'cpActDocDel', c.id + '|' + d.id, 'icon', 'Убрать загруженный акт')}</li>`).join('')}</ul></div>` : '<small class="dim" style="display:block;margin-top:8px">Акты ещё не загружены — дату и договор можно вписать в форме вручную.</small>';
   return `<section class="card"><div class="ch"><h3>📄 Акты выполненных работ</h3></div>
     <p class="dim" style="margin:0">Сформируйте и скачайте акт приема-передачи выполненных работ в Word. Адреса берутся из сделанных точек подрядчика${D.length ? `: с адресом ${ready} из ${D.length}` : ''}.<br>${esc(priceLine)}</p>
-    <div class="row-g" style="margin-top:8px"><button class="btn primary" data-act="cpAct" data-id="${esc(c.id)}|dog" title="Акт по образцу «Акт к договору» (самозанятый / НПД)">📄 Акт к договору</button><button class="btn primary" data-act="cpAct" data-id="${esc(c.id)}|ds" title="Акт по образцу «Акт к ДС к договору» (самозанятый / НПД)">📄 Акт к доп. соглашению</button><button class="btn" data-act="cpAct" data-id="${esc(c.id)}|ip">📄 Акт с ИП</button><button class="btn" data-act="cpAct" data-id="${esc(c.id)}|sz">📄 Акт с самозанятым (СЗ)</button></div>
+    <div class="row-g" style="margin-top:8px"><button class="btn primary" data-act="cpAct" data-id="${esc(c.id)}|dog" title="Акт по образцу «Акт к договору» (самозанятый / НПД)">📄 Акт к договору (НПД)</button><button class="btn primary" data-act="cpAct" data-id="${esc(c.id)}|ds" title="Акт по образцу «Акт к ДС к договору» (самозанятый / НПД)">📄 Акт к доп. соглашению (НПД)</button></div>
+    <div class="row-g" style="margin-top:6px"><button class="btn primary" data-act="cpAct" data-id="${esc(c.id)}|ipdog" title="Акт по образцу «Акт к договору» (индивидуальный предприниматель)">📄 Акт к договору (ИП)</button><button class="btn primary" data-act="cpAct" data-id="${esc(c.id)}|ipds" title="Акт по образцу «Акт к ДС к договору» (индивидуальный предприниматель)">📄 Акт к доп. соглашению (ИП)</button></div>
+    <div class="row-g" style="margin-top:6px"><button class="btn" data-act="cpAct" data-id="${esc(c.id)}|ip">📄 Акт с ИП</button><button class="btn" data-act="cpAct" data-id="${esc(c.id)}|sz">📄 Акт с самозанятым (СЗ)</button></div>
     <div class="row-g" style="margin-top:8px"><label class="btn sm">📎 Загрузить акт (.doc, .docx)<input type="file" data-up="cpActFile" data-id="${esc(c.id)}" accept=".doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden></label><small class="dim">Для автозаполнения даты и договора. Если акт не загружен — заполните поля в форме.</small></div>
     ${docList}</section>`;
 }
@@ -12272,9 +12275,10 @@ function renderDrawer(){
     const c = cpOf(d.id), A = ui.actDefaults;
     if (!c || !A) return closeDrawer();
     const kind = A.kind === 'ip' ? 'ip' : 'sz', docKind = A.docKind === 'ds' ? 'ds' : 'dog';
-    const routeKind = ['ip', 'sz', 'dog', 'ds'].includes(d.ctx) ? d.ctx : (A.routeKind || (kind === 'ip' ? 'ip' : 'sz'));
-    const title = docKind === 'ds' ? 'Акт выполненных работ · к дополнительному соглашению (НПД)' : routeKind === 'dog' ? 'Акт выполненных работ · к договору (НПД)' : kind === 'sz' ? 'Акт выполненных работ · самозанятый (СЗ)' : 'Акт выполненных работ · индивидуальный предприниматель (ИП)';
-    const upNote = A.uploaded && A.uploaded.name ? `<p class="hint" style="margin:0">Дата и договор подставлены из загруженного акта «${esc(A.uploaded.name)}». Проверьте поля — их можно поправить.</p>` : (routeKind === 'dog' || routeKind === 'ds') ? '<p class="hint" style="margin:0">Загруженный акт для этого типа не найден — укажите дату и договор в полях ниже.</p>' : '';
+    const routeKind = ['ip', 'sz', 'dog', 'ds', 'ipdog', 'ipds'].includes(d.ctx) ? d.ctx : (A.routeKind || (kind === 'ip' ? 'ip' : 'sz'));
+    const newKind = ['dog', 'ds', 'ipdog', 'ipds'].includes(routeKind);
+    const title = docKind === 'ds' ? `Акт выполненных работ · к дополнительному соглашению (${kind === 'ip' ? 'ИП' : 'НПД'})` : newKind ? `Акт выполненных работ · к договору (${kind === 'ip' ? 'ИП' : 'НПД'})` : kind === 'sz' ? 'Акт выполненных работ · самозанятый (СЗ)' : 'Акт выполненных работ · индивидуальный предприниматель (ИП)';
+    const upNote = A.uploaded && A.uploaded.name ? `<p class="hint" style="margin:0">Дата и договор подставлены из загруженного акта «${esc(A.uploaded.name)}». Проверьте поля — их можно поправить.</p>` : newKind ? '<p class="hint" style="margin:0">Загруженный акт для этого типа не найден — укажите дату и договор в полях ниже.</p>' : '';
     const pts = Array.isArray(A.points) ? A.points : [], ready = pts.filter(p => p.addr).length, cs = Array.isArray(A.contracts) ? A.contracts : [], C = A.customer || {}, P = A.contractor || {};
     const baseVal = Number(A.basePrice ?? A.price ?? 692) || 692, rules = (Array.isArray(A.priceRules) ? A.priceRules : []).filter(r => r && r.from && Number(r.price) > 0), initSum = pts.filter(p => p.addr).reduce((a, p) => a + (Number(p.price) || baseVal), 0);
     const ptRows = pts.map(p => `<tr><td style="width:34px"><input type="checkbox" class="act-pt" value="${esc(p.key)}" ${p.addr ? 'checked' : 'disabled'} aria-label="Точка ${esc(p.no || '')}" style="width:18px;height:18px"></td><td class="mono nowrap">${esc(p.no || '—')}</td><td>${p.addr ? esc(p.addr) : '<span class="bad-t">адрес не указан в работе</span>'}</td><td class="r mono nowrap act-pt-price" data-done="${esc(p.doneDay || '')}">${Number(p.price) > 0 ? money(Number(p.price)) : '—'}</td><td>${esc(p.job || '')}<small class="dim" style="display:block">${esc(p.doneDay ? fmtD(p.doneDay) : '')}${p.notWorking ? ' · не работает' : ''}</small></td></tr>`).join('');
@@ -13642,7 +13646,7 @@ async function act(el){
     case 'm15Open': { const x = (M15 || []).find(e => e.id === id); ui.m15Lines = x ? x.lines.map(l => ({ ...l })) : null; ui.m15Vat = undefined; return openDrawer('m15', id); }
     case 'cpDoneXlsx': { const c = S.counterparties.find(e => e.id === id); if (c) await cpDoneXlsx(c); return; }
     case 'cpAct': {
-      const [cid, kind] = String(id || '').split('|'); if (!cid || !['ip', 'sz', 'dog', 'ds'].includes(kind)) return;
+      const [cid, kind] = String(id || '').split('|'); if (!cid || !['ip', 'sz', 'dog', 'ds', 'ipdog', 'ipds'].includes(kind)) return;
       try { const r = await api('GET', `/api/counterparties/${encodeURIComponent(cid)}/act/${kind}`); if (!r.defaults) throw new Error('Не удалось подготовить данные акта'); ui.actDefaults = r.defaults; openDrawer('contractAct', cid, kind); }
       catch(e) { toast(errText(e)); }
       return;
@@ -13687,7 +13691,7 @@ async function act(el){
       if (!val('act-date')) return showErr('Укажите дату акта.');
       if (!val('act-cno')) return showErr('Укажите номер договора.');
       if (!val('act-cdate')) return showErr('Укажите дату договора.');
-      if (kind === 'ds') { if (!val('act-dsno')) return showErr('Укажите номер дополнительного соглашения.'); if (!val('act-dsdate')) return showErr('Укажите дату дополнительного соглашения.'); }
+      if (kind === 'ds' || kind === 'ipds') { if (!val('act-dsno')) return showErr('Укажите номер дополнительного соглашения.'); if (!val('act-dsdate')) return showErr('Укажите дату дополнительного соглашения.'); }
       if (!val('act-from') || !val('act-to')) return showErr('Укажите период выполнения работ.');
       const body = { date: val('act-date'), city: val('act-city'), contractNo: val('act-cno'), contractDate: val('act-cdate'), dsNo: val('act-dsno'), dsDate: val('act-dsdate'), work: val('act-work'), periodFrom: val('act-from'), periodTo: val('act-to'), price: base, basePrice: base, priceRules: rules, savePrices: !!$('act-saveprices')?.checked, keys,
         customer: { full: val('act-cfull'), short: val('act-cshort'), ogrn: val('act-cogrn'), inn: val('act-cinn'), kpp: val('act-ckpp'), rep: val('act-crep'), basis: val('act-cbasis'), position: val('act-cpos'), signer: val('act-csign') },
