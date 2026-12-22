@@ -2284,7 +2284,7 @@ async function apiInner(req, res, url) {
       const dtP = db.dt && Array.isArray(db.dt.points) ? db.dt.points : [];
       // каждому выбранному месту на карте — своё место работы: уже занятое другим выбранным пунктом не переиспользуем
       const existingPlaces = places.slice(), usedPlaces = new Set();
-      let added = 0, updated = 0, cleared = 0, skipped = 0, count = 0;
+      let added = 0, updated = 0, cleared = 0, count = 0;
       for (const f of targets) {
         const fa = f.a && typeof f.a === 'object' ? f.a : {}, lat = Number(f.g[0]), lng = Number(f.g[1]);
         const attrNo = txt(fa['№'] ?? fa['Номер'] ?? '', 60);
@@ -2301,7 +2301,6 @@ async function apiInner(req, res, url) {
         };
         if (asg) {
           const pl = findPlace();
-          if (pl && pl.doneAt) { skipped++; continue; }
           if (pl) {
             usedPlaces.add(pl.id);
             if (cp) { pl.cpAssignee = cpId; delete pl.assignee; } else { pl.assignee = whoUser.id; delete pl.cpAssignee; }
@@ -2325,10 +2324,9 @@ async function apiInner(req, res, url) {
           count++;
         }
       }
-      if (asg && !count) return fail(res, 400, 'Выбранные точки уже закрыты в работе — назначение не изменено');
       if (asg) { const fieldUser = cp ? orgUsers().find(u => u.cpId === cpId && !u.blocked) : whoUser; if (fieldUser && FIELD(fieldUser) && !(job.workers || []).includes(fieldUser.id)) job.workers = [...(job.workers || []), fieldUser.id]; }
       x.upd = now; x.updBy = user.id; x.ver = (x.ver || 1) + 1; saveDb();
-      return send(res, 200, { ok: true, item: x, count, added, updated, cleared, skipped, jobId: job.id, jobTitle: txt(job.title, 200) });
+      return send(res, 200, { ok: true, item: x, count, added, updated, cleared, jobId: job.id, jobTitle: txt(job.title, 200) });
     }
     if (m === 'PATCH' && !p[3]) { const b = await readJsonBody(req) || {};
       if (b.ver != null && Number(b.ver) !== x.ver) return send(res, 409, { error: 'Карту только что изменил ' + (users.find(u => u.id === x.updBy)?.name || 'другой пользователь') + ' — загружена последняя версия', item: x });

@@ -8506,7 +8506,6 @@ async function gmAssignExecutor(ids, assignee){
     let msg = assignee ? `Назначено точек: ${count} → ${who}` : `Назначение снято с точек: ${count}`;
     if (r.added) msg += ` · добавлено в работу: ${r.added}`;
     if (r.updated) msg += ` · обновлено в работе: ${r.updated}`;
-    if (r.skipped) msg += ` · закрытых пропущено: ${r.skipped}`;
     if (r.jobTitle) msg += ` · работа «${r.jobTitle}»`;
     toast(msg); refresh().catch(() => {});
     return true;
@@ -8626,7 +8625,6 @@ function gmSetMode(k){
 }
 function gmHint(){
   const el = $('gmHint'); if (!el) return; const d = gmDraw;
-  if (!d && ui.gmMode === 'sellasso') { el.hidden = false; el.innerHTML = `<span>Обведите мышью область вокруг меток — контур замкнётся сам; выделятся видимые метки внутри него${gmEd() ? ' · Shift/Ctrl — добавить к выделению' : ''}.</span><button class="btn sm ghost" data-act="gmCancel" title="Esc">✕</button>`; return; }
   el.hidden = !d; if (!d) return;
   const n = d.pts.length, T = { pt: 'Нажмите на карту, чтобы поставить метку.', rect: n ? 'Нажмите во второй угол прямоугольника.' : 'Нажмите в первый угол прямоугольника.', ci: n ? 'Нажмите, где будет край круга.' : 'Нажмите в центр круга.',
     ln: n < 2 ? 'Нажимайте на карту, добавляя точки линии.' : 'Ещё точки — щелчками; закончить — щелчок по последней точке, Enter или «Готово».', pg: n < 3 ? 'Нажимайте на карту, добавляя вершины.' : 'Закончить — щелчок по первой вершине, Enter или «Готово».',
