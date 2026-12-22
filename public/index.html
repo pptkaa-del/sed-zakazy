@@ -1616,6 +1616,7 @@ body:has(#w98bar:not([hidden])) #gmView.gmfull{bottom:30px}
 .gm-fl{list-style:none;margin:0;padding:0}.gm-fl li button{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;color:var(--ink);text-align:left;padding:5px 12px 5px 36px;cursor:pointer;font:inherit;font-size:14px}
 .gm-fl li button:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}.gm-fl li.on button{background:color-mix(in srgb,#1a73e8 14%,transparent)}
 .gm-fn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.gm-asg{flex:none;margin-left:auto;max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;color:var(--ink-2)}
 .gm-fl li{position:relative}.gm-fl li .gm-selck{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:15px;height:15px;margin:0;z-index:1;cursor:pointer;accent-color:#1a73e8}
 .gm-bulk-note{font-size:12.5px;color:var(--ink-2)}
 .gm-bulk-sec{display:flex;flex-direction:column;gap:6px;padding-top:10px;border-top:1px solid var(--rule)}
@@ -1645,6 +1646,8 @@ body:has(#w98bar:not([hidden])) #gmView.gmfull{bottom:30px}
 .gm-ib{flex:1;overflow:auto;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
 .gm-name{font-size:17px;font-weight:600}
 .gm-meas{font-size:14px;color:var(--ink-2)}
+.gm-asgbox{display:flex;flex-direction:column;gap:4px;font-size:13px;padding:8px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.gm-asgbox label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink-2)}.gm-asgbox select{color:var(--ink)}
 .gm-attr{width:100%;border-collapse:collapse;font-size:13px}.gm-attr th{text-align:left;font-weight:500;color:var(--ink-2);padding:3px 6px 3px 0;width:38%;vertical-align:middle;overflow-wrap:anywhere}.gm-attr td{padding:2px 0}.gm-attr input{width:100%;padding:3px 6px;font-size:13px}
 .gm-style{display:flex;flex-direction:column;gap:8px}.gm-style label{display:flex;align-items:center;gap:8px;font-size:14px}.gm-style label select{flex:1;min-width:0}.gm-style input[type=range]{flex:1}
 .gm-sw{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.gm-sw button{width:24px;height:24px;border-radius:50%!important;border:2px solid var(--sheet);box-shadow:0 0 0 1px var(--rule);cursor:pointer;padding:0}.gm-sw button.on{box-shadow:0 0 0 2px var(--ink)}
@@ -8415,6 +8418,40 @@ function gmColorSummaryHtml(m){
     ${S.visible ? `<ul class="gm-cstats">${S.groups.map(g => `<li title="${esc(gmColorName(g.color))}: ${g.count}"><i style="background:${g.color}"></i><span>${esc(gmColorName(g.color))}</span><b>${g.count}</b></li>`).join('')}</ul>` : '<small class="dim">Видимых точек нет</small>'}
     ${S.hidden ? `<small class="dim">Скрыто на выключенных слоях: ${S.hidden}</small>` : ''}</div>`;
 }
+/* исполнитель точки на карте: id сотрудника или «cp:<id>» подрядчика; дублируется текстом в атрибуте «Исполнитель» для таблицы и экспорта */
+const gmAsgPlain = id => { const s = String(id || ''); if (!s) return ''; return s.startsWith('cp:') ? cpName(s.slice(3)) : (STAFF.find(u => u.id === s)?.name || who(s)); };
+const gmAsgLabel = id => { const s = String(id || ''); if (!s) return ''; return s.startsWith('cp:') ? '🏢 ' + cpName(s.slice(3)) : '👤 ' + (STAFF.find(u => u.id === s)?.name || who(s)); };
+const gmAsgFindByName = raw => { const q = String(raw || '').trim().toLocaleLowerCase('ru'); if (!q) return ''; const u = STAFF.find(x => !x.sys && String(x.name || '').trim().toLocaleLowerCase('ru') === q); if (u) return u.id; const c = cpContractors().find(x => String(x.name || '').trim().toLocaleLowerCase('ru') === q); return c ? 'cp:' + c.id : ''; };
+function gmAsgInfo(f){
+  if (!f || f.t !== 'pt') return { id: '', label: '', custom: false };
+  const raw = String((f.a || {})['Исполнитель'] || '').trim(), id = String(f.asg || '');
+  if (raw && (!id || raw !== gmAsgPlain(id))) { const found = gmAsgFindByName(raw); if (found) return { id: found, label: gmAsgLabel(found), custom: false }; return { id: '', label: '👤 ' + raw, custom: true }; }
+  if (id) return { id, label: gmAsgLabel(id), custom: false };
+  return { id: '', label: '', custom: false };
+}
+function gmSetAsg(f, id){
+  if (!f || f.t !== 'pt') return;
+  if (id) { f.asg = id; f.a = f.a || {}; f.a['Исполнитель'] = gmAsgPlain(id); }
+  else { delete f.asg; if (f.a) { delete f.a['Исполнитель']; if (!Object.keys(f.a).length) delete f.a; } }
+}
+function gmAsgCommon(pts){
+  const vals = pts.map(gmAsgInfo); if (!vals.length) return { sel: '__keep', custom: '' };
+  const first = vals[0];
+  if (vals.every(a => a.id && a.id === first.id)) return { sel: first.id, custom: '' };
+  if (vals.every(a => !a.id && a.custom && a.label === first.label)) return { sel: '__text', custom: first.label };
+  if (vals.every(a => !a.id && !a.label)) return { sel: '', custom: '' };
+  return { sel: '__keep', custom: '' };
+}
+function gmAsgOptions(selected, bulk, customText){
+  const staff = STAFF.filter(u => !u.sys).slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ru')), cps = cpContractors();
+  let h = bulk ? `<option value="__keep" ${selected === '__keep' ? 'selected' : ''}>— не менять —</option>` : '';
+  h += `<option value="" ${selected === '' ? 'selected' : ''}>${bulk ? '— без исполнителя (снять) —' : '— не назначен —'}</option>`;
+  if (selected === '__text') h += `<option value="__text" selected>${esc(customText || 'Из таблицы')} (из таблицы)</option>`;
+  if (staff.length) h += `<optgroup label="Сотрудники">${staff.map(u => `<option value="${esc(u.id)}" ${selected === u.id ? 'selected' : ''}>${esc(u.name)}${u.blocked ? ' (заблокирован)' : ''}${u.role ? ` — ${esc(ROLE_NAMES[u.role] || u.role)}` : ''}</option>`).join('')}</optgroup>`;
+  if (cps.length) h += `<optgroup label="Подрядчики">${cps.map(c => `<option value="cp:${esc(c.id)}" ${selected === 'cp:' + c.id ? 'selected' : ''}>🏢 ${esc(c.name)}</option>`).join('')}</optgroup>`;
+  if (selected && selected !== '__keep' && selected !== '__text' && !staff.some(u => u.id === selected) && !cps.some(c => 'cp:' + c.id === selected)) h += `<option value="${esc(selected)}" selected>${esc(gmAsgLabel(selected))} (не найден)</option>`;
+  return h;
+}
 async function gmLoad(quiet){
   try { const r = await api('GET', '/api/gmaps'); GM = r.list || []; } catch(e) { GM = GM || []; if (!quiet) toast(errText(e)); }
   if (ui.view === 'gmap') renderGm(true); else if (ui.drawer?.kind === 'job') renderDrawer?.();
@@ -8493,8 +8530,9 @@ function gmSync(){
       else if (f.t === 'pg') o = L.polygon(f.g, { color: c, weight: (f.w || 3) + (sel ? 2 : 0), fillColor: c, fillOpacity: f.o ?? .25 });
       else o = L.circle(f.g, { radius: f.r, color: c, weight: (f.w || 3) + (sel ? 2 : 0), fillColor: c, fillOpacity: f.o ?? .25 });
       o.on('click', e => { L.DomEvent.stopPropagation(e); if (ui.gmMode === 'selrect' || Date.now() < gmAreaClickBlock) return; if (gmDraw) return gmClick(e); const oe = e.originalEvent; if (gmEd() && oe && (oe.ctrlKey || oe.metaKey || oe.shiftKey)) return gmToggleSel(f.id); gmSelect(f.id); });
+      const asgTip = f.t === 'pt' ? gmAsgInfo(f) : null;
       if (l.labels && f.n) o.bindTooltip(esc(f.n), { permanent: true, direction: f.t === 'pt' ? 'right' : 'center', className: 'gm-lbl', offset: f.t === 'pt' ? [8, -16] : [0, 0] });
-      else if (f.n) o.bindTooltip(esc(f.n), { direction: 'top', className: 'gm-tip', offset: f.t === 'pt' ? [0, -30] : [0, 0] });
+      else if (f.n || (asgTip && asgTip.label)) o.bindTooltip(`${esc(f.n || GM_T[f.t])}${asgTip && asgTip.label ? `<br><small>${esc(asgTip.label)}</small>` : ''}`, { direction: 'top', className: 'gm-tip', offset: f.t === 'pt' ? [0, -30] : [0, 0] });
       o.addTo(g); gmObjs.set(f.id, o); }
   }
   gmEditHandles();
@@ -8670,7 +8708,7 @@ function gmPaintLeft(force){
         ${ed ? `<label class="gm-by">🎨 Цвет: <select class="in" data-gm="lby" data-id="${l.id}"><option value="">свой у каждого объекта</option><option value="__name" ${l.by === '__name' ? 'selected' : ''}>по названию</option>${(l.cols || []).map(c => `<option value="${esc(c)}" ${l.by === c ? 'selected' : ''}>по столбцу «${esc(c)}»</option>`).join('')}</select></label>` : ''}
         <button class="linkish" data-act="gmTable" data-id="${l.id}">📋 Таблица данных</button><button class="linkish" data-act="gmZoomL" data-id="${l.id}">🔍 Показать слой целиком</button>
         ${ed && m.layers.length > 1 ? armBtn('gml:' + l.id, '🗑 Удалить слой' + (all ? ' и ' + all + ' объ.' : ''), 'gmLDel', l.id, 'linkish danger') : ''}</div>` : ''}
-      ${open ? leg + `<ul class="gm-fl">${F.slice(0, MAX).map(f => { const c = gmColor(m, f, G), on = gmIsSel(f.id); return `<li class="${on ? 'on' : ''}">${ed ? `<input type="checkbox" class="gm-selck" data-gm="sel" data-id="${esc(f.id)}" ${on ? 'checked' : ''} title="Выбрать для массового изменения" aria-label="Выбрать «${esc(f.n || GM_T[f.t])}»">` : ''}<button data-act="gmPick" data-id="${f.id}"><span class="gm-ico ${f.t}" style="--c:${c}">${f.t === 'pt' && f.i ? esc(f.i) : ''}</span><span class="gm-fn">${esc(f.n || GM_T[f.t])}</span></button></li>`; }).join('')}${F.length > MAX ? `<li class="dim" style="padding:4px 8px">…и ещё ${F.length - MAX} — найдите поиском</li>` : ''}${!F.length ? `<li class="dim" style="padding:4px 8px;font-size:13px">${flt ? 'Ничего не найдено' : ed ? 'Пусто: рисуйте инструментами сверху или загрузите точки из таблицы' : 'Пусто'}</li>` : ''}</ul>` : ''}</div>`; }).join('');
+      ${open ? leg + `<ul class="gm-fl">${F.slice(0, MAX).map(f => { const c = gmColor(m, f, G), on = gmIsSel(f.id), ai = f.t === 'pt' ? gmAsgInfo(f) : null; return `<li class="${on ? 'on' : ''}">${ed ? `<input type="checkbox" class="gm-selck" data-gm="sel" data-id="${esc(f.id)}" ${on ? 'checked' : ''} title="Выбрать для массового изменения" aria-label="Выбрать «${esc(f.n || GM_T[f.t])}»">` : ''}<button data-act="gmPick" data-id="${f.id}"><span class="gm-ico ${f.t}" style="--c:${c}">${f.t === 'pt' && f.i ? esc(f.i) : ''}</span><span class="gm-fn">${esc(f.n || GM_T[f.t])}</span>${ai && ai.label ? `<span class="gm-asg" title="Исполнитель: ${esc(ai.label)}">${esc(ai.label)}</span>` : ''}</button></li>`; }).join('')}${F.length > MAX ? `<li class="dim" style="padding:4px 8px">…и ещё ${F.length - MAX} — найдите поиском</li>` : ''}${!F.length ? `<li class="dim" style="padding:4px 8px;font-size:13px">${flt ? 'Ничего не найдено' : ed ? 'Пусто: рисуйте инструментами сверху или загрузите точки из таблицы' : 'Пусто'}</li>` : ''}</ul>` : ''}</div>`; }).join('');
   el.innerHTML = head + `<div class="gm-acts">${ed ? '<button class="btn sm" data-act="gmLAdd">＋ Слой</button><button class="btn sm" data-act="gmImport">📥 Импорт из таблицы</button><button class="btn sm" data-act="gmSelAll" title="Выделить все видимые объекты (с учётом поиска)">☑ Выделить все</button>' + `<button class="btn sm${ui.gmMode === 'selrect' ? ' primary' : ''}" data-act="gmMode" data-id="selrect" title="Выделить область прямоугольником: потяните мышью по карте">⬚ Выделить область</button>` + (gmAnySel() ? `<button class="btn sm" data-act="gmSelClear" title="Снять выделение">Снять выделение (${gmSelIds(m).length})</button>` : '') : ''}<button class="btn sm" data-act="gmExport" aria-expanded="${!!ui.gmExp}">📤 Экспорт</button></div>
     ${ed ? `<div class="gm-namepick"><input class="in" id="gm-names" value="${esc(ui.gmNames || '')}" placeholder="Названия точек через пробел" autocomplete="off" aria-label="Названия точек через пробел" title="Введите несколько названий точек через пробел или запятую. Названия из нескольких слов можно взять в кавычки."><button class="btn sm" data-act="gmSelNames" title="Выделить точки с этими названиями (текущее выделение заменится)">Выбрать</button></div>` : ''}
     ${gmAnySel() ? gmSelListHtml(m, false) : ''}
@@ -8686,6 +8724,7 @@ function gmPaintBulkInfo(el, m, sel){
   const c0 = sel.every(f => (f.c || '') === (sel[0].c || '')) ? (sel[0].c || '') : '';
   const i0 = pts.length && pts.every(f => (f.i || '') === (pts[0].i || '')) ? (pts[0].i || '') : null;
   const layer0 = sel.every(f => f.l === sel[0].l) ? sel[0].l : '', commonD = sel.every(f => (f.d || '') === (sel[0].d || '')) ? (sel[0].d || '') : '';
+  const asgC = gmAsgCommon(pts);
   const cols = []; for (const f of sel) { for (const k of (gmLayer(m, f.l)?.cols || [])) if (!cols.includes(k)) cols.push(k); for (const k of Object.keys(f.a || {})) if (!cols.includes(k)) cols.push(k); }
   const layerOpts = `<option value="" ${!layer0 ? 'selected' : ''}>— выберите слой —</option>` + m.layers.map(l => `<option value="${esc(l.id)}" ${l.id === layer0 ? 'selected' : ''}>${esc(l.name)}</option>`).join('');
   el.innerHTML = `<div class="gm-ih"><span class="gm-ico" style="--c:#1a73e8">☑</span><small class="dim">Выбрано объектов: ${n}${pts.length ? ` · меток: ${pts.length}` : ''}</small><button class="gm-x" data-act="gmSelClear" aria-label="Снять выделение" title="Снять выделение (Esc)">✕</button></div>
@@ -8693,6 +8732,7 @@ function gmPaintBulkInfo(el, m, sel){
       <div class="gm-bulk-note">${ed ? 'Изменения применяются сразу ко всем выбранным объектам. Отменить можно кнопкой ↶ или Ctrl+Z.' : 'Выбрано несколько объектов. Массовое изменение доступно сотруднику офиса, руководителю или администратору.'}</div>
       ${gmSelListHtml(m, true)}
       ${ed ? `
+      ${pts.length ? `<div class="gm-bulk-sec"><b>Исполнитель для меток</b><select class="in" data-gm="basg">${gmAsgOptions(asgC.sel, true, asgC.custom)}</select></div>` : ''}
       <div class="gm-bulk-sec"><b>Название</b><div class="row-g" style="gap:6px"><input class="in" id="gm-b-name" maxlength="200" placeholder="Новое название для всех" autocomplete="off"><button class="btn sm" data-act="gmBulkName">Применить</button></div></div>
       <div class="gm-bulk-sec"><b>Цвет</b><div class="gm-sw">${GM_COLORS.map(k => `<button class="${c0 === k ? 'on' : ''}" style="background:${k}" data-act="gmColor" data-id="${k}" aria-label="Цвет ${k}" title="${k}"></button>`).join('')}<label class="gm-cpick" title="Другой цвет"><input type="color" data-gm="bcolor" value="${c0 || '#4285f4'}"></label></div></div>
       ${pts.length ? `<div class="gm-bulk-sec"><b>Значок для меток</b><div class="gm-icons">${GM_ICONS.map(i => `<button class="${i0 === i ? 'on' : ''}" data-act="gmIcon" data-id="${i}" title="${i ? 'Значок ' + i : 'Без значка'}">${i || '●'}</button>`).join('')}</div></div>` : ''}
@@ -8707,12 +8747,14 @@ function gmPaintInfo(){
   const el = $('gmInfo'); if (!el) return; const m = gmCur(), sel = gmSelFeats(m); el.hidden = !sel.length; $('gmBox')?.classList.toggle('info-on', sel.length > 0); if (!sel.length) { el.innerHTML = ''; return; }
   if (sel.length > 1) return gmPaintBulkInfo(el, m, sel);
   const f = sel[0];
+  const asg = f.t === 'pt' ? gmAsgInfo(f) : null;
   const ed = gmEd(), l = gmLayer(m, f.l), G = gmGroups(m, l), c = gmColor(m, f, G), A = Object.entries(f.a || {}), cols = [...new Set([...(l.cols || []), ...A.map(([k]) => k)])];
   const ro = (v, ml) => ml ? `<div class="gm-ro">${esc(v) || '<span class="dim">—</span>'}</div>` : `<div class="gm-ro">${esc(v)}</div>`;
   el.innerHTML = `<div class="gm-ih"><span class="gm-ico ${f.t}" style="--c:${c}">${f.t === 'pt' && f.i ? esc(f.i) : ''}</span><small class="dim">${f.t === 'pg' && f.g.length === 4 && /^Прямоуг/.test(f.n) ? 'Прямоугольник' : GM_T[f.t]} · слой «${esc(l.name)}»</small><button class="gm-x" data-act="gmPick" data-id="" aria-label="Закрыть" title="Закрыть (Esc)">✕</button></div>
     <div class="gm-ib">
     ${ed ? `<input class="in gm-name" id="gm-fn" data-gm="fn" value="${esc(f.n)}" placeholder="Название" aria-label="Название">` : `<h3 style="margin:0">${esc(f.n || GM_T[f.t])}</h3>`}
     ${ed ? `<textarea class="in" data-gm="fd" rows="3" placeholder="Описание" aria-label="Описание">${esc(f.d)}</textarea>` : f.d ? `<p style="white-space:pre-wrap;margin:0">${esc(f.d)}</p>` : ''}
+    ${f.t === 'pt' ? `<div class="gm-asgbox">${ed ? `<label>Исполнитель<select class="in" data-gm="fasg">${gmAsgOptions(asg.id || (asg.custom ? '__text' : ''), false, asg.custom ? asg.label : '')}</select></label>` : `<small class="dim">Исполнитель</small><b>${esc(asg.label || '— не назначен —')}</b>`}</div>` : ''}
     <div class="gm-meas"><span id="gmMeas">${gmMeasure(f)}</span>${f.t === 'pt' ? ` <button class="linkish" data-act="gmCopy" data-id="${f.g[0].toFixed(6)}, ${f.g[1].toFixed(6)}" title="Скопировать координаты">📋</button>` : ''}</div>
     ${f.t === 'pt' ? `<div class="row-g"><a class="btn sm" href="https://yandex.ru/maps/?rtext=~${f.g[0]},${f.g[1]}&rtt=auto" target="_blank" rel="noopener">🧭 Маршрут</a><a class="btn sm" href="https://yandex.ru/maps/?pt=${f.g[1]},${f.g[0]}&z=17&l=map" target="_blank" rel="noopener">Яндекс.Карты</a></div>` : ''}
     ${cols.length ? `<table class="gm-attr"><tbody>${cols.map(k => `<tr><th>${esc(k)}</th><td>${ed ? `<input class="in" data-gm="fa" data-k="${esc(k)}" value="${esc((f.a || {})[k] ?? '')}">` : esc((f.a || {})[k] ?? '')}</td></tr>`).join('')}</tbody></table>` : ''}
@@ -9028,7 +9070,7 @@ async function gmAct(a, id, el){
     case 'gmBulkAttr': {
       const k = $('gm-b-attr')?.value || '', v = ($('gm-b-aval')?.value || '').trim(); if (!k) return;
       if (id !== 'clear' && !v) return toast('Укажите значение для установки');
-      gmBulkEdit(m, fs => fs.forEach(f => { if (id === 'clear') { if (f.a) delete f.a[k]; } else { f.a = f.a || {}; f.a[k] = v.slice(0, 1000); } }));
+      gmBulkEdit(m, fs => fs.forEach(f => { if (id === 'clear') { if (f.a) delete f.a[k]; if (k === 'Исполнитель' && f.t === 'pt') delete f.asg; } else { f.a = f.a || {}; f.a[k] = v.slice(0, 1000); if (k === 'Исполнитель' && f.t === 'pt') { const aid = gmAsgFindByName(v); if (aid) f.asg = aid; else delete f.asg; } } }));
       return toast(id === 'clear' ? `Значение «${k}» очищено у выбранных объектов` : `Значение «${k}» установлено для выбранных объектов`);
     }
     case 'gmColor': case 'gmIcon': { if (!m || !gmEd()) return; const fs = gmSelFeats(m); if (!fs.length) return; gmPush(m); fs.forEach(f => { if (a === 'gmColor') f.c = id; else if (f.t === 'pt') f.i = id; }); return gmChanged(m); }
@@ -9053,12 +9095,12 @@ document.addEventListener('input', e => {
   if (t.id === 'gm-names') { ui.gmNames = t.value; return; }
   if (t.id === 'gm-q') { ui.gmQ = t.value; gmSearch(t.value); clearTimeout(gmTypT); gmTypT = setTimeout(() => { const s = t.selectionStart; gmPaintLeft(true); t.focus(); try { t.setSelectionRange(s, s); } catch(err) {} }, 250); return; }
   if (t.dataset?.gmt) { const f = gmFeat(m, t.dataset.gmt), key = t.dataset.k; if (!f) return; if (!t._pushed) { gmPush(m); t._pushed = true; }
-    if (key === '__n') f.n = t.value.slice(0, 200); else if (key === '__d') f.d = t.value.slice(0, 4000); else { f.a = f.a || {}; f.a[key] = t.value.slice(0, 1000); }
+    if (key === '__n') f.n = t.value.slice(0, 200); else if (key === '__d') f.d = t.value.slice(0, 4000); else { f.a = f.a || {}; f.a[key] = t.value.slice(0, 1000); if (key === 'Исполнитель' && f.t === 'pt') { const aid = gmAsgFindByName(t.value); if (aid) f.asg = aid; else delete f.asg; } }
     clearTimeout(gmTypT); gmTypT = setTimeout(() => { gmSync(); gmPaintLeft(true); }, 400); return gmQueue(m); }
   if (!k || !m) return; const f = gmFeat(m, ui.gmSel);
   if (['fn', 'fd', 'fa', 'fw', 'fo', 'fc'].includes(k) && f) {
     if (!t._pushed) { gmPush(m); t._pushed = true; }
-    if (k === 'fn') f.n = t.value.slice(0, 200); else if (k === 'fd') f.d = t.value.slice(0, 4000); else if (k === 'fa') { f.a = f.a || {}; f.a[t.dataset.k] = t.value.slice(0, 1000); }
+    if (k === 'fn') f.n = t.value.slice(0, 200); else if (k === 'fd') f.d = t.value.slice(0, 4000); else if (k === 'fa') { f.a = f.a || {}; f.a[t.dataset.k] = t.value.slice(0, 1000); if (t.dataset.k === 'Исполнитель' && f.t === 'pt') { const aid = gmAsgFindByName(t.value); if (aid) f.asg = aid; else delete f.asg; } }
     else if (k === 'fw') f.w = Number(t.value); else if (k === 'fo') f.o = Number(t.value) / 100; else if (k === 'fc') f.c = t.value.toLowerCase();
     const o = gmObjs.get(f.id);
     if (o && (k === 'fw' || k === 'fo' || k === 'fc') && o.setStyle) o.setStyle({ weight: (f.w || 3) + 2, fillOpacity: f.o ?? .25, ...(k === 'fc' ? { color: f.c, fillColor: f.c } : {}) });
@@ -9077,6 +9119,8 @@ document.addEventListener('change', e => {
   if (k === 'lon') { const l = gmLayer(m, t.dataset.id); if (!l) return; l.on = t.checked; if (gmEd()) gmQueue(m); if (!l.on) gmSetSel(gmSelIds(m).filter(id => gmFeat(m, id)?.l !== l.id)); gmSync(); gmPaintLeft(true); return gmPaintInfo(); }
   if (k === 'lby') { const l = gmLayer(m, t.dataset.id); if (!l) return; gmPush(m); l.by = t.value; return gmChanged(m); }
   if (k === 'fl') { const f = gmFeat(m, ui.gmSel); if (!f) return; gmPush(m); f.l = t.value; return gmChanged(m); }
+  if (k === 'fasg') { if (!gmEd()) return; const f = gmFeat(m, ui.gmSel); if (!f || f.t !== 'pt' || t.value === '__text') return; gmPush(m); gmSetAsg(f, t.value); return gmChanged(m); }
+  if (k === 'basg') { if (!gmEd()) return; const v = String(t.value || ''); if (v === '__keep' || v === '__text') return; gmBulkEdit(m, fs => fs.forEach(f => { if (f.t === 'pt') gmSetAsg(f, v); })); return; }
   if (k === 'bl') { const to = String(t.value || ''), l = gmLayer(m, to); if (!l) return; if (!l.on) l.on = true; gmBulkEdit(m, fs => fs.forEach(f => { f.l = to; })); return; }
   if (k === 'bw') { if (!t.value) return; gmBulkEdit(m, fs => fs.forEach(f => { if (f.t !== 'pt') f.w = Number(t.value); })); return; }
   if (k === 'bo') { if (t.value === '') return; gmBulkEdit(m, fs => fs.forEach(f => { if (f.t === 'pg' || f.t === 'ci') f.o = Number(t.value) / 100; })); return; }
