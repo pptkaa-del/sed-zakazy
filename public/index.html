@@ -8650,6 +8650,7 @@ function gmAreaUp(ev){
 }
 /* ---------- маршрут по выделенным меткам: порядок, дорожная геометрия OSRM или прямая при недоступности сервиса ---------- */
 const gmFmtDur = s => { const m = Math.max(1, Math.round(Number(s) / 60)); return m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч ${m % 60} мин`; };
+const gmRouteKm = m => (Math.max(0, Number(m) || 0) / 1000).toFixed(2).replace('.', ',') + ' км';
 function gmRouteReset(){ gmRouteReq++; gmRouteLoading = false; gmRoute = null; gmRouteLayer?.clearLayers(); }
 function gmRouteCheck(){
   if (!gmRoute) return;
@@ -8708,7 +8709,7 @@ function gmRouteBoxHtml(m){
   const y = gmRoute.coords.map(c => `${c[0].toFixed(6)},${c[1].toFixed(6)}`).join('~');
   return `<div class="gm-routebox"><div class="gm-routebox-h"><b>🧭 Маршрут: ${names.length} ${names.length < 5 ? 'точки' : 'точек'}</b><button type="button" class="btn sm ghost" data-act="gmRouteClear" title="Убрать маршрут с карты">✕</button></div>
     <div class="gm-route-steps">${names.map((f, i) => `<span><b>${i + 1}</b>${esc(f.n || GM_T[f.t])}</span>`).join('')}</div>
-    <div class="gm-route-sum">${gmFmtLen(gmRoute.dist)}${gmRoute.road && gmRoute.dur != null ? ` · ~${gmFmtDur(gmRoute.dur)}` : ''}${gmRoute.road ? '' : ' · по прямой (сервис маршрутов недоступен)'}</div>
+    <div class="gm-route-sum"><b>Длина:</b> ${gmRouteKm(gmRoute.dist)}${gmRoute.road && gmRoute.dur != null ? ` · ~${gmFmtDur(gmRoute.dur)}` : ''}${gmRoute.road ? '' : ' · по прямой (сервис маршрутов недоступен)'}</div>
     <div class="row-g"><a class="btn sm" href="https://yandex.ru/maps/?rtext=${y}&rtt=auto" target="_blank" rel="noopener">Открыть в Яндекс.Картах</a></div></div>`;
 }
 async function gmRouteGo(){
@@ -8723,7 +8724,7 @@ async function gmRouteGo(){
   gmRoutePaint();
   if (gmMap) { const b = L.latLngBounds(gmRoute.path.length > 1 ? gmRoute.path : gmRoute.coords); if (b.isValid()) gmMap.fitBounds(b.pad(.12), { maxZoom: 16, ...gmPad() }); }
   gmPaintLeft(true); gmPaintInfo();
-  toast(res.road ? `Маршрут построен · точек: ${ordered.length} · ${gmFmtLen(res.dist)}${res.dur != null ? ` · ~${gmFmtDur(res.dur)}` : ''}` : `Маршрут по прямой · точек: ${ordered.length} · ${gmFmtLen(res.dist)} · сервис маршрутов недоступен`);
+  toast(res.road ? `Маршрут построен · точек: ${ordered.length} · ${gmRouteKm(res.dist)}${res.dur != null ? ` · ~${gmFmtDur(res.dur)}` : ''}` : `Маршрут по прямой · точек: ${ordered.length} · ${gmRouteKm(res.dist)} · сервис маршрутов недоступен`);
 }
 function gmTempDraw(cur){
   const d = gmDraw; if (!d) return; gmTemp.clearLayers(); const P = cur ? [...d.pts, cur] : d.pts, st = { color: '#1a73e8', weight: 3, dashArray: '6 6', interactive: false };
