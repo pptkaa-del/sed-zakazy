@@ -2263,6 +2263,62 @@ async function apiInner(req, res, url) {
     if (m === 'POST' && !p[2]) { const b = await readJsonBody(req) || {}, c = cleanMap(b, {}); if (typeof c === 'string') return fail(res, 400, c);
       const x = { id: newId(), ...c, by: user.id, at: now, upd: now, updBy: user.id, ver: 1 }; L.push(x); saveDb(); return send(res, 200, { item: x }); }
     const x = p[2] && L.find(e => e.id === p[2]); if (!x) return fail(res, 404, 'Карта не найдена');
+    /* назначить исполнителя выбранным меткам и записать их в работу карты (как «Назначить исполнителя» → «Сохранить точки в БД» в «Карте объектов») */
+    if (m === 'POST' && p[3] === 'assign') {
+      if (!canEdit(user)) return fail(res, 403, 'Назначать исполнителя может руководитель или администратор');
+      const b = await readJsonBody(req) || {};
+      if (b.ver != null && Number(b.ver) !== x.ver) return send(res, 409, { error: 'Карту только что изменил ' + (users.find(u => u.id === x.updBy)?.name || 'другой пользователь') + ' — загружена последняя версия', item: x });
+      const ids = new Set((Array.isArray(b.ids) ? b.ids : []).slice(0, 5000).map(String));
+      if (!ids.size) return fail(res, 400, 'Не выбрано ни одной метки');
+      const targets = (x.feats || []).filter(f => f.t === 'pt' && ids.has(f.id));
+      if (!targets.length) return fail(res, 400, 'Среди выбранных объектов нет меток');
+      const asg = String(b.assignee || '').trim().slice(0, 80), cpId = asg.startsWith('cp:') ? asg.slice(3) : null;
+      const cp = cpId && db.counterparties ? db.counterparties[cpId] : null;
+      if (cpId && !cp) return fail(res, 400, 'Подрядчик не найден в контрагентах');
+      const whoUser = !cp && asg ? orgUsers().find(u => u.id === asg && !u.blocked) : null;
+      if (asg && !cp && !whoUser) return fail(res, 400, 'Исполнитель не найден');
+      const job = db.jobs[x.jobId];
+      if (!job) return fail(res, 409, 'Работа карты не найдена — выберите работу в свойствах карты');
+      if (!Array.isArray(job.places)) job.places = [];
+      const places = job.places, at = new Date().toISOString(), plainName = cp ? txt(cp.name, 200) : whoUser ? txt(whoUser.name, 200) : '';
+      const dtP = db.dt && Array.isArray(db.dt.points) ? db.dt.points : [];
+      let added = 0, updated = 0, cleared = 0, skipped = 0, count = 0;
+      for (const f of targets) {
+        const fa = f.a && typeof f.a === 'object' ? f.a : {}, lat = Number(f.g[0]), lng = Number(f.g[1]);
+        const attrNo = txt(fa['№'] ?? fa['Номер'] ?? '', 60);
+        const dq = (attrNo ? dtP.find(p => String(p.no ?? '') === attrNo) : null) || dtP.find(p => Math.abs(Number(p.lat) - lat) < 1e-6 && Math.abs(Number(p.lng) - lng) < 1e-6);
+        const dtNo = attrNo || (dq ? txt(dq.no, 60) : '');
+        const findPlace = () => (dtNo ? places.find(pl => pl && pl.dtNo && String(pl.dtNo) === dtNo) : null) || places.find(pl => pl && Math.abs(Number(pl.lat) - lat) < 1e-6 && Math.abs(Number(pl.lng) - lng) < 1e-6);
+        if (asg) {
+          const pl = findPlace();
+          if (pl && pl.doneAt) { skipped++; continue; }
+          if (pl) {
+            if (cp) { pl.cpAssignee = cpId; delete pl.assignee; } else { pl.assignee = whoUser.id; delete pl.cpAssignee; }
+            delete pl.coAssignees; updated++;
+          } else {
+            const np = { id: newId(), lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6, label: txt(f.n || dtNo || 'Точка', 200) };
+            if (dtNo) np.dtNo = dtNo;
+            const addr = txt(fa['Адрес'] ?? fa['адрес'] ?? '', 300); if (addr) np.addr = addr;
+            const pt = txt(fa['Тип точки'] ?? fa['Тип'] ?? '', 100); if (pt) np.ptype = pt;
+            if (cp) np.cpAssignee = cpId; else np.assignee = whoUser.id;
+            places.push(np); added++;
+          }
+          f.asg = asg; f.a = f.a || {}; f.a['Исполнитель'] = plainName;
+          if (dq) { if (cp) { dq.cpAssignee = cpId; delete dq.assignee; } else { dq.assignee = whoUser.id; delete dq.cpAssignee; } delete dq.coAssignees; dq.assignedAt = at; dq.assignedBy = user.id; }
+          count++;
+        } else {
+          const pl = findPlace();
+          if (pl) { if (pl.assignee || pl.cpAssignee || (pl.coAssignees || []).length) cleared++; delete pl.assignee; delete pl.cpAssignee; delete pl.coAssignees; }
+          if (dq) { delete dq.assignee; delete dq.cpAssignee; delete dq.coAssignees; delete dq.assignedAt; delete dq.assignedBy; }
+          delete f.asg; if (f.a) { delete f.a['Исполнитель']; if (!Object.keys(f.a).length) delete f.a; }
+          count++;
+        }
+      }
+      if (asg && !count) return fail(res, 400, 'Выбранные точки уже закрыты в работе — назначение не изменено');
+      if (asg) { const fieldUser = cp ? orgUsers().find(u => u.cpId === cpId && !u.blocked) : whoUser; if (fieldUser && FIELD(fieldUser) && !(job.workers || []).includes(fieldUser.id)) job.workers = [...(job.workers || []), fieldUser.id]; }
+      x.upd = now; x.updBy = user.id; x.ver = (x.ver || 1) + 1; saveDb();
+      return send(res, 200, { ok: true, item: x, count, added, updated, cleared, skipped, jobId: job.id, jobTitle: txt(job.title, 200) });
+    }
     if (m === 'PATCH' && !p[3]) { const b = await readJsonBody(req) || {};
       if (b.ver != null && Number(b.ver) !== x.ver) return send(res, 409, { error: 'Карту только что изменил ' + (users.find(u => u.id === x.updBy)?.name || 'другой пользователь') + ' — загружена последняя версия', item: x });
       const c = cleanMap(b, x); if (typeof c === 'string') return fail(res, 400, c);
