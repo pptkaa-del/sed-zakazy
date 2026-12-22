@@ -2565,17 +2565,74 @@ function docNameClean(x){
   if (m) { const T = m[1].trim().split(/\s+/); if (T[T.length - 1].length <= 4) n = n.slice(m[0].length); }
   x.name = n.trim() || x.name; return x;
 }
+/* номер счёта из шапки: «Счет на оплату № 2506/1», «Счёт № 2506 / 1», «№: 2506/1», «Счет-договор N 2506/1» */
+function invoiceNumberFromText(t){
+  const clean = s => String(s || '').replace(/[«»"']/g, '').replace(/\s*\/\s*/g, '/').replace(/[.;:,]+$/, '').trim();
+  const token = '([A-Za-zА-Яа-яЁё0-9][A-Za-zА-Яа-яЁё0-9._\\/-]*(?:\\s*\\/\\s*[A-Za-zА-Яа-яЁё0-9._-]+)*)';
+  const pats = [
+    new RegExp('Сч[её]т\\s+на\\s+оплату\\s*(?:№|N(?:o\\.?)?|#)?\\s*:?\\s*' + token, 'ig'),
+    new RegExp('Сч[её]т(?!-фактур)[^\\n№]{0,30}?(?:№|N(?:o\\.?)?|#)\\s*:?\\s*' + token, 'ig'),
+    new RegExp('Сч[её]т-фактура\\s*(?:№|N(?:o\\.?)?|#)?\\s*:?\\s*' + token, 'ig'),
+    new RegExp('(?:Номер\\s+(?:сч[её]та|документа)|№\\s*(?:сч[её]та|документа))\\s*:?\\s*' + token, 'ig'),
+  ];
+  for (const re of pats) { let m; while ((m = re.exec(t))) { const v = clean(m[1]); if (v && (/\d/.test(v) || /^б\/н$/i.test(v)) && !/^(?:от|сч[её]т)$/i.test(v)) return { value: v, index: m.index }; if (!m[0].length) re.lastIndex++; } }
+  return null;
+}
+/* суммы в строке: «510 284,00», «510 284-00», «510284.00», в т.ч. с пробелом после запятой */
+const invoiceMoneyNum = s => { const z = String(s || '').replace(/[\s\u00a0\u202f\u2009]/g, '').replace(/[,–—-](?=\d{2}$)/, '.'); const n = Number(z); return isFinite(n) ? n : 0; };
+function invoiceMoneyTokens(line){
+  const re = /\d{1,3}(?:[ \u00a0\u202f\u2009]\d{3})+(?:[.,]\s?\d{2}|[-–]\s?\d{2})(?!\d)|\d+(?:[.,]\s?\d{2}|[-–]\s?\d{2})(?!\d)/g, out = []; let m;
+  while ((m = re.exec(line))) { const v = invoiceMoneyNum(m[0]); if (v > 0) out.push({ v, i: m.index }); }
+  return out;
+}
+/* итоговая сумма: «Итого», «Всего к оплате», «К оплате: ...» (число может быть на следующей строке), «Сумма по счёту» и т.п. */
+function invoiceAmountByLines(raw){
+  const lines = String(raw || '').split('\n').map(s => s.trim()).filter(Boolean), cands = [];
+  const grossWords = line => /(?:^|[^а-яё])к\s+(?:оплате|платежу)(?![а-яё])|с\s+уч[её]том\s+ндс|с\s+ндс(?![а-яё])/i.test(line), hasNds = line => /(?:^|[^а-яё])ндс(?![а-яё])|без\s+налога/i.test(line);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i], ln = line.replace(/[ \t]+/g, ' ');
+    if (hasNds(ln) && !grossWords(ln)) continue;
+    let score = 0;
+    if (/(?:^|[^а-яё])к\s+(?:оплате|платежу)(?![а-яё])/i.test(ln)) score = 100;
+    else if (/(?:всего|итого|сумма|стоимость|итог)[^\n]{0,35}с\s+уч[её]том\s+ндс/i.test(ln)) score = 95;
+    else if (/(?:всего|итого|сумма|стоимость|итог)[^\n]{0,35}с\s+ндс/i.test(ln)) score = 94;
+    else if (/(?:всего|итого|сумма|стоимость)[^\n]{0,20}(?:по\s+сч[её]ту|сч[её]та)/i.test(ln)) score = 90;
+    else if (/(?:^|[^а-яё])на\s+сумму(?![а-яё])/i.test(ln)) score = 80;
+    else if (/^(?:итого|всего|итог|сумма|стоимость)(?![а-яё])/i.test(ln)) score = 75;
+    else if (/(?:^|[^а-яё])(?:итого|всего)(?![а-яё])/i.test(ln)) score = 65;
+    if (!score) continue;
+    const mt = invoiceMoneyTokens(ln);
+    if (mt.length) { cands.push({ v: Math.max(...mt.map(x => x.v)), score, i }); continue; }
+    if (ln.length <= 140) {
+      for (const j of [i + 1, i + 2, i - 1, i - 2]) {
+        if (j < 0 || j >= lines.length) continue;
+        const nx = lines[j], mn = invoiceMoneyTokens(nx); if (!mn.length) continue;
+        if (hasNds(nx) && !grossWords(nx)) continue;
+        cands.push({ v: Math.max(...mn.map(x => x.v)), score: score - 2, i: j });
+      }
+    }
+  }
+  if (cands.length) { cands.sort((a, b) => b.score - a.score || b.i - a.i || b.v - a.v); return cands[0].v; }
+  const all = lines.flatMap(invoiceMoneyTokens).map(x => x.v);
+  return all.length ? Math.max(...all) : null;
+}
 function parseInvoiceText(raw, pos){
-  const t = String(raw || '').replace(/ /g, ' ').replace(/[ \t]+/g, ' ');
+  const t = String(raw || '').replace(/[\u200b-\u200d\u2060\ufeff\u00ad]/g, '').replace(/ /g, ' ').replace(/[ \t]+/g, ' ');
   const r = {};
   const NUM = '(\\d{1,3}(?:[ \\u00a0]?\\d{3})*[.,]\\d{2})(?!\\d)';
-  const m1 = /Сч[её]т\s+на\s+оплату\s*№\s*([^\s,]+)/i.exec(t) || /Сч[её]т(?!-фактур)[^\n№]{0,20}№\s*([^\s,]+)/i.exec(t) || /Сч[её]т-фактура\s*№\s*([^\s,]+)/i.exec(t);
-  if (m1) r.number = m1[1].replace(/[.;:]+$/, '');
-  const near = m1 ? t.slice(m1.index, m1.index + 120) : t;
-  let md = /от\s+(\d{1,2})[.\s/](\d{1,2})[.\s/](\d{4})/i.exec(near) || /от\s+[«"]?(\d{1,2})[»"]?\s+([а-я]+)\s+(\d{4})/i.exec(near);
+  const header = invoiceNumberFromText(t);
+  if (header) r.number = header.value;
+  const nearStart = header ? Math.max(0, header.index - 40) : 0, near = header ? t.slice(nearStart, header.index + 240) : t.slice(0, 3000);
+  const dateRe = /от\s+(\d{1,2})[.\s/](\d{1,2})[.\s/](\d{4})/i, monthRe = /от\s+[«"]?(\d{1,2})[»"]?\s+([а-я]+)\s+(\d{4})/i;
+  let md = dateRe.exec(near) || monthRe.exec(near), mdAt = md ? nearStart + md.index : -1;
+  if (!md) { md = dateRe.exec(t) || monthRe.exec(t); if (md) mdAt = md.index; }
   if (md) {
     const mon = /^\d+$/.test(md[2]) ? Number(md[2]) : MONTHS_GEN.findIndex(x => md[2].toLowerCase().startsWith(x.slice(0, 3))) + 1;
     if (mon >= 1 && mon <= 12) r.date = `${md[3]}-${String(mon).padStart(2,'0')}-${String(md[1]).padStart(2,'0')}`;
+  }
+  if (!r.number && md && mdAt >= 0) {
+    const pre = t.slice(Math.max(0, mdAt - 180), mdAt), mn = /([A-Za-zА-Яа-яЁё0-9][A-Za-zА-Яа-яЁё0-9._\/-]{1,40})\s*$/i.exec(pre);
+    if (mn) { const v = mn[1].replace(/\s*\/\s*/g, '/').replace(/[.;:,]+$/, ''); if (/\d/.test(v) && !/^(?:от|сч[её]т)$/i.test(v)) r.number = v; }
   }
   // first — the totals that are explicitly «с НДС» / «с учётом НДС», then «к оплате» (usually with VAT);
   // «на сумму» is last because a net amount often stands after it («на сумму … без НДС»)
@@ -2588,7 +2645,7 @@ function parseInvoiceText(raw, pos){
     new RegExp('на\\s+сумму\\s+' + NUM, 'i'),
   ];
   for (const re of amountPatterns) { const m = re.exec(t); if (m) { r.amount = num(m[1]); break; } }
-  if (r.amount == null) { const all = [...t.matchAll(new RegExp('Итого[^\\d\\n]{0,30}' + NUM, 'gi'))].map(m => num(m[1])); if (all.length) r.amount = Math.max(...all); }
+  if (r.amount == null) { const v = invoiceAmountByLines(t); if (v != null) r.amount = v; }
   r.vat = vatKind(t);
   // Supplier: every organization name / INN in the text belongs to the nearest caption — the supplier's
   // («Поставщик», «Продавец», «Исполнитель», «Получатель» платежа) or the buyer's («Покупатель», «Заказчик», «Плательщик», «Грузополучатель»).
