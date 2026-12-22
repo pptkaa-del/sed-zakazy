@@ -1594,6 +1594,10 @@ body:has(#w98bar:not([hidden])) #gmView.gmfull{bottom:30px}
 .gm-desc{white-space:pre-wrap;color:var(--ink-2)}
 .gm-acts{display:flex;flex-wrap:wrap;gap:6px;padding:8px 14px;border-bottom:1px solid var(--rule)}
 .gm-namepick{display:flex;align-items:center;gap:6px;padding:8px 14px;border-bottom:1px solid var(--rule)}.gm-namepick .in{flex:1;min-width:0;padding:5px 8px;font-size:13px}.gm-namepick .btn{flex:none}
+.gm-sellist{display:flex;flex-direction:column;gap:5px;padding:8px 14px;border-bottom:1px solid var(--rule);background:color-mix(in srgb,#1a73e8 5%,var(--sheet));max-height:210px;flex:none}
+.gm-sellist-h{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:13px}
+.gm-sel-nums{margin:0;padding-left:18px;overflow:auto;max-height:126px;font-size:13px;line-height:1.55}.gm-sel-nums li{padding-left:1px}
+.gm-sellist-r{padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--paper);max-height:200px}.gm-sellist-r .gm-sel-nums{max-height:112px}
 .gm-body{flex:1;overflow:auto;min-height:0}
 .gm-layer{border-bottom:1px solid var(--rule);padding:6px 0}.gm-layer.act{box-shadow:inset 4px 0 0 #1a73e8}
 .gm-lh{display:flex;align-items:center;gap:6px;padding:2px 8px 2px 14px}.gm-lh .gm-ln{flex:1;min-width:0;text-align:left;font-weight:600;color:var(--ink);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1609,8 +1613,6 @@ body:has(#w98bar:not([hidden])) #gmView.gmfull{bottom:30px}
 .gm-fn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .gm-fl li{position:relative}.gm-fl li .gm-selck{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:15px;height:15px;margin:0;z-index:1;cursor:pointer;accent-color:#1a73e8}
 .gm-bulk-note{font-size:12.5px;color:var(--ink-2)}
-.gm-bulk-sel{display:flex;flex-wrap:wrap;gap:4px;max-height:96px;overflow:auto;font-size:12px;color:var(--ink-2)}
-.gm-bulk-sel span{border:1px solid var(--rule);border-radius:999px;padding:1px 7px;background:var(--paper)}
 .gm-bulk-sec{display:flex;flex-direction:column;gap:6px;padding-top:10px;border-top:1px solid var(--rule)}
 .gm-bulk-sec>b{font-size:13px}.gm-bulk-sec .row-g{gap:6px}.gm-bulk-sec textarea{resize:vertical;min-height:54px}
 .gm-bulk-sec>label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--ink-2)}.gm-bulk-sec>label select,.gm-bulk-sec>label input{color:var(--ink)}
@@ -8321,6 +8323,15 @@ const gmAnySel = () => !!ui.gmSel || gmMSel().length > 0;
 const gmIsSel = id => ui.gmSel === id || gmMSel().includes(id);
 const gmSelIds = m => { const have = new Set((m?.feats || []).map(f => f.id)); return (gmMSel().length ? gmMSel() : ui.gmSel ? [ui.gmSel] : []).filter(id => have.has(id)); };
 const gmSelFeats = m => { const S = new Set(gmSelIds(m)); return (m?.feats || []).filter(f => S.has(f.id)); };
+const gmSelPoints = m => gmSelFeats(m).filter(f => f.t === 'pt').sort((a, b) => String(a.n || '').localeCompare(String(b.n || ''), 'ru', { numeric: true }));
+function gmSelListHtml(m, compact){
+  const all = gmSelFeats(m), pts = gmSelPoints(m), other = all.length - pts.length;
+  return `<div class="gm-sellist${compact ? ' gm-sellist-r' : ''}">
+    <div class="gm-sellist-h"><b>Выделенные точки${pts.length ? ` · ${pts.length}` : ''}</b>${pts.length ? '<button type="button" class="btn sm ghost" data-act="gmCopySel" title="Скопировать номера выделенных точек в буфер обмена">📋 Копировать</button>' : ''}</div>
+    ${pts.length ? `<ul class="gm-sel-nums">${pts.map(f => `<li><span class="mono">${esc(f.n || 'Без названия')}</span></li>`).join('')}</ul>` : '<small class="dim">Среди выбранных объектов меток нет.</small>'}
+    ${other ? `<small class="dim">Ещё выбранных объектов других типов: ${other}</small>` : ''}
+  </div>`;
+}
 function gmSetSel(ids){ const u = [...new Set(ids || [])]; ui.gmMSel = []; ui.gmSel = null; if (u.length === 1) ui.gmSel = u[0]; else if (u.length > 1) ui.gmMSel = u; }
 function gmClearSel(){ ui.gmSel = null; ui.gmMSel = []; }
 function gmPruneSel(m){ const have = new Set((m?.feats || []).map(f => f.id)); gmSetSel(gmSelIds(m).filter(id => have.has(id))); }
@@ -8640,6 +8651,7 @@ function gmPaintLeft(force){
       ${open ? leg + `<ul class="gm-fl">${F.slice(0, MAX).map(f => { const c = gmColor(m, f, G), on = gmIsSel(f.id); return `<li class="${on ? 'on' : ''}">${ed ? `<input type="checkbox" class="gm-selck" data-gm="sel" data-id="${esc(f.id)}" ${on ? 'checked' : ''} title="Выбрать для массового изменения" aria-label="Выбрать «${esc(f.n || GM_T[f.t])}»">` : ''}<button data-act="gmPick" data-id="${f.id}"><span class="gm-ico ${f.t}" style="--c:${c}">${f.t === 'pt' && f.i ? esc(f.i) : ''}</span><span class="gm-fn">${esc(f.n || GM_T[f.t])}</span></button></li>`; }).join('')}${F.length > MAX ? `<li class="dim" style="padding:4px 8px">…и ещё ${F.length - MAX} — найдите поиском</li>` : ''}${!F.length ? `<li class="dim" style="padding:4px 8px;font-size:13px">${flt ? 'Ничего не найдено' : ed ? 'Пусто: рисуйте инструментами сверху или загрузите точки из таблицы' : 'Пусто'}</li>` : ''}</ul>` : ''}</div>`; }).join('');
   el.innerHTML = head + `<div class="gm-acts">${ed ? '<button class="btn sm" data-act="gmLAdd">＋ Слой</button><button class="btn sm" data-act="gmImport">📥 Импорт из таблицы</button><button class="btn sm" data-act="gmSelAll" title="Выделить все видимые объекты (с учётом поиска)">☑ Выделить все</button>' + `<button class="btn sm${ui.gmMode === 'selrect' ? ' primary' : ''}" data-act="gmMode" data-id="selrect" title="Выделить область прямоугольником: потяните мышью по карте">⬚ Выделить область</button>` + (gmAnySel() ? `<button class="btn sm" data-act="gmSelClear" title="Снять выделение">Снять выделение (${gmSelIds(m).length})</button>` : '') : ''}<button class="btn sm" data-act="gmExport" aria-expanded="${!!ui.gmExp}">📤 Экспорт</button></div>
     ${ed ? `<div class="gm-namepick"><input class="in" id="gm-names" value="${esc(ui.gmNames || '')}" placeholder="Названия точек через пробел" autocomplete="off" aria-label="Названия точек через пробел" title="Введите несколько названий точек через пробел или запятую. Названия из нескольких слов можно взять в кавычки."><button class="btn sm" data-act="gmSelNames" title="Выделить точки с этими названиями (текущее выделение заменится)">Выбрать</button></div>` : ''}
+    ${gmAnySel() ? gmSelListHtml(m, false) : ''}
     ${ui.gmExp ? `<div class="gm-lmenu gm-exp"><button class="linkish" data-act="gmExpKml">KML — для Google Мои карты, Google Earth</button><button class="linkish" data-act="gmExpGeo">GeoJSON</button><button class="linkish" data-act="gmExpXls">Excel — объекты с координатами и данными</button></div>` : ''}
     <div class="gm-body">${layers}</div>
     <div class="gm-base">Подложка: ${Object.entries(GM_BASES).map(([k, t]) => `<button class="btn sm ${(ui.gmBase || 'osm') === k ? 'primary' : 'ghost'}" data-act="gmBase" data-id="${k}">${t}</button>`).join('')}</div>`;
@@ -8653,12 +8665,11 @@ function gmPaintBulkInfo(el, m, sel){
   const i0 = pts.length && pts.every(f => (f.i || '') === (pts[0].i || '')) ? (pts[0].i || '') : null;
   const layer0 = sel.every(f => f.l === sel[0].l) ? sel[0].l : '', commonD = sel.every(f => (f.d || '') === (sel[0].d || '')) ? (sel[0].d || '') : '';
   const cols = []; for (const f of sel) { for (const k of (gmLayer(m, f.l)?.cols || [])) if (!cols.includes(k)) cols.push(k); for (const k of Object.keys(f.a || {})) if (!cols.includes(k)) cols.push(k); }
-  const tags = sel.slice(0, 12).map(f => `<span>${esc(f.n || GM_T[f.t])}</span>`).join('') + (n > 12 ? `<span>… и ещё ${n - 12}</span>` : '');
   const layerOpts = `<option value="" ${!layer0 ? 'selected' : ''}>— выберите слой —</option>` + m.layers.map(l => `<option value="${esc(l.id)}" ${l.id === layer0 ? 'selected' : ''}>${esc(l.name)}</option>`).join('');
   el.innerHTML = `<div class="gm-ih"><span class="gm-ico" style="--c:#1a73e8">☑</span><small class="dim">Выбрано объектов: ${n}${pts.length ? ` · меток: ${pts.length}` : ''}</small><button class="gm-x" data-act="gmSelClear" aria-label="Снять выделение" title="Снять выделение (Esc)">✕</button></div>
     <div class="gm-ib gm-bulk">
       <div class="gm-bulk-note">${ed ? 'Изменения применяются сразу ко всем выбранным объектам. Отменить можно кнопкой ↶ или Ctrl+Z.' : 'Выбрано несколько объектов. Массовое изменение доступно сотруднику офиса, руководителю или администратору.'}</div>
-      <div class="gm-bulk-sel">${tags}</div>
+      ${gmSelListHtml(m, true)}
       ${ed ? `
       <div class="gm-bulk-sec"><b>Название</b><div class="row-g" style="gap:6px"><input class="in" id="gm-b-name" maxlength="200" placeholder="Новое название для всех" autocomplete="off"><button class="btn sm" data-act="gmBulkName">Применить</button></div></div>
       <div class="gm-bulk-sec"><b>Цвет</b><div class="gm-sw">${GM_COLORS.map(k => `<button class="${c0 === k ? 'on' : ''}" style="background:${k}" data-act="gmColor" data-id="${k}" aria-label="Цвет ${k}" title="${k}"></button>`).join('')}<label class="gm-cpick" title="Другой цвет"><input type="color" data-gm="bcolor" value="${c0 || '#4285f4'}"></label></div></div>
@@ -8974,6 +8985,15 @@ async function gmAct(a, id, el){
       gmSetSel(r.ids); ui.gmInfoMode = null; ui.gmNames = ''; gmSync(); gmPaintInfo(); gmPaintLeft(true);
       const hidden = r.ids.filter(id => { const f = gmFeat(m, id); return f && !gmLayer(m, f.l)?.on; }).length;
       return toast(`Выбрано точек: ${r.ids.length}${r.miss.length ? ` · не найдены: ${r.miss.join(', ')}` : ''}${hidden ? ` · на скрытых слоях: ${hidden}` : ''}`);
+    }
+    case 'gmCopySel': {
+      const names = gmSelPoints(m).map(f => f.n || 'Без названия'); if (!names.length) return toast('Нет выделенных точек');
+      const text = names.join('\n');
+      try { await navigator.clipboard.writeText(text); return toast(`Скопировано номеров точек: ${names.length}`); }
+      catch(e) {
+        try { const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0'; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); if (ok) return toast(`Скопировано номеров точек: ${names.length}`); } catch(x) {}
+        return toast('Не удалось скопировать — выделенные точки: ' + names.join(', '));
+      }
     }
     case 'gmSelDel': return gmDelSelected();
     case 'gmBulkName': { const v = ($('gm-b-name')?.value || '').trim(); if (!v) return toast('Напишите новое название'); gmBulkEdit(m, fs => fs.forEach(f => { f.n = v.slice(0, 200); })); return toast(`Название изменено у объектов: ${gmSelIds(m).length}`); }
