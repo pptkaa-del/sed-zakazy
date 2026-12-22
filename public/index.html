@@ -1598,6 +1598,11 @@ body:has(#w98bar:not([hidden])) #gmView.gmfull{bottom:30px}
 .gm-sellist-h{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:13px}
 .gm-sel-nums{margin:0;padding-left:18px;overflow:auto;max-height:126px;font-size:13px;line-height:1.55}.gm-sel-nums li{padding-left:1px}
 .gm-sellist-r{padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--paper);max-height:200px}.gm-sellist-r .gm-sel-nums{max-height:112px}
+.gm-routebox{margin:8px 12px 6px;padding:8px 10px;border:1px solid #1a73e8;border-radius:8px;background:color-mix(in srgb,#1a73e8 8%,var(--sheet));display:flex;flex-direction:column;gap:5px;font-size:13px;flex:none}
+.gm-routebox-h{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.gm-route-steps{display:flex;flex-wrap:wrap;gap:4px 8px;max-height:96px;overflow:auto;font-size:12.5px}
+.gm-route-steps span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gm-route-steps b{display:inline-grid;place-items:center;min-width:17px;height:17px;border-radius:50%;background:#1a73e8;color:#fff;font-size:10.5px;margin-right:3px}
+.gm-route-sum{font-size:12.5px;color:var(--ink-2)}
 .gm-colorstats{margin:8px 12px 6px;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--paper);display:flex;flex-direction:column;gap:5px;font-size:13px}
 .gm-colorstats-h{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .gm-cstats{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:3px 10px;max-height:130px;overflow:auto}
@@ -1659,6 +1664,8 @@ body:has(#w98bar:not([hidden])) #gmView.gmfull{bottom:30px}
 .gm-pin span i{transform:rotate(45deg);font-style:normal;font-size:12px;line-height:1}
 :root[data-theme] .gm-pin span,:root[data-theme] .gm-ico.pt{border-radius:50% 50% 50% 0!important}:root[data-theme] .gm-ico.ci,:root[data-theme] .gm-vx,:root[data-theme] .gm-sw button,:root[data-theme] .gm-cpick{border-radius:50%!important}
 .gm-pin.sel span{width:24px;height:24px;left:1px;top:-4px;box-shadow:0 0 0 3px #1a73e8,0 1px 4px rgba(0,0,0,.45)}
+.gm-route-pin{pointer-events:none}.gm-route-pin span{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#1a73e8;color:#fff;font:700 12px/1 var(--f-body);border:2px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.45)}
+.gm-route-pin.start span{background:#0f9d58}.gm-route-pin.end span{background:#db4437}
 .gm-pin.tmp span{animation:pop .3s ease-out both}
 .gm-vx{background:#fff;border:2px solid #1a73e8;border-radius:50%!important;box-shadow:0 1px 3px rgba(0,0,0,.4);cursor:move}.gm-vx.mid{opacity:.6;transform-origin:center;border-style:dashed}.gm-vx.mid:hover{opacity:1}.gm-vx.rad{background:#1a73e8}
 .leaflet-tooltip.gm-lbl{background:rgba(255,255,255,.88);border:0;box-shadow:none;color:#222;font-weight:600;font-size:12px;padding:1px 4px;text-shadow:0 0 2px #fff}.leaflet-tooltip.gm-lbl::before{display:none}
@@ -8315,6 +8322,7 @@ async function nwLoad(){ if (!me || me.sys || reqMode()) return; try { NWS = awa
 let gmSyncedFor = null, GM = null, gmMap = null, gmBaseL = null, gmLayers = new Map(), gmObjs = new Map(), gmDraw = null, gmHandles = null, gmTemp = null;
 let gmSaveT = null, gmSaving = false, gmPend = false, gmUndo = [], gmRedo = [], gmFitFor = '', gmSrchT = null;
 let gmAreaSel = null, gmAreaClickBlock = 0;
+let gmRoute = null, gmRouteLayer = null, gmRouteLoading = false, gmRouteReq = 0;
 const GM_COLORS = ['#db4437', '#f4511e', '#f6bf26', '#0f9d58', '#009688', '#4285f4', '#3f51b5', '#9c27b0', '#e91e63', '#795548', '#757575', '#000000'];
 const GM_ICONS = ['', '📍', '⭐', '🏠', '🏢', '🏭', '⚡', '📶', '📡', '🔧', '🚧', '🚗', '🅿️', '⛽', '🚩', '❗', '✅', '❌', '🔥', '💧'];
 const GM_T = { pt: 'Метка', ln: 'Линия', pg: 'Многоугольник', ci: 'Круг' };
@@ -8340,8 +8348,12 @@ function gmSelListHtml(m, compact){
     ${other ? `<small class="dim">Ещё выбранных объектов других типов: ${other}</small>` : ''}
   </div>`;
 }
-function gmSetSel(ids){ const u = [...new Set(ids || [])]; ui.gmMSel = []; ui.gmSel = null; if (u.length === 1) ui.gmSel = u[0]; else if (u.length > 1) ui.gmMSel = u; }
-function gmClearSel(){ ui.gmSel = null; ui.gmMSel = []; }
+function gmSetSel(ids){
+  const u = [...new Set(ids || [])], prev = gmSelIds(gmCur()).slice().sort().join('|'); ui.gmMSel = []; ui.gmSel = null;
+  if (u.length === 1) ui.gmSel = u[0]; else if (u.length > 1) ui.gmMSel = u;
+  if (u.slice().sort().join('|') !== prev) gmRouteReset();
+}
+function gmClearSel(){ ui.gmSel = null; ui.gmMSel = []; gmRouteReset(); }
 function gmPruneSel(m){ const have = new Set((m?.feats || []).map(f => f.id)); gmSetSel(gmSelIds(m).filter(id => have.has(id))); }
 function gmToggleSel(id){
   const m = gmCur(); if (!m || !gmFeat(m, id)) return; const ids = gmSelIds(m), i = ids.indexOf(id); if (i >= 0) ids.splice(i, 1); else ids.push(id);
@@ -8495,7 +8507,7 @@ function gmInit(){
   gmMap = L.map('gmmap', { zoomControl: false, doubleClickZoom: true, preferCanvas: false, boxZoom: false }).setView([55.7512, 37.6184], 10);
   L.control.zoom({ position: 'bottomright' }).addTo(gmMap); L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(gmMap);
   gmSetBase(ui.gmBase || 'osm');
-  gmHandles = L.layerGroup().addTo(gmMap); gmTemp = L.layerGroup().addTo(gmMap);
+  gmHandles = L.layerGroup().addTo(gmMap); gmTemp = L.layerGroup().addTo(gmMap); gmRouteLayer = L.layerGroup().addTo(gmMap);
   gmMap.on('click', gmClick); gmMap.on('mousemove', gmMove);
   const gmBoxEl = gmMap.getContainer(); gmBoxEl.addEventListener('mousedown', gmAreaDown, true); gmBoxEl.addEventListener('mousemove', gmAreaMove, true); window.addEventListener('mouseup', gmAreaUp, true);
   gmMap.on('moveend', () => { const m = gmCur(); if (!m) return; const c = gmMap.getCenter(); m.view = { lat: gmRound(c.lat), lng: gmRound(c.lng), z: gmMap.getZoom() }; });
@@ -8518,6 +8530,7 @@ function gmFit(m){
 function gmSync(){
   if (!gmMap) return; gmLayers.forEach(g => g.remove()); gmLayers.clear(); gmObjs.clear(); gmHandles.clearLayers();
   const m = gmCur(); if (!m) return;
+  gmRouteCheck();
   const many = m.feats.filter(f => f.t === 'pt').length > 400;
   for (const l of m.layers) {
     const g = L.featureGroup(); gmLayers.set(l.id, g); if (l.on) g.addTo(gmMap);
@@ -8635,6 +8648,83 @@ function gmAreaUp(ev){
   gmSetSel([...prev, ...ids]); ui.gmInfoMode = null; gmSync(); gmPaintInfo(); gmPaintLeft(true);
   toast(add ? `Добавлено в выделение точек: ${ids.length}` : `Выделено точек в области: ${ids.length}`);
 }
+/* ---------- маршрут по выделенным меткам: порядок, дорожная геометрия OSRM или прямая при недоступности сервиса ---------- */
+const gmFmtDur = s => { const m = Math.max(1, Math.round(Number(s) / 60)); return m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч ${m % 60} мин`; };
+function gmRouteReset(){ gmRouteReq++; gmRouteLoading = false; gmRoute = null; gmRouteLayer?.clearLayers(); }
+function gmRouteCheck(){
+  if (!gmRoute) return;
+  const m = gmCur(), ok = !!m && gmRoute.ids.every((id, i) => { const f = gmFeat(m, id), c = gmRoute.coords[i]; return !!(f && f.t === 'pt' && c && Math.abs(f.g[0] - c[0]) < 1e-9 && Math.abs(f.g[1] - c[1]) < 1e-9); });
+  if (!ok) gmRouteReset();
+}
+function gmRouteHide(){ gmRouteReset(); gmPaintLeft(true); gmPaintInfo(); toast('Маршрут убран с карты'); }
+function gmRouteOrder(points){
+  const P = points.slice(), n = P.length; if (n < 3) return P;
+  const D = (a, b) => gmDist([a.g[0], a.g[1]], [b.g[0], b.g[1]]);
+  const nn = start => { const left = P.slice(); left.splice(start, 1); const out = [P[start]]; while (left.length) { const last = out[out.length - 1]; let bi = 0, bd = Infinity; for (let i = 0; i < left.length; i++) { const d = D(last, left[i]); if (d < bd) { bd = d; bi = i; } } out.push(left.splice(bi, 1)[0]); } return out; };
+  let best = null, bl = Infinity; const starts = n <= 30 ? P.map((_, i) => i) : [0];
+  for (const s of starts) { const o = nn(s); let L = 0; for (let i = 1; i < n; i++) L += D(o[i - 1], o[i]); if (L < bl) { bl = L; best = o; } }
+  let improved = true, it = 0;
+  while (improved && it++ < 60) { improved = false; for (let i = 0; i < n - 1; i++) for (let j = i + 1; j < n; j++) {
+    const a = i > 0 ? best[i - 1] : null, b = best[i], c = best[j], d = j + 1 < n ? best[j + 1] : null;
+    const before = (a ? D(a, b) : 0) + (d ? D(c, d) : 0), after = (a ? D(a, c) : 0) + (d ? D(b, d) : 0);
+    if (after < before - 1e-9) { const rev = best.slice(i, j + 1).reverse(); best.splice(i, rev.length, ...rev); improved = true; }
+  } }
+  return best;
+}
+function gmRouteFallback(P){
+  let dist = 0; for (let i = 1; i < P.length; i++) dist += gmDist([P[i - 1].g[0], P[i - 1].g[1]], [P[i].g[0], P[i].g[1]]);
+  return { path: P.map(f => [f.g[0], f.g[1]]), dist, dur: null, road: false };
+}
+async function gmRouteFetch(P){
+  const C = P.map(f => ({ lat: Number(f.g[0]), lng: Number(f.g[1]) })); let path = [], dist = 0, dur = 0;
+  for (let i = 0; i < C.length;) {
+    const end = Math.min(C.length, i + 90), chunk = C.slice(i, end); if (chunk.length < 2) break;
+    const cs = chunk.map(p => `${p.lng.toFixed(6)},${p.lat.toFixed(6)}`).join(';'), ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 12000);
+    try {
+      const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${cs}?overview=full&geometries=geojson&steps=false`, { signal: ctl.signal, headers: { Accept: 'application/json' } });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json(); if (j.code !== 'Ok' || !j.routes || !j.routes[0]) throw new Error('Маршрут не найден');
+      const rt = j.routes[0], g = (rt.geometry?.coordinates || []).map(c => [Number(c[1]), Number(c[0])]).filter(c => Number.isFinite(c[0]) && Number.isFinite(c[1])); if (!g.length) throw new Error('Нет геометрии маршрута');
+      if (path.length && g.length && Math.abs(g[0][0] - path[path.length - 1][0]) < 1e-7 && Math.abs(g[0][1] - path[path.length - 1][1]) < 1e-7) g.shift();
+      path.push(...g); dist += Number(rt.distance) || 0; dur += Number(rt.duration) || 0;
+    } finally { clearTimeout(tm); }
+    i = end - 1; if (end >= C.length) break;
+  }
+  return { path, dist, dur, road: true };
+}
+function gmRoutePaint(){
+  if (!gmRouteLayer) return; gmRouteLayer.clearLayers(); if (!gmRoute || !gmRoute.path?.length) return;
+  const dash = gmRoute.road ? {} : { dashArray: '9 7' };
+  L.polyline(gmRoute.path, { color: '#ffffff', weight: 9, opacity: .9, interactive: false, ...dash }).addTo(gmRouteLayer);
+  L.polyline(gmRoute.path, { color: '#1a73e8', weight: 5, opacity: .95, interactive: false, ...dash }).addTo(gmRouteLayer);
+  const m = gmCur(), n = gmRoute.ids.length;
+  gmRoute.ids.forEach((id, i) => { const f = gmFeat(m, id); if (!f || f.t !== 'pt') return;
+    const cls = 'gm-route-pin' + (i === 0 ? ' start' : '') + (i === n - 1 ? ' end' : '');
+    L.marker([f.g[0], f.g[1]], { icon: L.divIcon({ className: cls, html: `<span>${i + 1}</span>`, iconSize: [26, 26], iconAnchor: [13, 13] }), interactive: false, keyboard: false, zIndexOffset: 500 }).addTo(gmRouteLayer); });
+}
+function gmRouteBoxHtml(m){
+  if (!gmRoute) return '';
+  const names = gmRoute.ids.map(id => gmFeat(m, id)).filter(f => f && f.t === 'pt'); if (names.length < 2) return '';
+  const y = gmRoute.coords.map(c => `${c[0].toFixed(6)},${c[1].toFixed(6)}`).join('~');
+  return `<div class="gm-routebox"><div class="gm-routebox-h"><b>🧭 Маршрут: ${names.length} ${names.length < 5 ? 'точки' : 'точек'}</b><button type="button" class="btn sm ghost" data-act="gmRouteClear" title="Убрать маршрут с карты">✕</button></div>
+    <div class="gm-route-steps">${names.map((f, i) => `<span><b>${i + 1}</b>${esc(f.n || GM_T[f.t])}</span>`).join('')}</div>
+    <div class="gm-route-sum">${gmFmtLen(gmRoute.dist)}${gmRoute.road && gmRoute.dur != null ? ` · ~${gmFmtDur(gmRoute.dur)}` : ''}${gmRoute.road ? '' : ' · по прямой (сервис маршрутов недоступен)'}</div>
+    <div class="row-g"><a class="btn sm" href="https://yandex.ru/maps/?rtext=${y}&rtt=auto" target="_blank" rel="noopener">Открыть в Яндекс.Картах</a></div></div>`;
+}
+async function gmRouteGo(){
+  const m = gmCur(); if (!m || !gmEd()) return; if (gmRouteLoading) return toast('Маршрут уже строится…');
+  const pts = gmSelPoints(m); if (pts.length < 2) return toast('Выделите минимум 2 метки для маршрута');
+  const ordered = gmRouteOrder(pts), req = ++gmRouteReq; gmRouteLoading = true; gmRoute = null; gmRouteLayer?.clearLayers(); gmPaintLeft(true); gmPaintInfo();
+  let res;
+  try { res = await gmRouteFetch(ordered); } catch(e) { res = gmRouteFallback(ordered); }
+  if (req !== gmRouteReq || gmCur() !== m) return;
+  gmRouteLoading = false;
+  gmRoute = { ids: ordered.map(f => f.id), coords: ordered.map(f => [f.g[0], f.g[1]]), path: res.path, dist: res.dist, dur: res.dur, road: res.road };
+  gmRoutePaint();
+  if (gmMap) { const b = L.latLngBounds(gmRoute.path.length > 1 ? gmRoute.path : gmRoute.coords); if (b.isValid()) gmMap.fitBounds(b.pad(.12), { maxZoom: 16, ...gmPad() }); }
+  gmPaintLeft(true); gmPaintInfo();
+  toast(res.road ? `Маршрут построен · точек: ${ordered.length} · ${gmFmtLen(res.dist)}${res.dur != null ? ` · ~${gmFmtDur(res.dur)}` : ''}` : `Маршрут по прямой · точек: ${ordered.length} · ${gmFmtLen(res.dist)} · сервис маршрутов недоступен`);
+}
 function gmTempDraw(cur){
   const d = gmDraw; if (!d) return; gmTemp.clearLayers(); const P = cur ? [...d.pts, cur] : d.pts, st = { color: '#1a73e8', weight: 3, dashArray: '6 6', interactive: false };
   if (d.t === 'ln' || d.t === 'ruler') { if (P.length > 1) L.polyline(P, st).addTo(gmTemp); }
@@ -8704,6 +8794,7 @@ function gmPaintLeft(force){
       <small class="dim">Работа: ${j ? `<button class="linkish" data-act="openJob" data-id="${j.id}">${esc(j.title)}</button>` : 'не найдена'} · <span id="gmSaved"></span></small>
       ${m.desc ? `<small class="gm-desc">${esc(m.desc)}</small>` : ''}` : ''}</div>`;
   if (!m) { el.innerHTML = head + `<div class="gm-body"><div class="empty" style="padding:18px 8px"><h3>Карт пока нет</h3><p>${ed ? 'Создайте карту: она прикрепляется к работе. Затем рисуйте метки, линии и многоугольники или загрузите точки из таблицы.' : 'Карт пока нет.'}</p>${ed ? '<button class="btn primary" data-act="gmNew">＋ Создать карту</button>' : ''}</div></div>`; gmStatus(); return; }
+  const routeBtn = ed && gmSelPoints(m).length >= 2 ? `<button class="btn sm${gmRoute ? ' ok' : ''}" data-act="gmRouteGo" ${gmRouteLoading ? 'disabled' : ''} title="Построить маршрут по выделенным меткам">${gmRouteLoading ? '⏳ Строим маршрут…' : (gmRoute ? '🧭 Перестроить маршрут' : '🧭 Построить маршрут')}</button>` : '';
   const ftxt = f => [f.n, f.d, ...Object.values(f.a || {})].join(' ').toLowerCase();
   let flt = (ui.gmQ || '').trim().toLowerCase(); if (flt && !m.feats.some(f => ftxt(f).includes(flt))) flt = '';   // an address being searched does not empty the list
   const layers = m.layers.map(l => {
@@ -8719,9 +8810,10 @@ function gmPaintLeft(force){
         <button class="linkish" data-act="gmTable" data-id="${l.id}">📋 Таблица данных</button><button class="linkish" data-act="gmZoomL" data-id="${l.id}">🔍 Показать слой целиком</button>
         ${ed && m.layers.length > 1 ? armBtn('gml:' + l.id, '🗑 Удалить слой' + (all ? ' и ' + all + ' объ.' : ''), 'gmLDel', l.id, 'linkish danger') : ''}</div>` : ''}
       ${open ? leg + `<ul class="gm-fl">${F.slice(0, MAX).map(f => { const c = gmColor(m, f, G), on = gmIsSel(f.id), ai = f.t === 'pt' ? gmAsgInfo(f) : null; return `<li class="${on ? 'on' : ''}">${ed ? `<input type="checkbox" class="gm-selck" data-gm="sel" data-id="${esc(f.id)}" ${on ? 'checked' : ''} title="Выбрать для массового изменения" aria-label="Выбрать «${esc(f.n || GM_T[f.t])}»">` : ''}<button data-act="gmPick" data-id="${f.id}"><span class="gm-ico ${f.t}" style="--c:${c}">${f.t === 'pt' && f.i ? esc(f.i) : ''}</span><span class="gm-fn">${esc(f.n || GM_T[f.t])}</span>${ai && ai.label ? `<span class="gm-asg" title="Исполнитель: ${esc(ai.label)}">${esc(ai.label)}</span>` : ''}</button></li>`; }).join('')}${F.length > MAX ? `<li class="dim" style="padding:4px 8px">…и ещё ${F.length - MAX} — найдите поиском</li>` : ''}${!F.length ? `<li class="dim" style="padding:4px 8px;font-size:13px">${flt ? 'Ничего не найдено' : ed ? 'Пусто: рисуйте инструментами сверху или загрузите точки из таблицы' : 'Пусто'}</li>` : ''}</ul>` : ''}</div>`; }).join('');
-  el.innerHTML = head + `<div class="gm-acts">${ed ? '<button class="btn sm" data-act="gmLAdd">＋ Слой</button><button class="btn sm" data-act="gmImport">📥 Импорт из таблицы</button><button class="btn sm" data-act="gmSelAll" title="Выделить все видимые объекты (с учётом поиска)">☑ Выделить все</button>' + `<button class="btn sm${ui.gmMode === 'sellasso' ? ' primary' : ''}" data-act="gmMode" data-id="sellasso" title="Обвести область мышью: нарисуйте замкнутый контур вокруг меток">✏️ Обвести область</button>` + (gmAnySel() ? `<button class="btn sm" data-act="gmSelClear" title="Снять выделение">Снять выделение (${gmSelIds(m).length})</button>` : '') : ''}<button class="btn sm" data-act="gmExport" aria-expanded="${!!ui.gmExp}">📤 Экспорт</button></div>
+  el.innerHTML = head + `<div class="gm-acts">${ed ? '<button class="btn sm" data-act="gmLAdd">＋ Слой</button><button class="btn sm" data-act="gmImport">📥 Импорт из таблицы</button><button class="btn sm" data-act="gmSelAll" title="Выделить все видимые объекты (с учётом поиска)">☑ Выделить все</button>' + `<button class="btn sm${ui.gmMode === 'sellasso' ? ' primary' : ''}" data-act="gmMode" data-id="sellasso" title="Обвести область мышью: нарисуйте замкнутый контур вокруг меток">✏️ Обвести область</button>` + (gmAnySel() ? `<button class="btn sm" data-act="gmSelClear" title="Снять выделение">Снять выделение (${gmSelIds(m).length})</button>` : '') + routeBtn : ''}<button class="btn sm" data-act="gmExport" aria-expanded="${!!ui.gmExp}">📤 Экспорт</button></div>
     ${ed ? `<div class="gm-namepick"><input class="in" id="gm-names" value="${esc(ui.gmNames || '')}" placeholder="Названия точек через пробел" autocomplete="off" aria-label="Названия точек через пробел" title="Введите несколько названий точек через пробел или запятую. Названия из нескольких слов можно взять в кавычки."><button class="btn sm" data-act="gmSelNames" title="Выделить точки с этими названиями (текущее выделение заменится)">Выбрать</button></div>` : ''}
     ${gmAnySel() ? gmSelListHtml(m, false) : ''}
+    ${gmRouteBoxHtml(m)}
     ${ui.gmExp ? `<div class="gm-lmenu gm-exp"><button class="linkish" data-act="gmExpKml">KML — для Google Мои карты, Google Earth</button><button class="linkish" data-act="gmExpGeo">GeoJSON</button><button class="linkish" data-act="gmExpXls">Excel — объекты с координатами и данными</button></div>` : ''}
     <div class="gm-body">${gmColorSummaryHtml(m)}${layers}</div>
     <div class="gm-base">Подложка: ${Object.entries(GM_BASES).map(([k, t]) => `<button class="btn sm ${(ui.gmBase || 'osm') === k ? 'primary' : 'ghost'}" data-act="gmBase" data-id="${k}">${t}</button>`).join('')}</div>`;
@@ -8750,7 +8842,7 @@ function gmPaintBulkInfo(el, m, sel){
       ${shapes.length ? `<div class="gm-bulk-sec"><b>Линии и фигуры</b><label>Толщина <select class="in" data-gm="bw"><option value="">— не менять —</option>${[1, 2, 3, 4, 5, 6, 8, 10, 12].map(v => `<option value="${v}">${v} px</option>`).join('')}</select></label><label>Заливка (многоугольники и круги) <select class="in" data-gm="bo"><option value="">— не менять —</option>${[0, 10, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100].map(v => `<option value="${v}">${v} %</option>`).join('')}</select></label></div>` : ''}
       <div class="gm-bulk-sec"><b>Описание</b><textarea class="in" id="gm-b-desc" rows="2" placeholder="Текст описания">${esc(commonD)}</textarea><div class="row-g"><button class="btn sm" data-act="gmBulkDesc" data-id="set">Установить всем</button><button class="btn sm" data-act="gmBulkDesc" data-id="append">Дописать</button><button class="btn sm ghost" data-act="gmBulkDesc" data-id="clear">Очистить</button></div></div>
       ${cols.length ? `<div class="gm-bulk-sec"><b>Данные объектов</b><label>Столбец<select class="in" id="gm-b-attr">${cols.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select></label><div class="row-g" style="gap:6px"><input class="in" id="gm-b-aval" maxlength="1000" placeholder="Значение для всех" autocomplete="off"><button class="btn sm" data-act="gmBulkAttr" data-id="set">Установить</button><button class="btn sm ghost" data-act="gmBulkAttr" data-id="clear">Очистить</button></div></div>` : ''}
-      <div class="gm-bulk-sec"><b>Действия</b><div class="row-g"><button class="btn sm" data-act="gmSelAll" title="Выделить все видимые объекты (с учётом поиска)">☑ Выделить все</button><button class="btn sm danger" data-act="gmSelDel">🗑 Удалить выбранные (${n})</button></div></div>` : ''}
+      <div class="gm-bulk-sec"><b>Действия</b><div class="row-g">${pts.length >= 2 ? `<button class="btn sm primary" data-act="gmRouteGo" ${gmRouteLoading ? 'disabled' : ''}>${gmRouteLoading ? '⏳ Строим…' : (gmRoute ? '🧭 Перестроить маршрут' : '🧭 Маршрут по точкам')}</button>` : ''}<button class="btn sm" data-act="gmSelAll" title="Выделить все видимые объекты (с учётом поиска)">☑ Выделить все</button><button class="btn sm danger" data-act="gmSelDel">🗑 Удалить выбранные (${n})</button></div></div>` : ''}
     </div>`;
 }
 function gmPaintInfo(){
@@ -9069,6 +9161,8 @@ async function gmAct(a, id, el){
         return toast('Не удалось скопировать — выделенные точки: ' + names.join(', '));
       }
     }
+    case 'gmRouteGo': await gmRouteGo(); return;
+    case 'gmRouteClear': gmRouteHide(); return;
     case 'gmSelDel': return gmDelSelected();
     case 'gmBulkName': { const v = ($('gm-b-name')?.value || '').trim(); if (!v) return toast('Напишите новое название'); gmBulkEdit(m, fs => fs.forEach(f => { f.n = v.slice(0, 200); })); return toast(`Название изменено у объектов: ${gmSelIds(m).length}`); }
     case 'gmBulkDesc': {
