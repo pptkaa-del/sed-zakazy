@@ -778,6 +778,10 @@ function actSavedSigners(db) {
   const L = db.meta && Array.isArray(db.meta.actSigners) ? db.meta.actSigners : [];
   return L.slice(0, 50).map(s => ({ id: String(s && s.id || ''), ...actSignerFields(s) })).filter(s => s.id && s.rep && s.basis && s.position && s.signer);
 }
+function actDefaultSignerId(db) {
+  const id = String((db.meta && db.meta.actDefaultSigner) || '');
+  return id && actSavedSigners(db).some(s => s.id === id) ? id : '';
+}
 function actContractorDefaults(c, kind) {
   const req = c.req || {}, fio = actFio(req.full) || actFio(c.name) || actTxt(c.name, 250), parts = fio.split(/\s+/).filter(Boolean);
   const inn = actDig(c.inn || req.inn || '', 12), ogrnip = actDig(req.ogrn || c.ogrn || '', 15), init = actInitials(parts), surname = parts[0] || fio;
@@ -849,11 +853,14 @@ function actDefaults(db, c, kind, docKind, modernIp) {
   let date = up && up.date ? up.date : today, contractNo = up ? (up.contractNo || (k && k.number) || '') : (k ? k.number : ''), contractDate = up ? (up.contractDate || (matched && matched.date) || '') : (k ? actDay(k.date) : '');
   let from = (up && up.periodFrom) || (up ? contractDate : (k && actDay(k.date))) || doneDays[0] || today, to = (up && up.periodTo) || date;
   if (!up) { if (from > date) date = from; to = date; } else if (from > to) to = from;
-  const price = up && up.price > 0 ? up.price : prices.base, customer = actCustomerDefaults(db), contractor = actContractorFor(c, kind, dk, modernIp === true);
+  const price = up && up.price > 0 ? up.price : prices.base, customer = actCustomerDefaults(db), primarySigner = { rep: customer.rep, basis: customer.basis, position: customer.position, signer: customer.signer }, signers = actSavedSigners(db), defaultSignerId = actDefaultSignerId(db);
+  const defaultSigner = defaultSignerId && signers.find(s => s.id === defaultSignerId);
+  if (defaultSigner) Object.assign(customer, { rep: defaultSigner.rep, basis: defaultSigner.basis, position: defaultSigner.position, signer: defaultSigner.signer });
+  const contractor = actContractorFor(c, kind, dk, modernIp === true);
   const dsNo = dsUp ? (dsUp.number || (up && up.dsNo) || '') : (up ? up.dsNo : ''), dsDate = dsUp ? (dsUp.date || (up && up.dsDate) || '') : (up ? up.dsDate : '');
   return { kind, docKind: dk, date, city: 'Москва', contractId: matched ? matched.id : '', contractNo, contractDate, dsNo, dsDate,
     work: (up && up.work) || (matched && matched.subject) || (k && k.subject) || CONTRACT_ACTS.WORK_DEFAULT,
-    periodFrom: from, periodTo: to, price, basePrice: price, priceRules: prices.rules, contracts, points, signers: actSavedSigners(db), customer, contractor,
+    periodFrom: from, periodTo: to, price, basePrice: price, priceRules: prices.rules, contracts, points, signers, customer, primarySigner, defaultSignerId, contractor,
     dsSource: dsUp ? { id: dsUp.id, name: dsUp.file.name, number: dsUp.number, date: dsUp.date } : null,
     uploaded: up ? { id: up.id, name: up.file.name, date: up.date, contractNo: up.contractNo, contractDate: up.contractDate, dsNo: up.dsNo, dsDate: up.dsDate, contractorKind: up.contractorKind } : null };
 }
@@ -3734,13 +3741,20 @@ async function apiInner(req, res, url) {
   if (p[1] === 'act-signers') {
     if (!HEAD(user)) return fail(res, 403, 'Подписантов актов ведёт руководитель или администратор');
     const meta = db.meta = db.meta || {}, L = Array.isArray(meta.actSigners) ? meta.actSigners : [];
-    if (m === 'GET') return send(res, 200, { list: actSavedSigners(db) });
+    if (m === 'GET') return send(res, 200, { list: actSavedSigners(db), defaultSignerId: actDefaultSignerId(db) });
+    if (p[2] === 'default' && (m === 'PUT' || m === 'POST')) {
+      const b = await readJsonBody(req) || {}, want = String(b.id || '').trim();
+      if (want && want !== 'default') { if (!L.some(e => e && e.id === want)) return fail(res, 404, 'Подписант не найден — обновите страницу'); meta.actDefaultSigner = want; }
+      else delete meta.actDefaultSigner;
+      meta.actSigners = L; saveDb();
+      return send(res, 200, { ok: true, defaultSignerId: actDefaultSignerId(db), list: actSavedSigners(db), rev: db.rev });
+    }
     if (m === 'POST') {
       if (L.length >= 50) return fail(res, 400, 'Слишком много подписантов');
       const f = actSignerFields(await readJsonBody(req));
       if (!f.rep || !f.basis || !f.position || !f.signer) return fail(res, 400, 'Заполните представителя в родительном падеже, основание, должность и подпись');
       const x = { id: newId(), ...f, at: new Date().toISOString(), by: user.id }; L.push(x); meta.actSigners = L; saveDb();
-      return send(res, 200, { ok: true, item: x, list: actSavedSigners(db), rev: db.rev });
+      return send(res, 200, { ok: true, item: x, list: actSavedSigners(db), defaultSignerId: actDefaultSignerId(db), rev: db.rev });
     }
     const x = p[2] && L.find(e => e && e.id === p[2]);
     if (!x) return fail(res, 404, 'Подписант не найден — обновите страницу');
@@ -3748,9 +3762,9 @@ async function apiInner(req, res, url) {
       const f = actSignerFields(await readJsonBody(req));
       if (!f.rep || !f.basis || !f.position || !f.signer) return fail(res, 400, 'Заполните представителя в родительном падеже, основание, должность и подпись');
       Object.assign(x, f, { upd: new Date().toISOString(), updBy: user.id }); meta.actSigners = L; saveDb();
-      return send(res, 200, { ok: true, item: x, list: actSavedSigners(db), rev: db.rev });
+      return send(res, 200, { ok: true, item: x, list: actSavedSigners(db), defaultSignerId: actDefaultSignerId(db), rev: db.rev });
     }
-    if (m === 'DELETE') { meta.actSigners = L.filter(e => e !== x); saveDb(); return send(res, 200, { ok: true, list: actSavedSigners(db), rev: db.rev }); }
+    if (m === 'DELETE') { meta.actSigners = L.filter(e => e !== x); if (meta.actDefaultSigner === x.id) delete meta.actDefaultSigner; saveDb(); return send(res, 200, { ok: true, list: actSavedSigners(db), defaultSignerId: actDefaultSignerId(db), rev: db.rev }); }
     return fail(res, 405, 'Метод не поддерживается');
   }
   /* «Накладная на отпуск материалов на сторону» (форма М-15) — to a contractor of «Контрагенты» for a work */
