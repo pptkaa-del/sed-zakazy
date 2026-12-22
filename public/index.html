@@ -170,6 +170,8 @@ main{padding-block:20px 48px}
 .files li>a,.files li>span:first-child{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}.files li>small{flex:0 1 auto;min-width:0;overflow-wrap:anywhere}
 .files a{overflow-wrap:anywhere;min-width:0;flex:1}
 .files small{color:var(--ink-2);white-space:nowrap}
+.kds{flex:1 1 100%;width:100%;margin:0 0 0 14px;padding:2px 0 2px 10px;border-left:2px solid var(--rule);display:flex;flex-direction:column;gap:5px;font-size:13px}
+.kds-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.kds-row>a{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}.kds-row>.bad-t{font-size:12px}
 
 .tscroll{overflow-x:auto;border:1px solid var(--rule-2);border-radius:8px}
 table.comp{border-collapse:collapse;width:100%;min-width:640px;font-size:14px}
@@ -3879,6 +3881,33 @@ function parseActMetaText(raw){
   if (last >= 0) { const mi = /ИНН\s*:?\s*(\d{10,12})(?!\d)/.exec(t.slice(last)); if (mi) meta.contractorInn = mi[1]; }
   return meta;
 }
+/* загруженное дополнительное соглашение: номер и дата (договор — для сверки) */
+function parseDsMetaText(raw){
+  const t = String(raw || '').replace(/\x07/g, '\n').replace(/\r/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ' ').replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n');
+  const one = t.replace(/\n+/g, ' '), out = {};
+  let m = /(?:Дополнительн[А-Яа-яЁё]*\s+соглашени[А-Яа-яЁё]*|ДС)\s*(?:№|N(?:o\.?)?|#)?\s*:?\s*([0-9A-Za-zА-Яа-яЁё][0-9A-Za-zА-Яа-яЁё\/._-]*)/i.exec(one);
+  if (m && /\d/.test(m[1]) && !/^от$/i.test(m[1])) out.number = m[1].replace(/[.,;:]+$/, '');
+  if (!out.number) { m = /(?:Дополнительн[А-Яа-яЁё]*\s+соглашени[А-Яа-яЁё]*|ДС|Соглашение)\s*(?:№|N(?:o\.?)?|#)\s*:?\s*([0-9A-Za-zА-Яа-яЁё\/._-]*\d[0-9A-Za-zА-Яа-яЁё\/._-]*)/i.exec(t); if (m) out.number = m[1].replace(/[.,;:]+$/, ''); }
+  let md = /[«"]\s*(\d{1,2})\s*[»"]\s+([А-Яа-яЁё]+)\s+(\d{4})\s*г\.?/i.exec(t);
+  if (!md) {
+    const dm = /(?:Дополнительн[А-Яа-яЁё]*\s+соглашени[А-Яа-яЁё]*|ДС|Соглашение)\s*(?:№|N(?:o\.?)?|#)?\s*:?\s*[0-9A-Za-zА-Яа-яЁё\/._-]*\d[0-9A-Za-zА-Яа-яЁё\/._-]*\s*(?:от\s*)?(\d{1,2})\.(\d{1,2})\.(\d{4})/i.exec(one.slice(0, 1500));
+    if (dm) md = dm;
+  }
+  if (md) { const d = actUploadDate(md[1], md[2], md[3]); if (d) out.date = d; }
+  const mc = /к\s+Договору\s*№\s*([^\s,;]+)\s+от\s+(\d{1,2})\.(\d{1,2})\.(\d{4})/i.exec(one);
+  if (mc) { out.contractNo = mc[1].replace(/[.,;:]+$/, ''); out.contractDate = actUploadDate(mc[2], mc[3], mc[4]); }
+  return out;
+}
+async function dsFileText(file){
+  const ext = (String(file.name || '').split('.').pop() || '').toLowerCase(), type = String(file.type || '');
+  if (ext === 'pdf' || /pdf/i.test(type)) return pdfText(file);
+  return actFileText(file);
+}
+/* дополнительное соглашение, приложенное к договору в карточке контрагента */
+function contractDsHtml(c, k){
+  const L = (Array.isArray(k.ds) ? k.ds : []).filter(d => d && d.file && d.file.id); if (!L.length) return '';
+  return `<div class="kds">${L.map(d => `<div class="kds-row">📎 <a href="${esc(fileUrl(d.file))}" target="_blank" rel="noopener">ДС${d.number ? ' № ' + esc(d.number) : ''}${d.date ? ' от ' + fmtD(d.date) : ''} — ${esc(d.file.name)}</a>${d.number && d.date ? '' : ' <span class="bad-t">номер/дата не распознаны — введите в форме акта</span>'}${canEdit() ? armBtn('kds:' + d.id, '✕', 'contractDsDel', c.id + '|' + k.id + '|' + d.id, 'icon', 'Убрать доп. соглашение') : ''}</div>`).join('')}</div>`;
+}
 function cpActsBox(c){
   if (!HEADish() || !isCtr(c)) return '';
   const D = cpDonePts(c), ready = D.filter(x => String(x.pl.addr || '').trim()).length;
@@ -3930,6 +3959,11 @@ document.addEventListener('change', e => {
     if ($('act-from') && k.date) $('act-from').value = k.date;
     if (k.date && $('act-to')?.value && $('act-to').value < k.date) $('act-to').value = k.date;
     if (k.date && $('act-date')?.value && $('act-date').value < k.date) { $('act-date').value = k.date; if ($('act-to')) $('act-to').value = k.date; }
+    if ($('act-dsno') || $('act-dsdate')) {
+      const ds = (Array.isArray(k.ds) ? k.ds : []).slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.at || '').localeCompare(String(a.at || '')))[0];
+      if ($('act-dsno')) $('act-dsno').value = ds && ds.number ? ds.number : '';
+      if ($('act-dsdate')) $('act-dsdate').value = ds && ds.date ? ds.date : '';
+    }
     return;
   }
   if (t.id === 'act-all') { document.querySelectorAll('#drawer .act-pt:not(:disabled)').forEach(x => { x.checked = t.checked; }); actSyncPrices(); return; }
@@ -3997,7 +4031,7 @@ function cpDetail(c){
   <section class="card"><div class="ch"><h3>🏢 Реквизиты</h3><div class="row-g"><button class="btn sm" data-act="reqCopy" data-id="${c.id}">📋 Скопировать</button><button class="btn sm" data-act="editCp" data-id="${c.id}">Изменить</button></div></div>
     ${reqView(cpReq(c)) || '<p class="dim" style="margin:0">Реквизиты не заполнены — «Изменить» → «Реквизиты».</p>'}</section>
   <section class="card"><div class="ch"><h3>Договоры <span class="dim">${ks.length||''}</span></h3><button class="btn sm primary" data-act="newContract" data-id="${c.id}">+ Договор</button></div>
-    ${ks.length ? `<ul class="files">${ks.map(k => `<li>${k.file ? `<a href="${esc(fileUrl(k.file))}" target="_blank" rel="noopener">` : '<span style="flex:1">'}Договор № ${esc(k.number || 'б/н')}${k.date ? ' от ' + fmtD(k.date) : ''}${k.file ? '</a>' : '</span>'}<small>${esc([k.subject, k.file && k.file.name, k.file && fmtSize(k.file.size)].filter(Boolean).join(' · '))}</small><select class="in sm kjob" data-kjob="${c.id}|${k.id}" aria-label="Работа договора" title="К какой работе относится договор"><option value="">— не к работе —</option>${S.jobs.filter(j => j.status !== 'done' || j.id === k.jobId).slice().sort((a, b) => a.title.localeCompare(b.title, 'ru')).map(j => `<option value="${j.id}" ${k.jobId === j.id ? 'selected' : ''}>📁 ${esc(j.title)}</option>`).join('')}</select>${isCtr(c) ? kPaidChip(c, k) : ''}${armBtn('k:'+k.id,'✕','delContract',c.id+'|'+k.id,'icon')}${isCtr(c) ? kTree(c, k) : ''}</li>`).join('')}</ul>` : '<p class="dim" style="margin:0">Договоры не загружены.</p>'}
+    ${ks.length ? `<ul class="files">${ks.map(k => `<li>${k.file ? `<a href="${esc(fileUrl(k.file))}" target="_blank" rel="noopener">` : '<span style="flex:1">'}Договор № ${esc(k.number || 'б/н')}${k.date ? ' от ' + fmtD(k.date) : ''}${k.file ? '</a>' : '</span>'}<small>${esc([k.subject, k.file && k.file.name, k.file && fmtSize(k.file.size)].filter(Boolean).join(' · '))}</small><select class="in sm kjob" data-kjob="${c.id}|${k.id}" aria-label="Работа договора" title="К какой работе относится договор"><option value="">— не к работе —</option>${S.jobs.filter(j => j.status !== 'done' || j.id === k.jobId).slice().sort((a, b) => a.title.localeCompare(b.title, 'ru')).map(j => `<option value="${j.id}" ${k.jobId === j.id ? 'selected' : ''}>📁 ${esc(j.title)}</option>`).join('')}</select>${isCtr(c) ? kPaidChip(c, k) : ''}${canEdit() ? `<label class="btn sm" title="Загрузить дополнительное соглашение к договору (.doc, .docx, .pdf)">📎 + ДС<input type="file" data-up="contractDs" data-id="${esc(c.id)}|${esc(k.id)}" accept=".doc,.docx,.pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf" hidden></label>` : ''}${armBtn('k:'+k.id,'✕','delContract',c.id+'|'+k.id,'icon')}${isCtr(c) ? kTree(c, k) : ''}${contractDsHtml(c, k)}</li>`).join('')}</ul>` : '<p class="dim" style="margin:0">Договоры не загружены.</p>'}
   </section>
   ${cpM15Box(c)}
   ${cpActsBox(c)}
@@ -12279,15 +12313,17 @@ function renderDrawer(){
     const newKind = ['dog', 'ds', 'ipdog', 'ipds'].includes(routeKind);
     const title = docKind === 'ds' ? `Акт выполненных работ · к дополнительному соглашению (${kind === 'ip' ? 'ИП' : 'НПД'})` : newKind ? `Акт выполненных работ · к договору (${kind === 'ip' ? 'ИП' : 'НПД'})` : kind === 'sz' ? 'Акт выполненных работ · самозанятый (СЗ)' : 'Акт выполненных работ · индивидуальный предприниматель (ИП)';
     const upNote = A.uploaded && A.uploaded.name ? `<p class="hint" style="margin:0">Дата и договор подставлены из загруженного акта «${esc(A.uploaded.name)}». Проверьте поля — их можно поправить.</p>` : newKind ? '<p class="hint" style="margin:0">Загруженный акт для этого типа не найден — укажите дату и договор в полях ниже.</p>' : '';
+    const dsNote = A.dsSource && A.dsSource.name ? `<p class="hint" style="margin:0">Номер и дата ДС подставлены из загруженного доп. соглашения «${esc(A.dsSource.name)}». Проверьте поля — их можно поправить.</p>` : '';
     const pts = Array.isArray(A.points) ? A.points : [], ready = pts.filter(p => p.addr).length, cs = Array.isArray(A.contracts) ? A.contracts : [], C = A.customer || {}, P = A.contractor || {};
     const baseVal = Number(A.basePrice ?? A.price ?? 692) || 692, rules = (Array.isArray(A.priceRules) ? A.priceRules : []).filter(r => r && r.from && Number(r.price) > 0), initSum = pts.filter(p => p.addr).reduce((a, p) => a + (Number(p.price) || baseVal), 0);
     const ptRows = pts.map(p => `<tr><td style="width:34px"><input type="checkbox" class="act-pt" value="${esc(p.key)}" ${p.addr ? 'checked' : 'disabled'} aria-label="Точка ${esc(p.no || '')}" style="width:18px;height:18px"></td><td class="mono nowrap">${esc(p.no || '—')}</td><td>${p.addr ? esc(p.addr) : '<span class="bad-t">адрес не указан в работе</span>'}</td><td class="r mono nowrap act-pt-price" data-done="${esc(p.doneDay || '')}">${Number(p.price) > 0 ? money(Number(p.price)) : '—'}</td><td>${esc(p.job || '')}<small class="dim" style="display:block">${esc(p.doneDay ? fmtD(p.doneDay) : '')}${p.notWorking ? ' · не работает' : ''}</small></td></tr>`).join('');
     D.innerHTML = dh(title) + `<div class="d-body actform">
       <p class="hint" style="margin:0">Данные подставятся из карточки подрядчика, договора и сделанных точек. Проверьте их и скачайте готовый акт в Word (.docx).</p>
       ${upNote}
+      ${dsNote}
       <div class="form">
         <label class="wide">Договор<select class="in" id="act-contract"><option value="">— ввести номер и дату вручную —</option>${cs.map(k => `<option value="${esc(k.id)}" ${k.id === A.contractId ? 'selected' : ''}>${esc('№ ' + (k.number || 'б/н') + (k.date ? ' от ' + fmtD(k.date) : '') + (k.subject ? ' — ' + k.subject : ''))}</option>`).join('')}</select>${cs.length ? '' : '<small class="dim">В карточке контрагента договоров нет — впишите номер и дату ниже.</small>'}</label>
-        ${docKind === 'ds' ? `<label>Номер доп. соглашения<input class="in mono" id="act-dsno" value="${esc(A.dsNo || '')}" autocomplete="off"></label><label>Дата доп. соглашения<input class="in" type="date" id="act-dsdate" value="${esc(A.dsDate || '')}"></label>` : ''}
+        ${docKind === 'ds' ? `<label>Номер доп. соглашения<input class="in mono" id="act-dsno" value="${esc(A.dsNo || '')}" autocomplete="off"></label><label>Дата доп. соглашения<input class="in" type="date" id="act-dsdate" value="${esc(A.dsDate || '')}"></label><div class="wide"><small class="dim">Доп. соглашение загружается в разделе «Договоры» рядом с нужным договором — номер и дата подставятся автоматически.</small></div>` : ''}
         <label>Дата акта<input class="in" type="date" id="act-date" value="${esc(A.date || today())}"></label>
         <label>Город<input class="in" id="act-city" value="${esc(A.city || 'Москва')}"></label>
         <label>Номер договора<input class="in mono" id="act-cno" value="${esc(A.contractNo || '')}" autocomplete="off"></label>
@@ -13656,6 +13692,11 @@ async function act(el){
       const next = (Array.isArray(c.actDocs) ? c.actDocs : []).filter(x => x.id !== did);
       await guard(upd('counterparties', cid, { actDocs: next })); render(); return toast('Загруженный акт убран');
     }
+    case 'contractDsDel': {
+      if (!HEADish()) return; const [cid, kid, did] = String(id || '').split('|'), c = cpOf(cid); if (!c) return;
+      const contracts = (c.contracts || []).map(k => k.id === kid ? { ...k, ds: (Array.isArray(k.ds) ? k.ds : []).filter(d => d.id !== did) } : k);
+      await guard(upd('counterparties', cid, { contracts })); render(); return toast('Доп. соглашение убрано');
+    }
     case 'actRuleAdd': { const box = $('act-rules'); if (!box) return; if (box.querySelectorAll('.act-rule').length >= 20) return toast('Слишком много изменений стоимости'); box.insertAdjacentHTML('beforeend', actRuleHtml()); return; }
     case 'actRuleDel': { el.closest('.act-rule')?.remove(); actSyncPrices(); return; }
     case 'actSignerSave': {
@@ -14680,6 +14721,16 @@ document.addEventListener('change', async e => {
     const keep = reqKeep();
     try { await uploadMany(files, 'reqFiles'); } catch(e) { toast(errText(e)); }
     renderDrawer(); reqRestore(keep); return; }
+  if (t.dataset.up === 'contractDs') { if (!canEdit()) return; const files = [...t.files]; t.value = ''; if (!files.length) return; const [cid, kid] = String(t.dataset.id || '').split('|'), c = cpOf(cid), k = (c && c.contracts || []).find(x => x.id === kid); if (!k) return;
+    try { const add = [];
+      for (const fl of files) { toast(`Загружаем и читаем «${fl.name}»…`); let meta = {}; try { meta = parseDsMetaText(await dsFileText(fl)); } catch(e) { toast(`${fl.name}: ${errText(e)}`); }
+        const u = await upload(fl); add.push({ id: uid(), file: { id: u.id, name: u.name, type: fl.type || u.type || '', size: fl.size || u.size, at: u.at }, ...meta, at: new Date().toISOString() }); }
+      const contracts = (Array.isArray(c.contracts) ? c.contracts : []).map(x => x.id === kid ? { ...x, ds: [...(Array.isArray(x.ds) ? x.ds : []), ...add].slice(-20) } : x);
+      await upd('counterparties', cid, { contracts }); render();
+      const good = add.filter(x => x.number && x.date);
+      toast(add.length === 1 ? `Доп. соглашение загружено: ${good.length ? 'номер и дата распознаны' : 'номер/дата не распознаны — введите в форме акта'}` : `Загружено доп. соглашений: ${add.length}${good.length < add.length ? ` · номер и дата распознаны у ${good.length}` : ''}`);
+    } catch(e) { toast(errText(e)); }
+    return; }
   if (t.dataset.up === 'cpActFile') { const files = [...t.files]; t.value = ''; if (!files.length) return; const cid = t.dataset.id, c = cpOf(cid); if (!c) return;
     try { const add = [];
       for (const fl of files) { toast(`Загружаем и читаем «${fl.name}»…`); let meta; try { meta = parseActMetaText(await actFileText(fl)); } catch(e) { toast(`${fl.name}: ${errText(e)}`); continue; }
