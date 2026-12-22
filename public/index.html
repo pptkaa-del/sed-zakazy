@@ -1608,6 +1608,10 @@ body:has(#w98bar:not([hidden])) #gmView.gmfull{bottom:30px}
 .gm-cstats{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:3px 10px;max-height:130px;overflow:auto}
 .gm-cstats li{display:flex;align-items:center;gap:6px;min-width:0}.gm-cstats i{flex:none;width:11px;height:11px;border-radius:50%;box-shadow:0 0 0 1px var(--rule)}
 .gm-cstats span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gm-cstats b{font-weight:600;font-variant-numeric:tabular-nums}
+.gm-cstats button{display:flex;align-items:center;gap:6px;min-width:0;width:100%;padding:2px 3px;margin:-2px 0;border:0;border-radius:5px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.gm-cstats button:hover{background:rgba(0,0,0,.06)}.gm-cstats button:focus-visible{outline:2px solid #1a73e8;outline-offset:1px}
+.gm-cstats button.off{opacity:.55}.gm-cstats button.off span{text-decoration:line-through}.gm-cstats button.off i{filter:grayscale(.7)}
+.gm-cstats-hint,.gm-colorfilter{margin-top:-1px}
 .gm-body{flex:1;overflow:auto;min-height:0}
 .gm-layer{border-bottom:1px solid var(--rule);padding:6px 0}.gm-layer.act{box-shadow:inset 4px 0 0 #1a73e8}
 .gm-lh{display:flex;align-items:center;gap:6px;padding:2px 8px 2px 14px}.gm-lh .gm-ln{flex:1;min-width:0;text-align:left;font-weight:600;color:var(--ink);text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -8506,20 +8510,47 @@ function gmGroups(m, l){ if (!l.by) return null; const vals = []; (m.feats || []
 function gmColor(m, f, G){ const l = gmLayer(m, f.l); if (l?.by && G) { const v = l.by === '__name' ? f.n : (f.a || {})[l.by] ?? ''; return G.get(v) || '#757575'; } return f.c || (f.t === 'pt' ? '#db4437' : '#4285f4'); }
 const GM_COLOR_NAMES = { '#db4437': 'Красный', '#f4511e': 'Оранжевый', '#f6bf26': 'Жёлтый', '#0f9d58': 'Зелёный', '#009688': 'Бирюзовый', '#4285f4': 'Синий', '#3f51b5': 'Индиго', '#9c27b0': 'Фиолетовый', '#e91e63': 'Розовый', '#795548': 'Коричневый', '#757575': 'Серый', '#000000': 'Чёрный' };
 const gmColorName = c => { const k = String(c || '').toLowerCase(); return GM_COLOR_NAMES[k] || (k ? k.toUpperCase() : 'Без цвета'); };
+/* фильтр по цветам: скрытые цвета храним отдельно для каждой карты; настройка не меняет саму карту */
+const gmHideColors = new Map();
+const gmHiddenColors = m => gmHideColors.get(m?.id) || new Set();
+const gmIsColorHidden = (m, c) => gmHiddenColors(m).has(String(c || '#db4437').toLowerCase());
+function gmToggleColor(m, color){
+  const c = String(color || '').toLowerCase(); if (!m || !c) return false;
+  let s = gmHideColors.get(m.id); if (!s) { s = new Set(); gmHideColors.set(m.id, s); }
+  if (s.has(c)) s.delete(c); else s.add(c);
+  const now = s.has(c); if (!s.size) gmHideColors.delete(m.id); return now;
+}
+/* виден ли объект: слой включён, а метка не скрыта фильтром по цвету */
+function gmFeatShown(m, f, cache){
+  const l = gmLayer(m, f.l); if (!l || !l.on) return false;
+  if (f.t !== 'pt') return true;
+  if (!cache) cache = new Map();
+  let G = cache.get(l.id); if (G === undefined) { G = gmGroups(m, l); cache.set(l.id, G); }
+  return !gmIsColorHidden(m, gmColor(m, f, G));
+}
 /* сколько видимых меток каждого цвета на карте (цвет — тот, что реально показан, с учётом стиля слоя по столбцу) */
 function gmPointColorStats(m){
-  const groups = new Map(), cache = new Map(); let total = 0, hidden = 0;
-  for (const f of (m?.feats || [])) { if (f.t !== 'pt') continue; total++; const l = gmLayer(m, f.l); if (!l || !l.on) { hidden++; continue; } let G = cache.get(l.id); if (G === undefined) { G = gmGroups(m, l); cache.set(l.id, G); }
-    const c = String(gmColor(m, f, G) || '#db4437').toLowerCase(), g = groups.get(c) || { color: c, count: 0 }; g.count++; groups.set(c, g); }
+  const groups = new Map(), cache = new Map(), off = gmHiddenColors(m), allColors = new Set(); let total = 0, hidden = 0, hiddenColor = 0;
+  for (const f of (m?.feats || [])) { if (f.t !== 'pt') continue; total++; const l = gmLayer(m, f.l); if (!l) { hidden++; continue; } let G = cache.get(l.id); if (G === undefined) { G = gmGroups(m, l); cache.set(l.id, G); }
+    const c = String(gmColor(m, f, G) || '#db4437').toLowerCase(); allColors.add(c);
+    if (!l.on) { hidden++; continue; }
+    const g = groups.get(c) || { color: c, count: 0 }; g.count++; groups.set(c, g); }
+  const hiddenColors = new Set();
+  for (const c of [...off]) { if (!allColors.has(c)) off.delete(c); else if (groups.has(c)) hiddenColors.add(c); }
+  if (!off.size) gmHideColors.delete(m?.id);
+  for (const c of hiddenColors) hiddenColor += groups.get(c).count;
   const ord = new Map(GM_COLORS.map((c, i) => [c.toLowerCase(), i]));
   const list = [...groups.values()].sort((a, b) => (ord.has(a.color) ? ord.get(a.color) : GM_COLORS.length) - (ord.has(b.color) ? ord.get(b.color) : GM_COLORS.length) || b.count - a.count || a.color.localeCompare(b.color));
-  return { total, visible: total - hidden, hidden, groups: list };
+  return { total, visible: total - hidden - hiddenColor, hidden, hiddenColor, hiddenColors, groups: list };
 }
 function gmColorSummaryHtml(m){
   const S = gmPointColorStats(m); if (!S.total) return '';
-  return `<div class="gm-colorstats" id="gmColorStats"><div class="gm-colorstats-h"><b>Точки на карте</b><span class="dim">${S.hidden ? `видимых ${S.visible} из ${S.total}` : `всего ${S.total}`}</span></div>
-    ${S.visible ? `<ul class="gm-cstats">${S.groups.map(g => `<li title="${esc(gmColorName(g.color))}: ${g.count}"><i style="background:${g.color}"></i><span>${esc(gmColorName(g.color))}</span><b>${g.count}</b></li>`).join('')}</ul>` : '<small class="dim">Видимых точек нет</small>'}
-    ${S.hidden ? `<small class="dim">Скрыто на выключенных слоях: ${S.hidden}</small>` : ''}</div>`;
+  const filterActive = gmHiddenColors(m).size > 0, rows = S.groups.map(g => { const off = S.hiddenColors.has(g.color); return `<li><button type="button" class="gm-cstat${off ? ' off' : ''}" data-act="gmColorHide" data-id="${esc(g.color)}" aria-pressed="${!off}" title="${off ? 'Показать' : 'Скрыть'} точки цвета «${esc(gmColorName(g.color))}» (${g.count})"><i style="background:${g.color}"></i><span>${esc(gmColorName(g.color))}</span><b>${g.count}</b></button></li>`; }).join('');
+  return `<div class="gm-colorstats" id="gmColorStats"><div class="gm-colorstats-h"><b>Точки на карте</b><span class="dim">${S.hidden || S.hiddenColor ? `видимых ${S.visible} из ${S.total}` : `всего ${S.total}`}</span></div>
+    ${S.groups.length ? `<ul class="gm-cstats">${rows}</ul>` : '<small class="dim">Видимых точек нет</small>'}
+    ${S.groups.length && !filterActive ? '<small class="dim gm-cstats-hint">Нажмите на цвет, чтобы скрыть точки этого цвета</small>' : ''}
+    ${S.hidden ? `<small class="dim">Скрыто на выключенных слоях: ${S.hidden}</small>` : ''}
+    ${filterActive ? `<small class="dim gm-colorfilter">Фильтр по цвету${S.hiddenColor ? `: скрыто ${S.hiddenColor}` : ''} · <button type="button" class="linkish" data-act="gmColorShowAll">Показать все</button></small>` : ''}</div>`;
 }
 /* исполнитель точки на карте: id сотрудника или «cp:<id>» подрядчика; дублируется текстом в атрибуте «Исполнитель» для таблицы и экспорта */
 const gmAsgPlain = id => { const s = String(id || ''); if (!s) return ''; return s.startsWith('cp:') ? cpName(s.slice(3)) : (STAFF.find(u => u.id === s)?.name || who(s)); };
@@ -8644,8 +8675,8 @@ function gmSetBase(k){
 }
 const gmPad = () => phoneLayout() ? { paddingTopLeft: [20, 120], paddingBottomRight: [20, gmAnySel() ? Math.round(innerHeight * .6) : 20] } : { paddingTopLeft: [ui.gmLeftOff ? 20 : 370, 70], paddingBottomRight: [gmAnySel() ? 350 : 20, 30] };
 function gmFit(m){
-  if (!gmMap) return; const pts = [];
-  (m.feats || []).forEach(f => { if (!gmLayer(m, f.l)?.on) return; if (f.t === 'pt' || f.t === 'ci') pts.push(f.g); else f.g.forEach(p => pts.push(p)); });
+  if (!gmMap) return; const pts = [], gc = new Map();
+  (m.feats || []).forEach(f => { if (!gmFeatShown(m, f, gc)) return; if (f.t === 'pt' || f.t === 'ci') pts.push(f.g); else f.g.forEach(p => pts.push(p)); });
   if (pts.length) gmMap.fitBounds(L.latLngBounds(pts).pad(0.15), { maxZoom: 16, ...gmPad() });
   else if (m.view) gmMap.setView([m.view.lat, m.view.lng], m.view.z);
 }
@@ -8655,11 +8686,13 @@ function gmSync(){
   const m = gmCur(); if (!m) return;
   gmRouteCheck();
   const many = m.feats.filter(f => f.t === 'pt').length > 400;
+  const offColors = gmHiddenColors(m);
   for (const l of m.layers) {
     const g = L.featureGroup(); gmLayers.set(l.id, g); if (l.on) g.addTo(gmMap);
     const G = gmGroups(m, l);
     for (const f of m.feats) { if (f.l !== l.id) continue;
       const c = gmColor(m, f, G), sel = gmIsSel(f.id); let o;
+      if (f.t === 'pt' && offColors.has(String(c || '#db4437').toLowerCase())) continue;
       if (f.t === 'pt') o = many && !f.i && !sel ? L.circleMarker(f.g, { radius: 6, color: '#fff', weight: 1.5, fillColor: c, fillOpacity: 1 })
         : L.marker(f.g, { icon: L.divIcon({ className: 'gm-pin' + (sel ? ' sel' : ''), html: `<span style="--c:${c}">${f.i ? `<i>${esc(f.i)}</i>` : ''}</span>`, iconSize: [26, 34], iconAnchor: [13, 32] }), keyboard: false });
       else if (f.t === 'ln') o = L.polyline(f.g, { color: c, weight: (f.w || 3) + (sel ? 2 : 0), opacity: .95 });
@@ -8675,7 +8708,7 @@ function gmSync(){
 }
 /* вершины выбранного объекта: тянуть — двигать, «+» между вершинами — добавить, двойной щелчок / долгое нажатие — удалить вершину */
 function gmEditHandles(){
-  gmHandles.clearLayers(); const m = gmCur(), f = m && gmFeat(m, ui.gmSel); if (!f || !gmEd() || gmDraw || ui.gmMode === 'sellasso' || !gmLayer(m, f.l)?.on) return;
+  gmHandles.clearLayers(); const m = gmCur(), f = m && gmFeat(m, ui.gmSel); if (!f || !gmEd() || gmDraw || ui.gmMode === 'sellasso' || !gmFeatShown(m, f)) return;
   const o = gmObjs.get(f.id), vx = cls => L.divIcon({ className: 'gm-vx ' + cls, iconSize: [14, 14], iconAnchor: [7, 7] });
   const done = () => { gmChanged(m, { keepInfo: true }); gmPaintMeasure(f); };
   if (f.t === 'pt') { if (!o.dragging) return; o.dragging.enable(); o.on('dragstart', () => gmPush(m)); o.on('dragend', () => { f.g = gmLL(o.getLatLng()); done(); }); return; }
@@ -8696,9 +8729,15 @@ function gmEditHandles(){
     h.on('dragstart', () => { gmPush(m); pts.splice(i + 1, 0, h.getLatLng()); ins = true; }); h.on('drag', () => { if (ins) { pts[i + 1] = h.getLatLng(); o.setLatLngs(pts); } }); h.on('dragend', () => { f.g = pts.map(gmLL); done(); }); }
 }
 function gmSelect(id, fly){
-  const m = gmCur(); if (!m) return; gmSetSel(id ? [id] : []); ui.gmInfoMode = null; gmSync(); gmPaintInfo(); gmPaintLeft(true);
-  const f = id && gmFeat(m, id); if (f && fly) { const o = gmObjs.get(id); if (!gmLayer(m, f.l)?.on) { gmLayer(m, f.l).on = true; gmQueue(m); gmSync(); }
-    if (f.t === 'pt') gmMap.setView(f.g, Math.max(gmMap.getZoom(), 16)); else if (o) gmMap.fitBounds(o.getBounds(), { maxZoom: 18, ...gmPad() }); }
+  const m = gmCur(); if (!m) return; gmSetSel(id ? [id] : []); ui.gmInfoMode = null;
+  const f = id && gmFeat(m, id);
+  if (f && fly) {
+    const l = gmLayer(m, f.l);
+    if (l && !l.on) { l.on = true; gmQueue(m); }
+    if (f.t === 'pt' && l) { const c = String(gmColor(m, f, gmGroups(m, l)) || '#db4437').toLowerCase(); if (gmIsColorHidden(m, c)) { gmToggleColor(m, c); toast(`${gmColorName(c)}: точки снова показаны`); } }
+  }
+  gmSync(); gmPaintInfo(); gmPaintLeft(true);
+  if (f && fly) { const o = gmObjs.get(id); if (f.t === 'pt') gmMap.setView(f.g, Math.max(gmMap.getZoom(), 16)); else if (o) gmMap.fitBounds(o.getBounds(), { maxZoom: 18, ...gmPad() }); }
 }
 /* ---------- рисование ---------- */
 function gmSetMode(k){
@@ -8760,7 +8799,7 @@ function gmAreaUp(ev){
   if (Math.abs(area2) / 2 < 24) { gmTemp.clearLayers(); return; }
   gmAreaClickBlock = Date.now() + 450;
   const add = !!(ev.ctrlKey || ev.metaKey || ev.shiftKey || g.add), xs = poly.map(p => p.x), ys = poly.map(p => p.y), minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
-  const ids = m.feats.filter(f => { if (f.t !== 'pt' || !gmLayer(m, f.l)?.on) return false; const p = gmMap.latLngToContainerPoint([f.g[0], f.g[1]]); return p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY && gmPointInPoly(p.x, p.y, poly); }).map(f => f.id);
+  const gc = new Map(), ids = m.feats.filter(f => { if (f.t !== 'pt' || !gmFeatShown(m, f, gc)) return false; const p = gmMap.latLngToContainerPoint([f.g[0], f.g[1]]); return p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY && gmPointInPoly(p.x, p.y, poly); }).map(f => f.id);
   const prev = add ? gmSelIds(m) : [];
   gmSetMode('hand');
   if (!ids.length) {
@@ -8920,20 +8959,22 @@ function gmPaintLeft(force){
   const routeBtn = ed && gmSelPoints(m).length >= 2 ? `<button class="btn sm${gmRoute ? ' ok' : ''}" data-act="gmRouteGo" ${gmRouteLoading ? 'disabled' : ''} title="Построить маршрут по выделенным меткам">${gmRouteLoading ? '⏳ Строим маршрут…' : (gmRoute ? '🧭 Перестроить маршрут' : '🧭 Построить маршрут')}</button>` : '';
   const ftxt = f => [f.n, f.d, ...Object.values(f.a || {})].join(' ').toLowerCase();
   let flt = (ui.gmQ || '').trim().toLowerCase(); if (flt && !m.feats.some(f => ftxt(f).includes(flt))) flt = '';   // an address being searched does not empty the list
+  const offColors = gmHiddenColors(m);
   const layers = m.layers.map(l => {
-    const F = m.feats.filter(f => f.l === l.id && (!flt || ftxt(f).includes(flt))), all = m.feats.filter(f => f.l === l.id).length, G = gmGroups(m, l), act = l.id === gmActive(m).id, open = !(ui.gmClosed || []).includes(l.id), MAX = 300;
+    const G = gmGroups(m, l), inLayer = m.feats.filter(f => f.l === l.id), colorOff = f => f.t === 'pt' && offColors.has(String(gmColor(m, f, G) || '#db4437').toLowerCase());
+    const F = inLayer.filter(f => !colorOff(f) && (!flt || ftxt(f).includes(flt))), all = inLayer.length, hiddenByColor = inLayer.filter(colorOff).length, act = l.id === gmActive(m).id, open = !(ui.gmClosed || []).includes(l.id), MAX = 300;
     const leg = G && G.size ? `<div class="gm-leg">${[...G].slice(0, 30).map(([v, c]) => `<span><i style="background:${c}"></i>${esc(v || '(пусто)')}</span>`).join('')}</div>` : '';
     return `<div class="gm-layer ${act ? 'act' : ''}">
       <div class="gm-lh"><input type="checkbox" data-gm="lon" data-id="${l.id}" ${l.on ? 'checked' : ''} title="Показать / скрыть слой" aria-label="Показать слой ${esc(l.name)}">
-        <button class="gm-ln linkish" data-act="gmLayerAct" data-id="${l.id}" title="${act ? 'Активный слой: новые объекты попадают сюда' : 'Сделать активным — новые объекты попадут сюда'}">${esc(l.name)}</button><small class="dim">${flt ? F.length + ' из ' : ''}${all}</small>
+        <button class="gm-ln linkish" data-act="gmLayerAct" data-id="${l.id}" title="${act ? 'Активный слой: новые объекты попадают сюда' : 'Сделать активным — новые объекты попадут сюда'}">${esc(l.name)}</button><small class="dim">${flt || hiddenByColor ? F.length + ' из ' : ''}${all}</small>
         <button class="gm-x" data-act="gmLayerTog" data-id="${l.id}" aria-label="Свернуть" title="${open ? 'Свернуть' : 'Развернуть'}">${open ? '▾' : '▸'}</button>
         ${ed || all ? `<button class="gm-x" data-act="gmLayerMenu" data-id="${l.id}" title="Действия со слоем" aria-label="Действия со слоем">⋮</button>` : ''}</div>
       ${ui.gmLMenu === l.id ? `<div class="gm-lmenu">${ed ? `<button class="linkish" data-act="gmLRen" data-id="${l.id}">✎ Переименовать</button>` : ''}<button class="linkish" data-act="gmLLab" data-id="${l.id}">🏷 ${l.labels ? 'Скрыть подписи' : 'Показывать подписи'}</button>
         ${ed ? `<label class="gm-by">🎨 Цвет: <select class="in" data-gm="lby" data-id="${l.id}"><option value="">свой у каждого объекта</option><option value="__name" ${l.by === '__name' ? 'selected' : ''}>по названию</option>${(l.cols || []).map(c => `<option value="${esc(c)}" ${l.by === c ? 'selected' : ''}>по столбцу «${esc(c)}»</option>`).join('')}</select></label>` : ''}
         <button class="linkish" data-act="gmTable" data-id="${l.id}">📋 Таблица данных</button><button class="linkish" data-act="gmZoomL" data-id="${l.id}">🔍 Показать слой целиком</button>
         ${ed && m.layers.length > 1 ? armBtn('gml:' + l.id, '🗑 Удалить слой' + (all ? ' и ' + all + ' объ.' : ''), 'gmLDel', l.id, 'linkish danger') : ''}</div>` : ''}
-      ${open ? leg + `<ul class="gm-fl">${F.slice(0, MAX).map(f => { const c = gmColor(m, f, G), on = gmIsSel(f.id), ai = f.t === 'pt' ? gmAsgInfo(f) : null; return `<li class="${on ? 'on' : ''}">${ed ? `<input type="checkbox" class="gm-selck" data-gm="sel" data-id="${esc(f.id)}" ${on ? 'checked' : ''} title="Выбрать для массового изменения" aria-label="Выбрать «${esc(f.n || GM_T[f.t])}»">` : ''}<button data-act="gmPick" data-id="${f.id}"><span class="gm-ico ${f.t}" style="--c:${c}">${f.t === 'pt' && f.i ? esc(f.i) : ''}</span><span class="gm-fn">${esc(f.n || GM_T[f.t])}</span>${ai && ai.label ? `<span class="gm-asg" title="Исполнитель: ${esc(ai.label)}">${esc(ai.label)}</span>` : ''}</button></li>`; }).join('')}${F.length > MAX ? `<li class="dim" style="padding:4px 8px">…и ещё ${F.length - MAX} — найдите поиском</li>` : ''}${!F.length ? `<li class="dim" style="padding:4px 8px;font-size:13px">${flt ? 'Ничего не найдено' : ed ? 'Пусто: рисуйте инструментами сверху или загрузите точки из таблицы' : 'Пусто'}</li>` : ''}</ul>` : ''}</div>`; }).join('');
-  el.innerHTML = head + `<div class="gm-acts">${ed ? '<button class="btn sm" data-act="gmLAdd">＋ Слой</button><button class="btn sm" data-act="gmImport">📥 Импорт из таблицы</button><button class="btn sm" data-act="gmSelAll" title="Выделить все видимые объекты (с учётом поиска)">☑ Выделить все</button>' + `<button class="btn sm${ui.gmMode === 'sellasso' ? ' primary' : ''}" data-act="gmMode" data-id="sellasso" title="Обвести область мышью: нарисуйте замкнутый контур вокруг меток">✏️ Обвести область</button>` + (gmAnySel() ? `<button class="btn sm" data-act="gmSelClear" title="Снять выделение">Снять выделение (${gmSelIds(m).length})</button>` : '') + routeBtn : ''}<button class="btn sm" data-act="gmExport" aria-expanded="${!!ui.gmExp}">📤 Экспорт</button></div>
+      ${open ? leg + `<ul class="gm-fl">${F.slice(0, MAX).map(f => { const c = gmColor(m, f, G), on = gmIsSel(f.id), ai = f.t === 'pt' ? gmAsgInfo(f) : null; return `<li class="${on ? 'on' : ''}">${ed ? `<input type="checkbox" class="gm-selck" data-gm="sel" data-id="${esc(f.id)}" ${on ? 'checked' : ''} title="Выбрать для массового изменения" aria-label="Выбрать «${esc(f.n || GM_T[f.t])}»">` : ''}<button data-act="gmPick" data-id="${f.id}"><span class="gm-ico ${f.t}" style="--c:${c}">${f.t === 'pt' && f.i ? esc(f.i) : ''}</span><span class="gm-fn">${esc(f.n || GM_T[f.t])}</span>${ai && ai.label ? `<span class="gm-asg" title="Исполнитель: ${esc(ai.label)}">${esc(ai.label)}</span>` : ''}</button></li>`; }).join('')}${F.length > MAX ? `<li class="dim" style="padding:4px 8px">…и ещё ${F.length - MAX} — найдите поиском</li>` : ''}${!F.length ? `<li class="dim" style="padding:4px 8px;font-size:13px">${flt ? 'Ничего не найдено' : hiddenByColor ? 'Все точки слоя скрыты фильтром по цвету' : ed ? 'Пусто: рисуйте инструментами сверху или загрузите точки из таблицы' : 'Пусто'}</li>` : ''}</ul>` : ''}</div>`; }).join('');
+  el.innerHTML = head + `<div class="gm-acts">${ed ? '<button class="btn sm" data-act="gmLAdd">＋ Слой</button><button class="btn sm" data-act="gmImport">📥 Импорт из таблицы</button><button class="btn sm" data-act="gmSelAll" title="Выделить все видимые объекты (с учётом поиска и фильтра по цветам)">☑ Выделить все</button>' + `<button class="btn sm${ui.gmMode === 'sellasso' ? ' primary' : ''}" data-act="gmMode" data-id="sellasso" title="Обвести область мышью: нарисуйте замкнутый контур вокруг меток">✏️ Обвести область</button>` + (gmAnySel() ? `<button class="btn sm" data-act="gmSelClear" title="Снять выделение">Снять выделение (${gmSelIds(m).length})</button>` : '') + routeBtn : ''}<button class="btn sm" data-act="gmExport" aria-expanded="${!!ui.gmExp}">📤 Экспорт</button></div>
     ${ed ? `<div class="gm-namepick"><input class="in" id="gm-names" value="${esc(ui.gmNames || '')}" placeholder="Названия точек через пробел" autocomplete="off" aria-label="Названия точек через пробел" title="Введите несколько названий точек через пробел или запятую. Названия из нескольких слов можно взять в кавычки."><button class="btn sm" data-act="gmSelNames" title="Выделить точки с этими названиями (текущее выделение заменится)">Выбрать</button></div>` : ''}
     ${gmAnySel() ? gmSelListHtml(m, false) : ''}
     ${gmRouteBoxHtml(m)}
@@ -8965,7 +9006,7 @@ function gmPaintBulkInfo(el, m, sel){
       ${shapes.length ? `<div class="gm-bulk-sec"><b>Линии и фигуры</b><label>Толщина <select class="in" data-gm="bw"><option value="">— не менять —</option>${[1, 2, 3, 4, 5, 6, 8, 10, 12].map(v => `<option value="${v}">${v} px</option>`).join('')}</select></label><label>Заливка (многоугольники и круги) <select class="in" data-gm="bo"><option value="">— не менять —</option>${[0, 10, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100].map(v => `<option value="${v}">${v} %</option>`).join('')}</select></label></div>` : ''}
       <div class="gm-bulk-sec"><b>Описание</b><textarea class="in" id="gm-b-desc" rows="2" placeholder="Текст описания">${esc(commonD)}</textarea><div class="row-g"><button class="btn sm" data-act="gmBulkDesc" data-id="set">Установить всем</button><button class="btn sm" data-act="gmBulkDesc" data-id="append">Дописать</button><button class="btn sm ghost" data-act="gmBulkDesc" data-id="clear">Очистить</button></div></div>
       ${cols.length ? `<div class="gm-bulk-sec"><b>Данные объектов</b><label>Столбец<select class="in" id="gm-b-attr">${cols.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}</select></label><div class="row-g" style="gap:6px"><input class="in" id="gm-b-aval" maxlength="1000" placeholder="Значение для всех" autocomplete="off"><button class="btn sm" data-act="gmBulkAttr" data-id="set">Установить</button><button class="btn sm ghost" data-act="gmBulkAttr" data-id="clear">Очистить</button></div></div>` : ''}
-      <div class="gm-bulk-sec"><b>Действия</b><div class="row-g">${pts.length >= 2 ? `<button class="btn sm primary" data-act="gmRouteGo" ${gmRouteLoading ? 'disabled' : ''}>${gmRouteLoading ? '⏳ Строим…' : (gmRoute ? '🧭 Перестроить маршрут' : '🧭 Маршрут по точкам')}</button>` : ''}<button class="btn sm" data-act="gmSelAll" title="Выделить все видимые объекты (с учётом поиска)">☑ Выделить все</button><button class="btn sm danger" data-act="gmSelDel">🗑 Удалить выбранные (${n})</button></div></div>` : ''}
+      <div class="gm-bulk-sec"><b>Действия</b><div class="row-g">${pts.length >= 2 ? `<button class="btn sm primary" data-act="gmRouteGo" ${gmRouteLoading ? 'disabled' : ''}>${gmRouteLoading ? '⏳ Строим…' : (gmRoute ? '🧭 Перестроить маршрут' : '🧭 Маршрут по точкам')}</button>` : ''}<button class="btn sm" data-act="gmSelAll" title="Выделить все видимые объекты (с учётом поиска и фильтра по цветам)">☑ Выделить все</button><button class="btn sm danger" data-act="gmSelDel">🗑 Удалить выбранные (${n})</button></div></div>` : ''}
     </div>`;
 }
 function gmPaintInfo(){
@@ -9225,6 +9266,17 @@ async function gmAct(a, id, el){
   const m = gmCur();
   switch (a) {
     case 'gmMode': return id === 'sellasso' && ui.gmMode === 'sellasso' ? gmSetMode('hand') : gmSetMode(id);
+    case 'gmColorHide': {
+      if (!m) return; const c = String(id || '').toLowerCase(); if (!c) return;
+      const off = gmToggleColor(m, c);
+      gmSync(); gmPaintInfo(); gmPaintLeft(true);
+      return toast(`${gmColorName(c)}: ${off ? 'точки скрыты с карты' : 'точки снова показаны'}`);
+    }
+    case 'gmColorShowAll': {
+      if (!m) return; gmHideColors.delete(m.id);
+      gmSync(); gmPaintInfo(); gmPaintLeft(true);
+      return toast('Фильтр по цветам сброшен');
+    }
     case 'gmBack': if (gmDraw) { gmDraw.pts.pop(); gmTempDraw(); gmHint(); } return;
     case 'gmDone': return gmFinish();
     case 'gmCancel': return gmSetMode('hand');
@@ -9236,7 +9288,7 @@ async function gmAct(a, id, el){
     case 'gmNew': return openDrawer('gmNew', id || null);
     case 'gmProps': return openDrawer('gmProps', ui.gmId);
     case 'gmOpen': if (ui.gmMode === 'sellasso') gmSetMode('hand'); ui.gmId = id; gmClearSel(); gmFitFor = ''; closeDrawer(); if (ui.view !== 'gmap') location.hash = '#gmap'; else renderGm(true); return;
-    case 'gmMapDel': try { await api('DELETE', '/api/gmaps/' + id); if (ui.gmMode === 'sellasso') gmSetMode('hand'); GM = GM.filter(x => x.id !== id); ui.gmId = null; gmClearSel(); gmFitFor = ''; closeDrawer(); renderGm(true); return toast('Карта удалена'); } catch(e) { return toast(errText(e)); }
+    case 'gmMapDel': try { await api('DELETE', '/api/gmaps/' + id); if (ui.gmMode === 'sellasso') gmSetMode('hand'); GM = GM.filter(x => x.id !== id); gmHideColors.delete(id); ui.gmId = null; gmClearSel(); gmFitFor = ''; closeDrawer(); renderGm(true); return toast('Карта удалена'); } catch(e) { return toast(errText(e)); }
     case 'gmPick': { const f = id && gmFeat(m, id); if (el.dataset.close) closeDrawer(); const b = $('gmRes'); if (b) b.hidden = true; if (gmDraw) gmSetMode('hand'); if (phoneLayout() && f) { ui.gmLeftOff = true; $('gmBox')?.classList.add('left-off'); } return gmSelect(f ? id : null, !!f); }
     case 'gmGo': { const [lat, lng] = id.split(',').map(Number); return gmGo(lat, lng, el.dataset.n || ''); }
     case 'gmAddHere': { const [lat, lng] = id.split(',').map(Number); gmMap.closePopup(); gmTemp.clearLayers(); gmAdd({ t: 'pt', g: [gmRound(lat), gmRound(lng)] }); const f = gmFeat(gmCur(), ui.gmSel); if (f && el.dataset.n) { f.n = el.dataset.n.slice(0, 200); gmChanged(gmCur()); } return; }
@@ -9262,7 +9314,7 @@ async function gmAct(a, id, el){
     case 'gmExpXls': ui.gmExp = false; gmPaintLeft(true); return m && gmExpXls(m);
     case 'gmSelAll': {
       if (!m || !gmEd()) return; const flt = (ui.gmQ || '').trim().toLowerCase(), ft = f => [f.n, f.d, ...Object.values(f.a || {})].join(' ').toLowerCase(), use = flt && m.feats.some(f => ft(f).includes(flt)) ? flt : '';
-      const ids = m.feats.filter(f => gmLayer(m, f.l)?.on && (!use || ft(f).includes(use))).map(f => f.id); if (!ids.length) return toast('Нет видимых объектов для выделения'); gmSetSel(ids); ui.gmInfoMode = null; gmSync(); gmPaintInfo(); gmPaintLeft(true); toast(ids.length > 1 ? `Выделено объектов: ${ids.length}` : 'Выбран 1 объект');
+      const gc = new Map(), ids = m.feats.filter(f => gmFeatShown(m, f, gc) && (!use || ft(f).includes(use))).map(f => f.id); if (!ids.length) return toast('Нет видимых объектов для выделения'); gmSetSel(ids); ui.gmInfoMode = null; gmSync(); gmPaintInfo(); gmPaintLeft(true); toast(ids.length > 1 ? `Выделено объектов: ${ids.length}` : 'Выбран 1 объект');
       return;
     }
     case 'gmSelClear': gmClearSel(); gmSync(); gmPaintInfo(); gmPaintLeft(true); return;
