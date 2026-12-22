@@ -784,6 +784,20 @@ function actContractorDefaults(c, kind) {
   if (kind === 'sz') return { fio, inn, role: 'Самозанятый', signer: init ? `/ ${init} ${surname} /` : `/ ${fio} /` };
   return { fio, shortName: parts.length >= 2 ? `ИП ${parts[0]} ${parts[1]}` : (fio ? `ИП ${fio}` : 'ИП'), ogrnip, inn, role: 'Индивидуальный предприниматель', signer: init ? `/${init} ${surname}/` : `/${fio}/` };
 }
+/* загруженные акты подрядчика: из них берутся дата акта, договор (и доп. соглашение) для новых актов;
+   файл и распознанные реквизиты хранятся в actDocs карточки контрагента */
+const cleanActDocs = a => (Array.isArray(a) ? a : []).slice(-20).map(d => {
+  const f = d && d.file, ff = f && f.id && db.files[f.id]; if (!ff) return null;
+  const price = actPriceNum(d.price);
+  return { id: String(d.id || ''), file: { id: f.id, name: actTxt(f.name || ff.name, 200), type: ff.type || '', size: ff.size || 0, at: ff.at || '' },
+    docKind: d.docKind === 'ds' ? 'ds' : 'dog', date: actDay(d.date), contractNo: actTxt(d.contractNo, 80), contractDate: actDay(d.contractDate),
+    dsNo: actTxt(d.dsNo, 80), dsDate: actDay(d.dsDate), work: actTxt(d.work, 1000), periodFrom: actDay(d.periodFrom), periodTo: actDay(d.periodTo),
+    price: price > 0 ? price : 0, contractorFio: actTxt(d.contractorFio, 250), contractorInn: actDig(d.contractorInn, 12), at: actTxt(d.at, 40) };
+}).filter(Boolean);
+function actUploadedFor(c, docKind) {
+  const want = docKind === 'ds' ? 'ds' : 'dog';
+  return cleanActDocs(c && c.actDocs).filter(d => d.docKind === want).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.at || '').localeCompare(String(a.at || '')))[0] || null;
+}
 const actDonePoints = (db, cid) => {
   const out = [];
   for (const [jid, j] of Object.entries(db.jobs || {})) for (const pl of j.places || []) if (pl.doneAt && pl.cpAssignee === cid) {
@@ -792,12 +806,21 @@ const actDonePoints = (db, cid) => {
   }
   return out.sort((a, b) => a.doneAt.localeCompare(b.doneAt) || String(a.no).localeCompare(String(b.no), 'ru', { numeric: true }));
 };
-function actDefaults(db, c, kind) {
+function actDefaults(db, c, kind, docKind) {
+  const dk = docKind === 'ds' ? 'ds' : 'dog';
   const contracts = (Array.isArray(c.contracts) ? c.contracts : []).filter(k => k && typeof k === 'object').map(k => ({ id: String(k.id || ''), number: actTxt(k.number, 80), date: actDay(k.date), subject: actTxt(k.subject, 1000), jobId: k.jobId || null })).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
   const k = contracts[0] || null, prices = actSavedPrices(c), points = actDonePoints(db, c.id).map(p => ({ ...p, price: actPriceForDay(p.doneDay, prices.base, prices.rules) })), today = localDate(), doneDays = points.map(p => p.doneDay).filter(Boolean).sort();
-  let date = today, from = (k && actDay(k.date)) || doneDays[0] || today; if (from > date) date = from;
-  return { kind, date, city: 'Москва', contractId: k ? k.id : '', contractNo: k ? k.number : '', contractDate: k ? actDay(k.date) : '', work: (k && k.subject) || CONTRACT_ACTS.WORK_DEFAULT,
-    periodFrom: from, periodTo: date, price: prices.base, basePrice: prices.base, priceRules: prices.rules, contracts, points, signers: actSavedSigners(db), customer: actCustomerDefaults(db), contractor: actContractorDefaults(c, kind) };
+  const up = kind === 'sz' ? actUploadedFor(c, dk) : null;
+  const matched = up ? (contracts.find(x => x.number === up.contractNo && (!up.contractDate || x.date === up.contractDate)) || contracts.find(x => x.number === up.contractNo)) : k;
+  let date = up && up.date ? up.date : today, contractNo = up ? (up.contractNo || (k && k.number) || '') : (k ? k.number : ''), contractDate = up ? (up.contractDate || (matched && matched.date) || '') : (k ? actDay(k.date) : '');
+  let from = (up && up.periodFrom) || (up ? contractDate : (k && actDay(k.date))) || doneDays[0] || today, to = (up && up.periodTo) || date;
+  if (!up) { if (from > date) date = from; to = date; } else if (from > to) to = from;
+  const price = up && up.price > 0 ? up.price : prices.base, customer = actCustomerDefaults(db), contractor = actContractorDefaults(c, kind);
+  if (up && kind === 'sz') { if (!contractor.fio && up.contractorFio) contractor.fio = up.contractorFio; if (!contractor.inn && up.contractorInn) contractor.inn = up.contractorInn; }
+  return { kind, docKind: dk, date, city: 'Москва', contractId: matched ? matched.id : '', contractNo, contractDate, dsNo: up ? up.dsNo : '', dsDate: up ? up.dsDate : '',
+    work: (up && up.work) || (matched && matched.subject) || (k && k.subject) || CONTRACT_ACTS.WORK_DEFAULT,
+    periodFrom: from, periodTo: to, price, basePrice: price, priceRules: prices.rules, contracts, points, signers: actSavedSigners(db), customer, contractor,
+    uploaded: up ? { id: up.id, name: up.file.name, date: up.date, contractNo: up.contractNo, contractDate: up.contractDate, dsNo: up.dsNo, dsDate: up.dsDate } : null };
 }
 /* the administrator removes the completion from a work point: photos, comment and the mark go, the point is open again,
    a finished work becomes «В работе» again (used by «Удалить выполнение» and «Убрать из закрытых» on the object map) */
@@ -4005,12 +4028,12 @@ async function apiInner(req, res, url) {
 
   /* акты выполненных работ с подрядчиком (ИП или самозанятый): настройки по умолчанию и Word-файл;
      адреса берутся только из сделанных точек этого подрядчика */
-  if (p[1] === 'counterparties' && p[3] === 'act' && (p[4] === 'ip' || p[4] === 'sz') && p.length === 5) {
+  if (p[1] === 'counterparties' && p[3] === 'act' && ['ip', 'sz', 'dog', 'ds'].includes(p[4]) && p.length === 5) {
     if (!HEAD(user)) return fail(res, 403, 'Акты с подрядчиками составляет руководитель или администратор');
     const found = db.counterparties[p[2]]; if (!found) return fail(res, 404, 'Контрагент не найден');
     const c = { ...found, id: p[2] };
-    const kind = p[4];
-    if (m === 'GET') return send(res, 200, { defaults: actDefaults(db, c, kind) });
+    const routeKind = p[4], kind = routeKind === 'ip' ? 'ip' : 'sz', docKind = routeKind === 'ds' ? 'ds' : 'dog';
+    if (m === 'GET') { const defs = actDefaults(db, c, kind, docKind); defs.routeKind = routeKind; return send(res, 200, { defaults: defs }); }
     if (m !== 'POST') return fail(res, 405, 'Метод не поддерживается');
     const b = await readJsonBody(req) || {}, defC = actCustomerDefaults(db), defP = actContractorDefaults(c, kind);
     const has = (o, k) => o && Object.prototype.hasOwnProperty.call(o, k), pick = (o, k, base, n) => actTxt(has(o, k) ? o[k] : base, n);
@@ -4036,18 +4059,28 @@ async function apiInner(req, res, url) {
       for (const r of b.priceRules) { const from = actDay(r && r.from), pr = actPriceNum(r && r.price); if (!from || !(pr > 0)) return fail(res, 400, 'Проверьте дату и цену каждого изменения стоимости'); byDate.set(from, { from, price: pr }); }
       rules = [...byDate.values()].sort((a, b) => a.from.localeCompare(b.from));
     }
-    const date = actDay(b.date), contractDate = actDay(b.contractDate), periodFrom = actDay(b.periodFrom), periodTo = actDay(b.periodTo);
+    // дата и договор могли прийти из загруженного акта: если поле не заполнено в форме — берём их оттуда
+    const up = kind === 'sz' ? actUploadedFor(c, docKind) : null;
+    const date = actDay(b.date) || (up && up.date) || '', contractDate = actDay(b.contractDate) || (up && up.contractDate) || '';
+    const contractNo = actTxt(b.contractNo, 80) || (up && up.contractNo) || '';
+    const dsNo = docKind === 'ds' ? (actTxt(b.dsNo, 80) || (up && up.dsNo) || '') : '', dsDate = docKind === 'ds' ? (actDay(b.dsDate) || (up && up.dsDate) || '') : '';
+    const work = actTxt(b.work, 1000) || (up && up.work) || CONTRACT_ACTS.WORK_DEFAULT;
+    const periodFrom = actDay(b.periodFrom) || (up && up.periodFrom) || '', periodTo = actDay(b.periodTo) || (up && up.periodTo) || '';
     if (!date) return fail(res, 400, 'Укажите дату акта');
-    if (!actTxt(b.contractNo, 80)) return fail(res, 400, 'Укажите номер договора');
+    if (!contractNo) return fail(res, 400, 'Укажите номер договора');
     if (!contractDate) return fail(res, 400, 'Укажите дату договора');
+    if (docKind === 'ds') { if (!dsNo) return fail(res, 400, 'Укажите номер дополнительного соглашения'); if (!dsDate) return fail(res, 400, 'Укажите дату дополнительного соглашения'); }
     if (!periodFrom || !periodTo) return fail(res, 400, 'Укажите период выполнения работ');
     if (periodFrom > periodTo) return fail(res, 400, 'Начало периода позже окончания');
     let buf;
-    try { buf = CONTRACT_ACTS.generateAct({ kind, date, city: actTxt(b.city, 100) || 'Москва', contractNo: actTxt(b.contractNo, 80), contractDate, work: actTxt(b.work, 1000) || CONTRACT_ACTS.WORK_DEFAULT,
+    try { buf = CONTRACT_ACTS.generateAct({ kind, docKind, date, city: actTxt(b.city, 100) || 'Москва', contractNo, contractDate, dsNo, dsDate, work,
       periodFrom, periodTo, price: basePrice, rows: picked.map(x => ({ address: x.addr, price: actPriceForDay(x.doneDay, basePrice, rules) })), customer: cust, contractor: con }); }
     catch(e) { return fail(res, 400, e.message || 'Не удалось сформировать акт'); }
     if (b.savePrices === true) { found.actBasePrice = basePrice; found.actPriceRules = rules; found.updatedAt = new Date().toISOString(); found.updatedBy = user.id; saveDb(); }
-    const baseName = `Акт с ${kind === 'ip' ? 'ИП' : 'самозанятым'} ${con.fio.replace(/\s+/g, ' ')} от ${date.split('-').reverse().join('.')}`.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
+    const dateRu = date.split('-').reverse().join('.');
+    const safeRef = s => String(s || '').replace(/\//g, '-').replace(/[\\:*?"<>|]+/g, ' ');
+    const title = routeKind === 'dog' ? `Акт к договору № ${safeRef(contractNo)}` : routeKind === 'ds' ? `Акт к ДС № ${safeRef(dsNo)} к договору № ${safeRef(contractNo)}` : `Акт с ${kind === 'ip' ? 'ИП' : 'самозанятым'}`;
+    const baseName = `${title} ${con.fio.replace(/\s+/g, ' ')} от ${dateRu}`.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
     res.writeHead(200, { ...SEC_HEADERS, 'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Content-Length': buf.length,
       'Content-Disposition': `attachment; filename="act.docx"; filename*=UTF-8''${encodeURIComponent(baseName + '.docx')}`, 'X-Act-Prices-Saved': b.savePrices === true ? '1' : '0', 'Cache-Control': 'no-store' });
     return res.end(buf);
@@ -4100,6 +4133,7 @@ async function apiInner(req, res, url) {
     }
     data.createdBy = user.id; data.createdAt = data.createdAt || new Date().toISOString();
     if (col === 'orders' || col === 'counterparties') data.comments = [];
+    if (col === 'counterparties' && data.actDocs !== undefined) data.actDocs = cleanActDocs(data.actDocs);
     if (col === 'stock') { data.qty = 0; data.moves = []; data.acctQty = 0; }
     if (col === 'tasks') { data.vehicles = taskVehicles(data.vehicles); if (data.cps !== undefined) data.cps = taskCps(data.cps); }
     if (col === 'invoices') {
@@ -4133,6 +4167,7 @@ async function apiInner(req, res, url) {
     const patch = clean(await readJsonBody(req));
     delete patch.createdBy; delete patch.createdAt;
     if (col === 'orders' || col === 'counterparties') delete patch.comments;   // comments go through their own endpoint
+    if (col === 'counterparties' && patch.actDocs !== undefined) patch.actDocs = cleanActDocs(patch.actDocs);
     if (col === 'stock') { delete patch.qty; delete patch.moves; delete patch.acctQty;
       // a new name of a position goes everywhere it is used (see renameStockEverywhere)
       if (typeof patch.name === 'string' && patch.name.trim() && db.stock[id] && normName(patch.name) !== normName(db.stock[id].name)) {

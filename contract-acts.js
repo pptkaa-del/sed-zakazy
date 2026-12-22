@@ -1,7 +1,7 @@
 'use strict';
 /* Акты приема-передачи выполненных работ с подрядчиками — ИП и самозанятыми (НПД).
    Word-документ (.docx) собирается без внешних зависимостей: ZIP + минимальный OOXML;
-   образцы: «Акт к дог. с ИП» и «Акт к дог. с самозанятым». */
+   образцы: «Акт к дог. с ИП», «Акт к дог. с самозанятым», «Акт к договору» и «Акт к ДС к договору» (НПД). */
 const zlib = require('node:zlib');
 
 /* ---------- ZIP (хранилище docx) ---------- */
@@ -119,6 +119,7 @@ function signatures(customer, contractor, kind) {
 const WORK_DEFAULT = 'монтаж/замена 4G-коммуникаторов';
 function generateAct(input) {
   const d = input || {}, kind = d.kind === 'sz' ? 'sz' : 'ip';
+  const docKind = d.docKind === 'ds' ? 'ds' : 'dog';
   const cust = d.customer || {}, con = d.contractor || {};
   const rows = (Array.isArray(d.rows) ? d.rows : []).map(r => ({ address: String(r && r.address || '').trim(), price: Number(r && r.price != null ? r.price : d.price) || 0 }));
   if (!rows.length) throw new Error('Не выбрано ни одной выполненной точки');
@@ -126,6 +127,10 @@ function generateAct(input) {
   if (rows.some(r => !(r.price > 0))) throw new Error('Укажите цену больше нуля');
   if (!String(d.contractNo || '').trim()) throw new Error('Укажите номер договора');
   if (!DAY(d.contractDate)) throw new Error('Укажите дату договора');
+  if (docKind === 'ds') {
+    if (!String(d.dsNo || '').trim()) throw new Error('Укажите номер дополнительного соглашения');
+    if (!DAY(d.dsDate)) throw new Error('Укажите дату дополнительного соглашения');
+  }
   if (!DAY(d.date)) throw new Error('Укажите дату акта');
   if (!DAY(d.periodFrom) || !DAY(d.periodTo)) throw new Error('Укажите период выполнения работ');
   if (d.periodFrom > d.periodTo) throw new Error('Начало периода позже окончания');
@@ -138,8 +143,9 @@ function generateAct(input) {
   req.push(p(`${custName}, именуемое в дальнейшем «Заказчик», в лице ${cust.rep}, действующего на основании ${cust.basis || 'Устава'}, с одной стороны, и`, BODY));
   if (kind === 'ip') req.push(p(`Индивидуальный предприниматель ${con.fio}${con.shortName ? ` (${con.shortName})` : ''}, именуемый в дальнейшем «Подрядчик»${con.ogrnip ? ', ОГРНИП ' + con.ogrnip : ''}, с другой стороны,`, BODY));
   else req.push(p(`${con.fio}, являющийся плательщиком налога на профессиональный доход, именуемый в дальнейшем «Подрядчик», с другой стороны,`, BODY));
-  req.push(p(`далее совместно именуемые «Стороны», а каждый по отдельности «Сторона», составили настоящий акт приема-передачи выполненных работ (далее – Акт) к Договору №${String(d.contractNo).trim()} от ${dateShort(d.contractDate)}г., заключенному между Сторонами, (далее – Договор) о нижеследующем:`, BODY));
-  req.push(p(`Подрядчик в соответствии с условиями Договора выполнил следующие виды работ, предусмотренные Договором (далее – Работы): ${work}`, BODY));
+  const dsPart = docKind === 'ds' ? `к Дополнительному соглашению №${String(d.dsNo).trim()} от ${dateShort(d.dsDate)} г. (далее – Дополнительное соглашение) ` : '';
+  req.push(p(`далее совместно именуемые «Стороны», а каждый по отдельности «Сторона», составили настоящий акт приема-передачи выполненных работ (далее – Акт) ${dsPart}к Договору №${String(d.contractNo).trim()} от ${dateShort(d.contractDate)}г., заключенному между Сторонами, (далее – Договор) о нижеследующем:`, BODY));
+  req.push(p(`Подрядчик в соответствии с условиями ${docKind === 'ds' ? 'Договора и Дополнительного соглашения' : 'Договора'} выполнил следующие виды работ, предусмотренные Договором (далее – Работы): ${work}`, BODY));
   req.push(p('Объем выполненных работ:', { ...BODY, after: 100, keepNext: true }));
   req.push(itemsTable(rows, total));
   req.push(p('', { after: 0, sz: 8 }));
