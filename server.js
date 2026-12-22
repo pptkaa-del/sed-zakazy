@@ -799,6 +799,21 @@ function actUploadedFor(c, docKind, kind) {
   const want = docKind === 'ds' ? 'ds' : 'dog', k = kind === 'ip' ? 'ip' : 'sz';
   return cleanActDocs(c && c.actDocs).filter(d => d.docKind === want && (k === 'ip' ? d.contractorKind === 'ip' : d.contractorKind !== 'ip')).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.at || '').localeCompare(String(a.at || '')))[0] || null;
 }
+/* дополнительные соглашения, приложенные к договору: файл + распознанные номер и дата */
+const cleanContractDs = a => (Array.isArray(a) ? a : []).slice(-20).map(d => {
+  const f = d && d.file, ff = f && f.id && db.files[f.id]; if (!ff) return null;
+  return { id: String(d.id || ''), file: { id: f.id, name: actTxt(f.name || ff.name, 200), type: ff.type || '', size: ff.size || 0, at: ff.at || '' },
+    number: actTxt(d.number, 80), date: actDay(d.date), contractNo: actTxt(d.contractNo, 80), contractDate: actDay(d.contractDate), at: actTxt(d.at, 40) };
+}).filter(Boolean);
+const withCleanContractDs = list => (Array.isArray(list) ? list : []).map(k => k && typeof k === 'object' && k.ds !== undefined ? { ...k, ds: cleanContractDs(k.ds) } : k);
+function actDsForContract(k, up) {
+  const list = k ? cleanContractDs(k.ds) : []; if (!list.length) return null;
+  if (up && up.dsNo) {
+    const hit = list.find(d => d.number === up.dsNo && (!up.dsDate || d.date === up.dsDate)) || list.find(d => d.number === up.dsNo);
+    if (hit) return hit;
+  }
+  return list.slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.at || '').localeCompare(String(a.at || '')))[0] || null;
+}
 /* реквизиты подрядчика для акта: карточка + распознанные данные подходящего загруженного акта; для новых ИП-актов — короткое имя с инициалами */
 function actContractorFor(c, kind, docKind, modernIp) {
   const up = actUploadedFor(c, docKind, kind), contractor = actContractorDefaults(c, kind), parts = String(contractor.fio || '').split(/\s+/).filter(Boolean);
@@ -820,17 +835,26 @@ const actDonePoints = (db, cid) => {
 };
 function actDefaults(db, c, kind, docKind, modernIp) {
   const dk = docKind === 'ds' ? 'ds' : 'dog';
-  const contracts = (Array.isArray(c.contracts) ? c.contracts : []).filter(k => k && typeof k === 'object').map(k => ({ id: String(k.id || ''), number: actTxt(k.number, 80), date: actDay(k.date), subject: actTxt(k.subject, 1000), jobId: k.jobId || null })).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  const contracts = (Array.isArray(c.contracts) ? c.contracts : []).filter(k => k && typeof k === 'object').map(k => ({ id: String(k.id || ''), number: actTxt(k.number, 80), date: actDay(k.date), subject: actTxt(k.subject, 1000), jobId: k.jobId || null, ds: cleanContractDs(k.ds) })).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
   const k = contracts[0] || null, prices = actSavedPrices(c), points = actDonePoints(db, c.id).map(p => ({ ...p, price: actPriceForDay(p.doneDay, prices.base, prices.rules) })), today = localDate(), doneDays = points.map(p => p.doneDay).filter(Boolean).sort();
   const up = actUploadedFor(c, dk, kind);
   const matched = up ? (contracts.find(x => x.number === up.contractNo && (!up.contractDate || x.date === up.contractDate)) || contracts.find(x => x.number === up.contractNo)) : k;
+  const dsContracts = contracts.filter(x => (x.ds || []).length);
+  let dsOwner = matched || (!up ? k : null);
+  if (!dsOwner && up) {
+    if (up.dsNo) dsOwner = dsContracts.find(x => x.ds.some(d => d.number === up.dsNo && (!up.dsDate || d.date === up.dsDate))) || dsContracts.find(x => x.ds.some(d => d.number === up.dsNo)) || null;
+    if (!dsOwner && dsContracts.length === 1) dsOwner = dsContracts[0];
+  }
+  const dsUp = dsOwner ? actDsForContract(dsOwner, up) : null;
   let date = up && up.date ? up.date : today, contractNo = up ? (up.contractNo || (k && k.number) || '') : (k ? k.number : ''), contractDate = up ? (up.contractDate || (matched && matched.date) || '') : (k ? actDay(k.date) : '');
   let from = (up && up.periodFrom) || (up ? contractDate : (k && actDay(k.date))) || doneDays[0] || today, to = (up && up.periodTo) || date;
   if (!up) { if (from > date) date = from; to = date; } else if (from > to) to = from;
   const price = up && up.price > 0 ? up.price : prices.base, customer = actCustomerDefaults(db), contractor = actContractorFor(c, kind, dk, modernIp === true);
-  return { kind, docKind: dk, date, city: 'Москва', contractId: matched ? matched.id : '', contractNo, contractDate, dsNo: up ? up.dsNo : '', dsDate: up ? up.dsDate : '',
+  const dsNo = dsUp ? (dsUp.number || (up && up.dsNo) || '') : (up ? up.dsNo : ''), dsDate = dsUp ? (dsUp.date || (up && up.dsDate) || '') : (up ? up.dsDate : '');
+  return { kind, docKind: dk, date, city: 'Москва', contractId: matched ? matched.id : '', contractNo, contractDate, dsNo, dsDate,
     work: (up && up.work) || (matched && matched.subject) || (k && k.subject) || CONTRACT_ACTS.WORK_DEFAULT,
     periodFrom: from, periodTo: to, price, basePrice: price, priceRules: prices.rules, contracts, points, signers: actSavedSigners(db), customer, contractor,
+    dsSource: dsUp ? { id: dsUp.id, name: dsUp.file.name, number: dsUp.number, date: dsUp.date } : null,
     uploaded: up ? { id: up.id, name: up.file.name, date: up.date, contractNo: up.contractNo, contractDate: up.contractDate, dsNo: up.dsNo, dsDate: up.dsDate, contractorKind: up.contractorKind } : null };
 }
 /* the administrator removes the completion from a work point: photos, comment and the mark go, the point is open again,
@@ -4074,7 +4098,10 @@ async function apiInner(req, res, url) {
     const up = actUploadedFor(c, docKind, kind);
     const date = actDay(b.date) || (up && up.date) || '', contractDate = actDay(b.contractDate) || (up && up.contractDate) || '';
     const contractNo = actTxt(b.contractNo, 80) || (up && up.contractNo) || '';
-    const dsNo = docKind === 'ds' ? (actTxt(b.dsNo, 80) || (up && up.dsNo) || '') : '', dsDate = docKind === 'ds' ? (actDay(b.dsDate) || (up && up.dsDate) || '') : '';
+    const contractsDs = (Array.isArray(c.contracts) ? c.contracts : []).map(k => ({ ...k, ds: cleanContractDs(k.ds) }));
+    const dsOwner = docKind === 'ds' ? (contractsDs.find(k => actTxt(k.number, 80) === contractNo && (!contractDate || actDay(k.date) === contractDate)) || contractsDs.find(k => actTxt(k.number, 80) === contractNo) || (!up && !contractNo ? contractsDs.find(k => (k.ds || []).length) : null)) : null;
+    const dsUp = dsOwner ? actDsForContract(dsOwner, up) : null;
+    const dsNo = docKind === 'ds' ? (actTxt(b.dsNo, 80) || (dsUp && dsUp.number) || (up && up.dsNo) || '') : '', dsDate = docKind === 'ds' ? (actDay(b.dsDate) || (dsUp && dsUp.date) || (up && up.dsDate) || '') : '';
     const work = actTxt(b.work, 1000) || (up && up.work) || CONTRACT_ACTS.WORK_DEFAULT;
     const periodFrom = actDay(b.periodFrom) || (up && up.periodFrom) || '', periodTo = actDay(b.periodTo) || (up && up.periodTo) || '';
     if (!date) return fail(res, 400, 'Укажите дату акта');
@@ -4145,6 +4172,7 @@ async function apiInner(req, res, url) {
     data.createdBy = user.id; data.createdAt = data.createdAt || new Date().toISOString();
     if (col === 'orders' || col === 'counterparties') data.comments = [];
     if (col === 'counterparties' && data.actDocs !== undefined) data.actDocs = cleanActDocs(data.actDocs);
+    if (col === 'counterparties' && data.contracts !== undefined) data.contracts = withCleanContractDs(data.contracts);
     if (col === 'stock') { data.qty = 0; data.moves = []; data.acctQty = 0; }
     if (col === 'tasks') { data.vehicles = taskVehicles(data.vehicles); if (data.cps !== undefined) data.cps = taskCps(data.cps); }
     if (col === 'invoices') {
@@ -4179,6 +4207,7 @@ async function apiInner(req, res, url) {
     delete patch.createdBy; delete patch.createdAt;
     if (col === 'orders' || col === 'counterparties') delete patch.comments;   // comments go through their own endpoint
     if (col === 'counterparties' && patch.actDocs !== undefined) patch.actDocs = cleanActDocs(patch.actDocs);
+    if (col === 'counterparties' && patch.contracts !== undefined) patch.contracts = withCleanContractDs(patch.contracts);
     if (col === 'stock') { delete patch.qty; delete patch.moves; delete patch.acctQty;
       // a new name of a position goes everywhere it is used (see renameStockEverywhere)
       if (typeof patch.name === 'string' && patch.name.trim() && db.stock[id] && normName(patch.name) !== normName(db.stock[id].name)) {
