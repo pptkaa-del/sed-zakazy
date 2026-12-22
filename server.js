@@ -2249,7 +2249,7 @@ async function apiInner(req, res, url) {
         if (!g) continue;
         const id = txt(f.id, 40) || newId(); if (fids.has(id)) continue; fids.add(id);
         const a = {}; if (f.a && typeof f.a === 'object') for (const [k, v] of Object.entries(f.a).slice(0, 40)) { const kk = txt(k, 120); if (kk) a[kk] = txt(v, 1000); }
-        const x = { id, l: ids.has(f.l) ? f.l : layers[0].id, t: f.t, g, n: txt(f.n, 200), d: txt(f.d, 4000), c: col(f.c) };
+        const x = { id, l: ids.has(f.l) ? f.l : layers[0].id, t: f.t, g, n: txt(f.n, 200), d: txt(f.d, 4000), c: col(f.c), asg: txt(f.asg, 80) };
         if (f.t === 'ci') { const r = Number(f.r); if (!(r > 0 && r < 2e7)) continue; x.r = Math.round(r * 10) / 10; }
         if (f.t !== 'pt') { const w = Number(f.w); x.w = w >= 1 && w <= 12 ? Math.round(w) : 3; }
         if (f.t === 'pg' || f.t === 'ci') { const op = Number(f.o); x.o = op >= 0 && op <= 1 ? Math.round(op * 100) / 100 : 0.25; }
