@@ -441,6 +441,13 @@ function loadDb(file) {
   d.dt = d.dt || null;
   // the prices of the positions from the receipts posted before the prices were kept (once): see pricesFromIncomes
   if (!d.meta.pricesFromIncomes && Object.keys(d.stock || {}).length) { const n = pricesFromIncomes(d); d.meta.pricesFromIncomes = { at: new Date().toISOString(), filled: n, auto: true }; try { writeJSON(file, d); } catch (e) {} }
+  // записи истории подрядчиков, созданные прошлыми обновлениями по отчёту Д2, больше не считаем выполненной работой:
+  // отчёт Д2 заменяет исполнителя, а не добавляет прежнего (ручные снятия из закрытых/переназначения остаются)
+  let cleanD2Hist = false;
+  for (const j of Object.values(d.jobs || {})) for (const pl of j.places || []) if (Array.isArray(pl.cpDoneHist) && pl.cpDoneHist.some(h => h && h.source === 'd2-update')) {
+    pl.cpDoneHist = pl.cpDoneHist.filter(h => !(h && h.source === 'd2-update')); if (!pl.cpDoneHist.length) delete pl.cpDoneHist; cleanD2Hist = true;
+  }
+  if (cleanD2Hist) { try { writeJSON(file, d); } catch (e) {} }
   return d;
 }
 /* the price of a unit of a warehouse position from the receipts that came to it: waybills («Приходы»), invoices («Счета» → оприходовано)
@@ -875,10 +882,9 @@ function actDefaults(db, c, kind, docKind, modernIp) {
 }
 /* сохраняем факт выполнения точки подрядчиком: если выполнение снимут, а точку потом перевыполнит сотрудник или другой
    подрядчик, прежний результат не пропадает из «Сделанных точек» и актов */
-function rememberCpDone(j, pl, source, onlyIds) {
+function rememberCpDone(j, pl, source) {
   if (!pl || !pl.doneAt) return;
-  let ids = [...new Set([pl.cpAssignee, pl.doneByCp].filter(id => id && db.counterparties && db.counterparties[id]))];
-  if (Array.isArray(onlyIds)) ids = ids.filter(id => onlyIds.includes(id));
+  const ids = [...new Set([pl.cpAssignee, pl.doneByCp].filter(id => id && db.counterparties && db.counterparties[id]))];
   if (!ids.length) return;
   const list = Array.isArray(pl.cpDoneHist) ? pl.cpDoneHist.slice() : [];
   const no = pl.dtNo || String(pl.label || '').split(' · ')[0] || pl.label || '';
@@ -3704,13 +3710,12 @@ async function apiInner(req, res, url) {
         const keys = new Set([pl.dtNo, String(pl.label || '').split(' · ')[0]].filter(Boolean).map(x => String(x).trim()));
         for (const k of keys) for (const part of [k, ...k.split('/')]) { const kk = part.trim(); if (!kk) continue; if (!byNo.has(kk)) byNo.set(kk, []); if (!byNo.get(kk).some(x => x.pl === pl)) byNo.get(kk).push({ jid, j, pl }); } }
       const res2 = [], touched = new Set(); let done = 0, updated = 0;
-      // данные выполнения по строке Д2: дата/время отчёта, исполнитель (бригада), ссылка; старый подрядчик при смене
-      // исполнителя уходит в историю (cpDoneHist), чтобы ранее выполненное не пропало из его количества
+      // данные выполнения по строке Д2: отчёт — источник истины о выполненной точке (дата/время, исполнитель, ссылка);
+      // прежний исполнитель заменяется, а не добавляется в историю: иначе после загрузки отчёта счётчики завышаются
       const applyRow = ({ jid, j, pl }, cp, uid, cpUser, at, brigade, link) => {
-        if (pl.doneAt) {
-          const oldIds = [...new Set([pl.doneByCp, pl.cpAssignee].filter(id => id && db.counterparties && db.counterparties[id]))];
-          const removed = oldIds.filter(id => id !== (cp || ''));
-          if (removed.length) rememberCpDone(j, pl, 'd2-update', removed);
+        if (Array.isArray(pl.cpDoneHist) && pl.cpDoneHist.some(h => h && h.source === 'd2-update')) {
+          pl.cpDoneHist = pl.cpDoneHist.filter(h => !(h && h.source === 'd2-update'));
+          if (!pl.cpDoneHist.length) delete pl.cpDoneHist;
         }
         pl.doneAt = at || pl.doneAt || now;
         pl.doneBy = cp ? null : uid;
