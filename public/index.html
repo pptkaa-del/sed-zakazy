@@ -12383,7 +12383,7 @@ function renderDrawer(){
         <label class="wide">Договор<select class="in" id="act-contract"><option value="">— ввести номер и дату вручную —</option>${cs.map(k => `<option value="${esc(k.id)}" ${k.id === A.contractId ? 'selected' : ''}>${esc('№ ' + (k.number || 'б/н') + (k.date ? ' от ' + fmtD(k.date) : '') + (k.subject ? ' — ' + k.subject : ''))}</option>`).join('')}</select>${cs.length ? '' : '<small class="dim">В карточке контрагента договоров нет — впишите номер и дату ниже.</small>'}</label>
         ${docKind === 'ds' ? `<label>Номер доп. соглашения<input class="in mono" id="act-dsno" value="${esc(A.dsNo || '')}" autocomplete="off"></label><label>Дата доп. соглашения<input class="in" type="date" id="act-dsdate" value="${esc(A.dsDate || '')}"></label><div class="wide"><small class="dim">Доп. соглашение загружается в разделе «Договоры» рядом с нужным договором — номер и дата подставятся автоматически.</small></div>` : ''}
         <label>Дата акта<input class="in" type="date" id="act-date" value="${esc(A.date || today())}"></label>
-        <label>Город<input class="in" id="act-city" value="${esc(A.city || 'Москва')}"></label>
+        <label>Город<input class="in" id="act-city" value="${esc(A.city || 'г.Москва')}"></label>
         <label>Номер договора<input class="in mono" id="act-cno" value="${esc(A.contractNo || '')}" autocomplete="off"></label>
         <label>Дата договора<input class="in" type="date" id="act-cdate" value="${esc(A.contractDate || '')}"></label>
         <label class="wide">Виды работ (предмет акта)<input class="in" id="act-work" value="${esc(A.work || 'монтаж/замена 4G-коммуникаторов')}"></label>

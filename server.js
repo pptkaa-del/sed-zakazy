@@ -867,7 +867,7 @@ function actDefaults(db, c, kind, docKind, modernIp) {
   if (defaultSigner) Object.assign(customer, { rep: defaultSigner.rep, basis: defaultSigner.basis, position: defaultSigner.position, signer: defaultSigner.signer });
   const contractor = actContractorFor(c, kind, dk, modernIp === true);
   const dsNo = dsUp ? (dsUp.number || (up && up.dsNo) || '') : (up ? up.dsNo : ''), dsDate = dsUp ? (dsUp.date || (up && up.dsDate) || '') : (up ? up.dsDate : '');
-  return { kind, docKind: dk, date, city: 'Москва', contractId: matched ? matched.id : '', contractNo, contractDate, dsNo, dsDate,
+  return { kind, docKind: dk, date, city: 'г.Москва', contractId: matched ? matched.id : '', contractNo, contractDate, dsNo, dsDate,
     work: (up && up.work) || (matched && matched.subject) || (k && k.subject) || CONTRACT_ACTS.WORK_DEFAULT,
     periodFrom: from, periodTo: to, price, basePrice: price, priceRules: prices.rules, contracts, points, signers, customer, primarySigner, defaultSignerId, contractor,
     dsSource: dsUp ? { id: dsUp.id, name: dsUp.file.name, number: dsUp.number, date: dsUp.date } : null,
@@ -4184,7 +4184,7 @@ async function apiInner(req, res, url) {
     if (!periodFrom || !periodTo) return fail(res, 400, 'Укажите период выполнения работ');
     if (periodFrom > periodTo) return fail(res, 400, 'Начало периода позже окончания');
     let buf;
-    try { buf = CONTRACT_ACTS.generateAct({ kind, docKind, modernIp, date, city: actTxt(b.city, 100) || 'Москва', contractNo, contractDate, dsNo, dsDate, work,
+    try { buf = CONTRACT_ACTS.generateAct({ kind, docKind, modernIp, date, city: actTxt(b.city, 100) || 'г.Москва', contractNo, contractDate, dsNo, dsDate, work,
       periodFrom, periodTo, price: basePrice, rows: picked.map(x => ({ address: x.addr, price: actPriceForDay(x.doneDay, basePrice, rules) })), customer: cust, contractor: con }); }
     catch(e) { return fail(res, 400, e.message || 'Не удалось сформировать акт'); }
     if (b.savePrices === true) { found.actBasePrice = basePrice; found.actPriceRules = rules; found.updatedAt = new Date().toISOString(); found.updatedBy = user.id; saveDb(); }

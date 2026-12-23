@@ -148,7 +148,7 @@ function generateAct(input) {
   if (!DAY(d.date)) throw new Error('Укажите дату акта');
   if (!DAY(d.periodFrom) || !DAY(d.periodTo)) throw new Error('Укажите период выполнения работ');
   if (d.periodFrom > d.periodTo) throw new Error('Начало периода позже окончания');
-  const total = rows.reduce((a, r) => a + r.price, 0), city = String(d.city || 'Москва').trim() || 'Москва', work = sentence(d.work || WORK_DEFAULT);
+  const total = rows.reduce((a, r) => a + r.price, 0), rawCity = String(d.city || 'г.Москва').trim() || 'г.Москва', city = /^г\.?\s*/i.test(rawCity) ? rawCity.replace(/^г\.?\s*/i, 'г.') : 'г.' + rawCity, work = sentence(d.work || WORK_DEFAULT);
   const req = [];
   req.push(p('АКТ', { align: 'center', b: true, sz: 28, after: 0, keepNext: true }));
   req.push(p('приема-передачи выполненных работ', { align: 'center', b: true, sz: 24, after: 220, keepNext: true }));
