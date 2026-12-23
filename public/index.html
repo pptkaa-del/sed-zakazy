@@ -4773,11 +4773,13 @@ function m15ContractSigner(c, k){
 }
 function m15ContractLines(c, k, j){
   const qty = Number(k?.qty) > 0 ? Number(k.qty) : 0;
-  const tc = j && (j.toCp || []).length ? j.toCp.map(m15FromCp) : [];
+  const tc = j && (j.toCp || []).length ? j.toCp.map(x => ({ ...m15FromCp(x), price: 0 })) : [];
   if (tc.length) { if (qty > 0 && tc.length === 1) tc[0].qty = qty; return tc; }
   const name = (j && j.title) || (k && k.subject) || '';
   return [{ name, unit: 'шт', qty: qty || 1, price: 0 }];
 }
+/* накладная к договору с подрядчиком: стоимость не указывается — поля цены и суммы остаются пустыми */
+function m15NoCost(x, k){ return !!(k || (x && (x.noCost === true || (x.noCost === undefined && /^\s*Договор\s*№/i.test(String(x.basis || '')))))); }
 /* «Передаём подрядчику» in the card of a work: what the contractor gets (from the warehouse or typed by hand) with the price; «передано» — by the waybills М-15 of the work */
 /* ===== «Планирование работ» of a project: on the left — the types of works (typed), on top — the dates, in a cell — who is busy on this
    work that day (employees, contractors) and the special equipment; at the bottom — the special equipment, the employees and the
@@ -4887,20 +4889,21 @@ function m15Calc(x){
     if (x.vat === 'in20') { const v = Math.round(s * 20 / 120 * 100) / 100; return { ...l, sum: Math.round((s - v) * 100) / 100, vatSum: v, total: s }; }
     const rate = x.vat === '20' ? 20 : x.vat === '10' ? 10 : 0, v = Math.round(s * rate) / 100; return { ...l, sum: s, vatSum: v, total: Math.round((s + v) * 100) / 100 }; });
 }
-function m15LinesTable(L, vat = 'none'){ const calc = m15Calc({ lines: L.map(l => ({ ...l, qty: num(l.qty), price: num(l.price) })), vat }), tot = calc.reduce((a, l) => a + l.total, 0), tv = calc.reduce((a, l) => a + l.vatSum, 0);
+function m15LinesTable(L, vat = 'none', noCost = false){ const calc = m15Calc({ lines: L.map(l => ({ ...l, qty: num(l.qty), price: num(l.price) })), vat }), tot = calc.reduce((a, l) => a + l.total, 0), tv = calc.reduce((a, l) => a + l.vatSum, 0);
   return `<div class="tscroll"><table class="comp m15t"><thead><tr><th>Материал (наименование)</th><th>Номенкл. №</th><th>Ед.</th><th title="Код единицы измерения по ОКЕИ">Код ед.</th><th class="r">Кол-во</th><th class="r">Цена, ₽</th><th class="r">Сумма${vat !== 'none' && vat !== '0' ? ' с НДС' : ''}</th><th></th></tr></thead><tbody>
       ${L.map((l, i) => `<tr><td class="m15n"><input class="in" list="m15-stock" data-m15="${i}|name" value="${esc(l.name || '')}" title="${esc(l.name || '')}" placeholder="Начните вводить — подсказки со склада" style="width:100%"><small class="dim m15full" ${String(l.name || '').length > 45 ? '' : 'hidden'}>${esc(l.name || '')}</small></td><td><input class="in mono" data-m15="${i}|code" value="${esc(l.code || '')}" style="width:76px"></td><td><input class="in" data-m15="${i}|unit" value="${esc(l.unit || '')}" style="width:46px"></td><td><input class="in mono" data-m15="${i}|ucode" value="${esc(m15UCode(l))}" placeholder="ОКЕИ" inputmode="numeric" style="width:50px" title="Код по ОКЕИ: ставится сам по единице, можно изменить"></td>
-        <td><input class="in mono r" data-m15="${i}|qty" value="${esc(String(l.qty ?? '').replace('.', ','))}" inputmode="decimal" style="width:62px"></td><td><input class="in mono r" data-m15="${i}|price" value="${esc(String(l.price ?? '').replace('.', ','))}" inputmode="decimal" style="width:84px"></td>
-        <td class="r mono" data-m15sum="${i}">${money(calc[i].total)}</td><td><button type="button" class="icon" data-act="m15Del" data-id="${i}" title="Убрать строку">✕</button></td></tr>`).join('')}
-      <tr><td colspan="6" class="r"><b>Всего${tv ? ` (в т.ч. НДС ${money(tv)})` : ''}</b></td><td class="r mono"><b id="m15-tot">${money(tot)}</b></td><td></td></tr></tbody></table></div>`;
+         <td><input class="in mono r" data-m15="${i}|qty" value="${esc(String(l.qty ?? '').replace('.', ','))}" inputmode="decimal" style="width:62px"></td><td><input class="in mono r" data-m15="${i}|price" value="${noCost ? '' : esc(String(l.price ?? '').replace('.', ','))}" inputmode="decimal" style="width:84px"${noCost ? ' disabled title="Стоимость в накладной по договору не указывается"' : ''}></td>
+         <td class="r mono" data-m15sum="${i}">${noCost ? '' : money(calc[i].total)}</td><td><button type="button" class="icon" data-act="m15Del" data-id="${i}" title="Убрать строку">✕</button></td></tr>`).join('')}
+      <tr><td colspan="6" class="r"><b>Всего${!noCost && tv ? ` (в т.ч. НДС ${money(tv)})` : ''}</b></td><td class="r mono"><b id="m15-tot">${noCost ? '' : money(tot)}</b></td><td></td></tr></tbody></table></div>`;
 }
 function m15Form(d){
   const x = d.id ? (M15 || []).find(e => e.id === d.id) : null, c = d.ctx || {}, cpId = c.cpId ?? x?.cpId ?? '', jobId = c.jobId ?? x?.jobId ?? '', j = jobOf(jobId), cc = cpOf(cpId), k = c.contractId ? (cc?.contracts || []).find(z => z.id === c.contractId) : null;
+  const noCost = m15NoCost(x, k);
   const L = ui.m15Lines || (ui.m15Lines = (x?.lines || []).map(l => ({ ...l })));
   if (!L.length) L.push({ name: '', unit: 'шт', qty: 1, price: 0 });
   const vat = ui.m15Vat ?? (x?.vat || 'none'), calc = m15Calc({ lines: L, vat }), tot = calc.reduce((a, l) => a + l.total, 0), tv = calc.reduce((a, l) => a + l.vatSum, 0);
   const or = orgReq(), cr = cpReq(S.counterparties.find(e => e.id === cpId));
-  return `<form class="d-body" data-form="m15" data-keep>${k ? `<p class="hint" style="margin:0">Накладная по договору № ${esc(k.number || 'б/н')}: количество и основание — из договора, наименование — из работы, «Получил» — подписант из договора/акта. Проверьте поля.</p>` : ''}<div class="form">
+  return `<form class="d-body" data-form="m15" data-keep${noCost ? ' data-nocost="1"' : ''}>${k || noCost ? `<p class="hint" style="margin:0">${k ? `Накладная по договору № ${esc(k.number || 'б/н')}: количество и основание — из договора, наименование — из работы, «Получил» — подписант из договора/акта. Проверьте поля.` : 'Накладная к договору.'}${noCost ? ' Стоимость не указывается — поля цены и суммы оставлены пустыми.' : ''}</p>` : ''}<div class="form">
     <label>Номер<input class="in mono" id="m15-no" value="${m15No(x ? x.no : m15Next())}" inputmode="numeric" title="Ставится сам по порядку; можно изменить"></label><label>Дата составления<input class="in" type="date" id="m15-date" value="${esc(x?.date || today())}"></label>
     <label class="wide">Получатель (подрядчик)<select class="in" id="m15-cp">${cpContractors().map(e => `<option value="${e.id}" ${e.id === cpId ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></label>
     <label class="wide">Работа<select class="in" id="m15-job"><option value="">— без работы —</option>${S.jobs.map(e => `<option value="${e.id}" ${e.id === jobId ? 'selected' : ''}>${esc(e.title)}</option>`).join('')}</select></label>
@@ -4909,8 +4912,8 @@ function m15Form(d){
     <label>Через кого<input class="in" id="m15-via" value="${esc(x?.via ?? '')}" placeholder="ФИО, доверенность"></label><label>Код вида операции<input class="in mono" id="m15-op" value="${esc(x?.opCode ?? '')}"></label>
     <label class="wide">НДС<select class="in" id="m15-vat">${Object.entries(M15_VAT).map(([k, l]) => `<option value="${k}" ${vat === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
     <div class="box" style="font-size:13px"><b>Организация (отправитель):</b> ${esc(reqLine(or)) || '<span class="bad-t">реквизиты не заполнены — Администрирование → Реквизиты организации</span>'}<br><b>Получатель:</b> ${esc(reqLine(cr)) || '<span class="bad-t">реквизиты подрядчика не заполнены — Контрагенты → Изменить</span>'}</div>
-    <datalist id="m15-stock">${S.stock.map(it => `<option value="${esc(it.name)}">${esc(it.unit || '')}${it.price != null ? ' · ' + money(it.price) : ''}</option>`).join('')}</datalist>
-    ${m15LinesTable(L, vat)}
+    <datalist id="m15-stock">${S.stock.map(it => `<option value="${esc(it.name)}">${esc(it.unit || '')}${!noCost && it.price != null ? ' · ' + money(it.price) : ''}</option>`).join('')}</datalist>
+    ${m15LinesTable(L, vat, noCost)}
     <div class="row-g"><button type="button" class="btn sm" data-act="m15Add">＋ Строка</button>${j && (j.toCp || []).length ? `<button type="button" class="btn sm" data-act="m15FromJob" data-id="${j.id}" title="Добавить строки из «Передаём подрядчику» работы">⤵ Из работы «${esc(j.title)}» · ${j.toCp.length}</button>` : ''}</div>
     ${(() => { if (!cpId) return ''; const E = m15Eq(cpId, jobId, x?.id); if (!E.length) return `<p class="dim" style="margin:0">У подрядчика нет назначенных точек${j ? ' по этой работе' : ''} — количество вводится вручную.</p>`;
       const EM = new Map(E.map(r => [r.t, r])), here = t => L.filter(l => m15LT(l, EM) === t).reduce((a, l) => a + (num(l.qty) || 0), 0), T = E.reduce((a, r) => ({ pts: a.pts + r.pts, issued: a.issued + r.issued, here: a.here + here(r.t) }), { pts: 0, issued: 0, here: 0 });
@@ -4930,6 +4933,7 @@ const ruSum = n => { const r = Math.round(n * 100), rub = Math.floor(r / 100), k
 // the printed form (унифицированная форма № М-15, ОКУД 0315007)
 function m15Html(x, autoPrint = true){
   const or = orgReq(), cr = cpReq(S.counterparties.find(e => e.id === x.cpId)), L = m15Calc(x), tot = L.reduce((a, l) => a + l.total, 0), tv = L.reduce((a, l) => a + l.vatSum, 0), d = x.date ? x.date.split('-').reverse().join('.') : '';
+  const noCost = m15NoCost(x);
   const td = v => `<td>${esc(v ?? '')}</td>`, tn = v => `<td class="n">${v === '' || v == null ? '' : esc(v)}</td>`, f2 = v => Number(v || 0).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), q = v => String(Math.round((v || 0) * 1000) / 1000).replace('.', ',');
   const pageTitle = autoPrint ? ' ' : `Накладная М-15 № ${m15No(x.no)}${x.date ? ' от ' + fmtD(x.date) : ''}`;
   return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>${esc(pageTitle)}</title><style>@page{size:A4 landscape;margin:0}html,body{margin:0}body{font:11px Arial,sans-serif;color:#000;padding:10mm 12mm;box-sizing:border-box}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
@@ -4946,9 +4950,9 @@ function m15Html(x, autoPrint = true){
   <table style="margin-top:6px"><tr><th colspan="2">Корреспондирующий счёт</th><th colspan="2">Материальные ценности</th><th colspan="2">Единица измерения</th><th colspan="2">Количество</th><th rowspan="2">Цена, руб. коп.</th><th rowspan="2">Сумма без учёта НДС, руб. коп.</th><th rowspan="2">Сумма НДС, руб. коп.</th><th rowspan="2">Всего с учётом НДС, руб. коп.</th><th rowspan="2">Номер инвентарный</th><th rowspan="2">Номер паспорта</th><th rowspan="2">Порядковый номер записи по складской картотеке</th></tr>
     <tr><th>счёт, субсчёт</th><th>код аналитического учёта</th><th>наименование</th><th>номенклатурный номер</th><th>код</th><th>наименование</th><th>надлежит отпустить</th><th>отпущено</th></tr>
     <tr>${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(n => `<th>${n}</th>`).join('')}</tr>
-    ${L.map(l => `<tr>${td(M15_CORR)}${td('')}${td(l.name)}${td(l.code)}${td(m15UCode(l))}${td(l.unit)}${tn(q(l.qty))}${tn(q(l.qty))}${tn(f2(x.vat === 'in20' ? l.price / 1.2 : l.price))}${tn(f2(l.sum))}${tn(x.vat === 'none' ? 'без НДС' : f2(l.vatSum))}${tn(f2(l.total))}${td('')}${td('')}${td('')}</tr>`).join('')}
-    <tr><td colspan="9" class="n"><b>Итого</b></td>${tn(f2(L.reduce((a, l) => a + l.sum, 0)))}${tn(x.vat === 'none' ? 'без НДС' : f2(tv))}${tn(f2(tot))}<td colspan="3"></td></tr></table>
-  <p style="margin:8px 0 0">Всего отпущено <b>${L.length}</b> наименований на сумму <b>${ruSum(tot)}</b>${x.vat === 'none' ? ' (без НДС)' : `, в том числе сумма НДС <b>${ruSum(tv)}</b>`}</p>
+    ${L.map(l => `<tr>${td(M15_CORR)}${td('')}${td(l.name)}${td(l.code)}${td(m15UCode(l))}${td(l.unit)}${tn(q(l.qty))}${tn(q(l.qty))}${noCost ? tn('') : tn(f2(x.vat === 'in20' ? l.price / 1.2 : l.price))}${noCost ? tn('') : tn(f2(l.sum))}${noCost ? tn('') : tn(x.vat === 'none' ? 'без НДС' : f2(l.vatSum))}${noCost ? tn('') : tn(f2(l.total))}${td('')}${td('')}${td('')}</tr>`).join('')}
+    <tr><td colspan="9" class="n"><b>Итого</b></td>${noCost ? tn('') + tn('') + tn('') : tn(f2(L.reduce((a, l) => a + l.sum, 0))) + tn(x.vat === 'none' ? 'без НДС' : f2(tv)) + tn(f2(tot))}<td colspan="3"></td></tr></table>
+  <p style="margin:8px 0 0">Всего отпущено <b>${L.length}</b> наименований${noCost ? '' : ` на сумму <b>${ruSum(tot)}</b>${x.vat === 'none' ? ' (без НДС)' : `, в том числе сумма НДС <b>${ruSum(tv)}</b>`}`}</p>
   <div class="sig"><div>Отпуск разрешил: ${esc(x.allowed || '')}<small>должность · подпись · расшифровка подписи</small></div><div>Главный (старший) бухгалтер: ${esc(x.chief || '')}<small>подпись · расшифровка подписи</small></div>
     <div>Отпустил: ${esc(x.issued || '')}<small>должность · подпись · расшифровка подписи</small></div><div>Получил: ${esc(x.received || '')}<small>должность · подпись · расшифровка подписи</small></div></div>
   ${autoPrint ? '<script>window.onload=()=>print()<\/script>' : ''}</body></html>`;
@@ -4960,12 +4964,13 @@ function m15Download(x){
   a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 document.addEventListener('input', e => { const k = e.target?.dataset?.m15; if (!k) return; const [i, f] = k.split('|'), L = ui.m15Lines; if (!L || !L[+i]) return;
+  const noCost = e.target.closest?.('form[data-form="m15"]')?.dataset?.nocost === '1';
   L[+i][f] = e.target.value; if (f === 'name') { e.target.title = e.target.value; const sm = e.target.parentElement.querySelector('.m15full'); if (sm) { sm.textContent = e.target.value; sm.hidden = e.target.value.length <= 45; } }
   if (f === 'ucode' && e.target.value.trim() === okei(L[+i].unit)) L[+i].ucode = '';
   if (f === 'unit' || f === 'name') setTimeout(() => { const c = e.target.closest('tr')?.querySelector('[data-m15$="|ucode"]'); if (c && !L[+i].ucode) c.value = okei(L[+i].unit); });
-  if (f === 'name') { const it = S.stock.find(s2 => s2.name === e.target.value); if (it) { L[+i].unit = it.unit || L[+i].unit; if (it.price != null) L[+i].price = it.price; if (it.sku) L[+i].code = it.sku; const tr = e.target.closest('tr'); tr.querySelector('[data-m15$="|unit"]').value = L[+i].unit || ''; tr.querySelector('[data-m15$="|price"]').value = String(L[+i].price ?? '').replace('.', ','); tr.querySelector('[data-m15$="|code"]').value = L[+i].code || ''; } }
+  if (f === 'name') { const it = S.stock.find(s2 => s2.name === e.target.value); if (it) { L[+i].unit = it.unit || L[+i].unit; if (it.price != null && !noCost) L[+i].price = it.price; if (noCost) L[+i].price = 0; if (it.sku) L[+i].code = it.sku; const tr = e.target.closest('tr'); tr.querySelector('[data-m15$="|unit"]').value = L[+i].unit || ''; tr.querySelector('[data-m15$="|price"]').value = noCost ? '' : String(L[+i].price ?? '').replace('.', ','); tr.querySelector('[data-m15$="|code"]').value = L[+i].code || ''; } }
   const vat = $('m15-vat')?.value || 'none', C = m15Calc({ lines: L.map(l => ({ ...l, qty: num(l.qty), price: num(l.price) })), vat });
-  C.forEach((l, j) => { const c = document.querySelector(`[data-m15sum="${j}"]`); if (c) c.textContent = money(l.total); }); const t = $('m15-tot'); if (t) t.textContent = money(C.reduce((a, l) => a + l.total, 0)); });
+  C.forEach((l, j) => { const c = document.querySelector(`[data-m15sum="${j}"]`); if (c) c.textContent = noCost ? '' : money(l.total); }); const t = $('m15-tot'); if (t) t.textContent = noCost ? '' : money(C.reduce((a, l) => a + l.total, 0)); });
 document.addEventListener('change', async e => { const kj = e.target?.dataset?.kjob; if (!kj) return; const [cid, kid] = kj.split('|'), c = cpOf(cid); if (!c) return;
   try { await upd('counterparties', cid, { contracts: (c.contracts || []).map(k => k.id === kid ? { ...k, jobId: e.target.value || null } : k) }); toast(e.target.value ? 'Договор привязан к работе' : 'Договор отвязан от работы'); render(); } catch(err) { toast(errText(err)); } });
 document.addEventListener('change', e => { const id = e.target?.id; if ((id === 'm15-cp' || id === 'm15-job') && ui.drawer?.kind === 'm15') { const d = ui.drawer; const x0 = (M15 || []).find(e => e.id === d.id), was = jobOf(d.ctx?.jobId ?? x0?.jobId), wasCp = d.ctx?.cpId ?? x0?.cpId, b = $('m15-basis'); d.ctx = { ...(d.ctx || {}), cpId: $('m15-cp').value, jobId: $('m15-job').value };
@@ -13200,6 +13205,8 @@ async function onSubmit(e){
     if (kind === 'jobToCp') { const toCp = (ui.m15Lines || []).filter(l => String(l.name || '').trim()).map(l => { const it = S.stock.find(s2 => s2.name === String(l.name).trim()); return { id: l.id || uid(), stockId: it ? it.id : null, name: String(l.name).trim(), code: l.code || '', unit: l.unit || 'шт', qty: num(l.qty) || 0, price: num(l.price) || 0 }; });
       await api('PATCH', '/api/jobs/' + d.id, { toCp }); await refresh(); ui.m15Lines = null; toast('Сохранено'); return openDrawer('job', d.id); }
     if (kind === 'm15') { const body = m15Read(); if (!body.cpId) return fail('Выберите подрядчика.'); if (!body.lines.length) return fail('Добавьте материалы.');
+      const xrec = d.id ? (M15 || []).find(e => e.id === d.id) : null, noCost = !!d.ctx?.contractId || m15NoCost(xrec);
+      body.noCost = noCost; if (noCost) body.lines = body.lines.map(l => ({ ...l, price: 0 }));
       const saveAs = e.submitter?.dataset?.m15as === '1';
       const r = d.id ? await api('PATCH', '/api/m15/' + d.id, body) : await api('POST', '/api/m15', body);
       await m15Load(); ui.m15Lines = r.item.lines.map(l => ({ ...l })); ui.m15Vat = undefined; openDrawer('m15', r.item.id); setTimeout(() => { const B = document.querySelectorAll('#drawer [data-form=m15] .row-g'), last = B[B.length - 1], btn = last?.querySelector('[data-act=m15Print]'); btn?.focus({ preventScroll: true }); last?.scrollIntoView({ block: 'end' }); }, 80);
@@ -13891,7 +13898,7 @@ async function act(el){
     case 'akbSn': ui.akbF = id || ''; document.activeElement?.blur(); render(); if (id) window.scrollTo({ top: 0, behavior: 'smooth' }); return;
     case 'akbXlsx': return akbXlsx();
     case 'akbDel': try { await api('DELETE', '/api/akb/' + id); AKB = AKB.filter(x => x.id !== id); render(); return toast('Запись удалена'); } catch(e) { return toast(errText(e)); }
-    case 'm15FromJob': { const tj = jobOf(id); if (!tj) return; ui.m15Lines = [...(ui.m15Lines || []).filter(l => String(l.name || '').trim()), ...(tj.toCp || []).map(m15FromCp)]; return renderDrawer(); }
+    case 'm15FromJob': { const tj = jobOf(id); if (!tj) return; const noCost = $('drawer')?.querySelector('form[data-form="m15"]')?.dataset?.nocost === '1', add = (tj.toCp || []).map(m15FromCp).map(l => noCost ? { ...l, price: 0 } : l); ui.m15Lines = [...(ui.m15Lines || []).filter(l => String(l.name || '').trim()), ...add]; return renderDrawer(); }
     case 'jobToCp': { const tj = jobOf(id); if (!tj) return; ui.m15Lines = (tj.toCp || []).map(x => ({ ...x })); if (!ui.m15Lines.length) ui.m15Lines.push({ name: '', unit: 'шт', qty: '', price: '' }); return openDrawer('jobToCp', id); }
     case 'm15Add': (ui.m15Lines = ui.m15Lines || []).push({ name: '', unit: 'шт', qty: 1, price: 0 }); return renderDrawer();
     case 'm15Del': (ui.m15Lines || []).splice(Number(id), 1); return renderDrawer();
