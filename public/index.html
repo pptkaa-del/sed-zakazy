@@ -4922,17 +4922,17 @@ function m15Form(d){
     <div class="form"><label>Отпуск разрешил<input class="in" id="m15-allowed" value="${esc(x?.allowed ?? (or.head || ''))}"></label><label>Главный бухгалтер<input class="in" id="m15-chief" value="${esc(x?.chief ?? (or.acct || ''))}"></label>
       <label>Отпустил<input class="in" id="m15-issued" value="${esc(x?.issued ?? '')}"></label><label>Получил<input class="in" id="m15-received" value="${esc(x?.received ?? (k ? m15ContractSigner(cc, k) : ''))}"></label></div>
     <div class="err" id="ferr"></div>
-    <div class="row-g"><button class="btn primary" type="submit">${x ? 'Сохранить' : 'Создать накладную'}</button>${x ? `<button type="button" class="btn" data-act="m15Print" data-id="${x.id}">🖨 Печать</button>${isAdmin() ? armBtn('m15:' + x.id, 'Удалить', 'm15Remove', x.id, 'btn danger') : ''}` : ''}<button class="btn" type="button" data-act="close">Закрыть</button></div></form>`;
+    <div class="row-g"><button class="btn primary" type="submit">${x ? 'Сохранить' : 'Создать накладную'}</button><button class="btn" type="submit" data-m15as="1" title="Сохранить накладную и скачать файл с ней">💾 Сохранить как</button>${x ? `<button type="button" class="btn" data-act="m15Print" data-id="${x.id}">🖨 Печать</button>${isAdmin() ? armBtn('m15:' + x.id, 'Удалить', 'm15Remove', x.id, 'btn danger') : ''}` : ''}<button class="btn" type="button" data-act="close">Закрыть</button></div></form>`;
 }
 function m15Read(){ const g = id => $(id)?.value ?? ''; return { no: Number(String(g('m15-no')).replace(/\D/g, '')) || '', date: g('m15-date'), cpId: g('m15-cp'), jobId: g('m15-job'), basis: g('m15-basis'), sender: g('m15-sender'), receiver: g('m15-receiver'), via: g('m15-via'), opCode: g('m15-op'), vat: g('m15-vat'),
   allowed: g('m15-allowed'), chief: g('m15-chief'), issued: g('m15-issued'), received: g('m15-received'), lines: (ui.m15Lines || []).filter(l => String(l.name || '').trim()).map(l => ({ ...l, qty: num(l.qty), price: num(l.price) })) }; }
 const ruSum = n => { const r = Math.round(n * 100), rub = Math.floor(r / 100), kop = r % 100; return `${rub.toLocaleString('ru-RU')} руб. ${String(kop).padStart(2, '0')} коп.`; };
 // the printed form (унифицированная форма № М-15, ОКУД 0315007)
-function m15Print(x){
+function m15Html(x, autoPrint = true){
   const or = orgReq(), cr = cpReq(S.counterparties.find(e => e.id === x.cpId)), L = m15Calc(x), tot = L.reduce((a, l) => a + l.total, 0), tv = L.reduce((a, l) => a + l.vatSum, 0), d = x.date ? x.date.split('-').reverse().join('.') : '';
   const td = v => `<td>${esc(v ?? '')}</td>`, tn = v => `<td class="n">${v === '' || v == null ? '' : esc(v)}</td>`, f2 = v => Number(v || 0).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), q = v => String(Math.round((v || 0) * 1000) / 1000).replace('.', ',');
-  const w = open('', '_blank'); if (!w) return toast('Браузер не дал открыть окно печати');
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title> </title><style>@page{size:A4 landscape;margin:0}html,body{margin:0}body{font:11px Arial,sans-serif;color:#000;padding:10mm 12mm;box-sizing:border-box}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+  const pageTitle = autoPrint ? ' ' : `Накладная М-15 № ${m15No(x.no)}${x.date ? ' от ' + fmtD(x.date) : ''}`;
+  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>${esc(pageTitle)}</title><style>@page{size:A4 landscape;margin:0}html,body{margin:0}body{font:11px Arial,sans-serif;color:#000;padding:10mm 12mm;box-sizing:border-box}@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
   .top{display:flex;justify-content:space-between;align-items:flex-start}.uf{text-align:right;font-size:9px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #000;padding:2px 4px;vertical-align:top}th{font-weight:400;font-size:9px;text-align:center}
   .n{text-align:right;white-space:nowrap}.h1{font-size:14px;font-weight:700;text-align:center;margin:6px 0}.k td{border:0;padding:1px 4px}.k .u{border-bottom:1px solid #000}.codes td{font-size:10px}.sig{margin-top:14px;display:grid;grid-template-columns:1fr 1fr;gap:12px 30px}.sig div{border-bottom:1px solid #000;min-height:18px;padding-top:12px}.sig small{display:block;font-size:8px;color:#333}</style></head><body>
   <div class="top"><div></div><div class="uf">Типовая межотраслевая форма № М-15<br>Утверждена постановлением Госкомстата России от 30.10.97 № 71а</div></div>
@@ -4951,7 +4951,13 @@ function m15Print(x){
   <p style="margin:8px 0 0">Всего отпущено <b>${L.length}</b> наименований на сумму <b>${ruSum(tot)}</b>${x.vat === 'none' ? ' (без НДС)' : `, в том числе сумма НДС <b>${ruSum(tv)}</b>`}</p>
   <div class="sig"><div>Отпуск разрешил: ${esc(x.allowed || '')}<small>должность · подпись · расшифровка подписи</small></div><div>Главный (старший) бухгалтер: ${esc(x.chief || '')}<small>подпись · расшифровка подписи</small></div>
     <div>Отпустил: ${esc(x.issued || '')}<small>должность · подпись · расшифровка подписи</small></div><div>Получил: ${esc(x.received || '')}<small>должность · подпись · расшифровка подписи</small></div></div>
-  <script>window.onload=()=>print()<\/script></body></html>`); w.document.close();
+  ${autoPrint ? '<script>window.onload=()=>print()<\/script>' : ''}</body></html>`;
+}
+function m15Print(x){ const w = open('', '_blank'); if (!w) return toast('Браузер не дал открыть окно печати'); w.document.write(m15Html(x, true)); w.document.close(); }
+function m15Download(x){
+  const html = m15Html(x, false), name = `Накладная М-15 № ${m15No(x.no)}${x.date ? ' от ' + fmtD(x.date) : ''}.html`.replace(/[\\/:*?"<>|]/g, ' ');
+  const blob = new Blob(['\ufeff', html], { type: 'text/html;charset=utf-8' }), url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 document.addEventListener('input', e => { const k = e.target?.dataset?.m15; if (!k) return; const [i, f] = k.split('|'), L = ui.m15Lines; if (!L || !L[+i]) return;
   L[+i][f] = e.target.value; if (f === 'name') { e.target.title = e.target.value; const sm = e.target.parentElement.querySelector('.m15full'); if (sm) { sm.textContent = e.target.value; sm.hidden = e.target.value.length <= 45; } }
@@ -13194,8 +13200,10 @@ async function onSubmit(e){
     if (kind === 'jobToCp') { const toCp = (ui.m15Lines || []).filter(l => String(l.name || '').trim()).map(l => { const it = S.stock.find(s2 => s2.name === String(l.name).trim()); return { id: l.id || uid(), stockId: it ? it.id : null, name: String(l.name).trim(), code: l.code || '', unit: l.unit || 'шт', qty: num(l.qty) || 0, price: num(l.price) || 0 }; });
       await api('PATCH', '/api/jobs/' + d.id, { toCp }); await refresh(); ui.m15Lines = null; toast('Сохранено'); return openDrawer('job', d.id); }
     if (kind === 'm15') { const body = m15Read(); if (!body.cpId) return fail('Выберите подрядчика.'); if (!body.lines.length) return fail('Добавьте материалы.');
+      const saveAs = e.submitter?.dataset?.m15as === '1';
       const r = d.id ? await api('PATCH', '/api/m15/' + d.id, body) : await api('POST', '/api/m15', body);
-      await m15Load(); ui.m15Lines = r.item.lines.map(l => ({ ...l })); ui.m15Vat = undefined; openDrawer('m15', r.item.id); setTimeout(() => { const B = document.querySelectorAll('#drawer [data-form=m15] .row-g'), last = B[B.length - 1], btn = last?.querySelector('[data-act=m15Print]'); btn?.focus({ preventScroll: true }); last?.scrollIntoView({ block: 'end' }); }, 80); toast(d.id ? 'Накладная сохранена' : `Накладная № ${m15No(r.item.no)} создана — можно печатать`); return; }
+      await m15Load(); ui.m15Lines = r.item.lines.map(l => ({ ...l })); ui.m15Vat = undefined; openDrawer('m15', r.item.id); setTimeout(() => { const B = document.querySelectorAll('#drawer [data-form=m15] .row-g'), last = B[B.length - 1], btn = last?.querySelector('[data-act=m15Print]'); btn?.focus({ preventScroll: true }); last?.scrollIntoView({ block: 'end' }); }, 80);
+      if (saveAs) { m15Download(r.item); toast(d.id ? 'Накладная сохранена — файл скачан' : `Накладная № ${m15No(r.item.no)} создана — файл скачан`); } else toast(d.id ? 'Накладная сохранена' : `Накладная № ${m15No(r.item.no)} создана — можно печатать`); return; }
     if (kind === 'dtAssign') {
       const r = f.querySelector('[name=dta-who]:checked'); if (!r) return fail('Выберите исполнителя.');
       const one = d.ctx?.nos, nos = one ? [...one] : [...dtSel], to = r.value || null, more = [...f.querySelectorAll('[name=dta-more]:checked')].map(x => x.value).filter(v => v !== to);
