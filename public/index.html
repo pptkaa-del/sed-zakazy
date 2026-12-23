@@ -13832,7 +13832,8 @@ async function act(el){
       return;
     }
     case 'actDownload': {
-      const [cid, kind] = String(id || '').split('|'), err = $('act-err'); if (err) err.textContent = '';
+      const [cid, routeKind] = String(id || '').split('|'), err = $('act-err'); if (err) err.textContent = '';
+      const kind = routeKind === 'ip' || routeKind === 'ipdog' || routeKind === 'ipds' ? 'ip' : 'sz';
       const val = k => ($(k)?.value || '').trim();
       const keys = [...document.querySelectorAll('#drawer .act-pt:checked')].map(x => x.value);
       const showErr = m => { if (err) err.textContent = m; else toast(m); };
@@ -13843,13 +13844,13 @@ async function act(el){
       if (!val('act-date')) return showErr('Укажите дату акта.');
       if (!val('act-cno')) return showErr('Укажите номер договора.');
       if (!val('act-cdate')) return showErr('Укажите дату договора.');
-      if (kind === 'ds' || kind === 'ipds') { if (!val('act-dsno')) return showErr('Укажите номер дополнительного соглашения.'); if (!val('act-dsdate')) return showErr('Укажите дату дополнительного соглашения.'); }
+      if (routeKind === 'ds' || routeKind === 'ipds') { if (!val('act-dsno')) return showErr('Укажите номер дополнительного соглашения.'); if (!val('act-dsdate')) return showErr('Укажите дату дополнительного соглашения.'); }
       if (!val('act-from') || !val('act-to')) return showErr('Укажите период выполнения работ.');
       const body = { date: val('act-date'), city: val('act-city'), contractNo: val('act-cno'), contractDate: val('act-cdate'), dsNo: val('act-dsno'), dsDate: val('act-dsdate'), work: val('act-work'), periodFrom: val('act-from'), periodTo: val('act-to'), price: base, basePrice: base, priceRules: rules, savePrices: !!$('act-saveprices')?.checked, keys,
         customer: { full: val('act-cfull'), short: val('act-cshort'), ogrn: val('act-cogrn'), inn: val('act-cinn'), kpp: val('act-ckpp'), addr: val('act-caddr'), paddr: val('act-cpaddr'), phone: val('act-cphone'), email: val('act-cemail'), bank: val('act-cbank'), bik: val('act-cbik'), acc: val('act-cacc'), corr: val('act-ccorr'), okpo: val('act-cokpo'), rep: val('act-crep'), basis: val('act-cbasis'), position: val('act-cpos'), signer: val('act-csign') },
         contractor: { fio: val('act-pfio'), shortName: kind === 'ip' ? val('act-pshort') : '', ogrnip: kind === 'ip' ? val('act-pogrn') : '', addr: val('act-paddr'), paddr: val('act-ppaddr'), passport: val('act-ppassport'), phone: val('act-pphone'), email: val('act-pemail'), bank: val('act-pbank'), bik: val('act-pbik'), acc: val('act-pacc'), corr: val('act-pcorr'), inn: val('act-pinn'), role: kind === 'ip' ? val('act-prole') : 'Самозанятый', signer: val('act-psign') } };
       try {
-        const r = await fetch(`/api/counterparties/${encodeURIComponent(cid)}/act/${kind}`, { method: 'POST', credentials: 'same-origin', headers: { 'X-Sed': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const r = await fetch(`/api/counterparties/${encodeURIComponent(cid)}/act/${routeKind}`, { method: 'POST', credentials: 'same-origin', headers: { 'X-Sed': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         if (!r.ok) { let m = ''; try { m = (await r.json()).error; } catch(x) {} throw new Error(m || 'Ошибка сервера ' + r.status); }
         const bl = await r.blob(), cd = r.headers.get('Content-Disposition') || '', mm = /filename\*=UTF-8''([^;]+)/i.exec(cd), name = mm ? decodeURIComponent(mm[1]) : 'Акт выполненных работ.docx';
         const u = URL.createObjectURL(bl), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
