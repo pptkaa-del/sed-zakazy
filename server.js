@@ -875,9 +875,10 @@ function actDefaults(db, c, kind, docKind, modernIp) {
 }
 /* сохраняем факт выполнения точки подрядчиком: если выполнение снимут, а точку потом перевыполнит сотрудник или другой
    подрядчик, прежний результат не пропадает из «Сделанных точек» и актов */
-function rememberCpDone(j, pl, source) {
+function rememberCpDone(j, pl, source, onlyIds) {
   if (!pl || !pl.doneAt) return;
-  const ids = [...new Set([pl.cpAssignee, pl.doneByCp].filter(id => id && db.counterparties && db.counterparties[id]))];
+  let ids = [...new Set([pl.cpAssignee, pl.doneByCp].filter(id => id && db.counterparties && db.counterparties[id]))];
+  if (Array.isArray(onlyIds)) ids = ids.filter(id => onlyIds.includes(id));
   if (!ids.length) return;
   const list = Array.isArray(pl.cpDoneHist) ? pl.cpDoneHist.slice() : [];
   const no = pl.dtNo || String(pl.label || '').split(' · ')[0] || pl.label || '';
@@ -3702,7 +3703,24 @@ async function apiInner(req, res, url) {
       for (const [jid, j] of Object.entries(db.jobs || {})) for (const pl of j.places || []) {
         const keys = new Set([pl.dtNo, String(pl.label || '').split(' · ')[0]].filter(Boolean).map(x => String(x).trim()));
         for (const k of keys) for (const part of [k, ...k.split('/')]) { const kk = part.trim(); if (!kk) continue; if (!byNo.has(kk)) byNo.set(kk, []); if (!byNo.get(kk).some(x => x.pl === pl)) byNo.get(kk).push({ jid, j, pl }); } }
-      const res2 = [], touched = new Set(); let done = 0;
+      const res2 = [], touched = new Set(); let done = 0, updated = 0;
+      // данные выполнения по строке Д2: дата/время отчёта, исполнитель (бригада), ссылка; старый подрядчик при смене
+      // исполнителя уходит в историю (cpDoneHist), чтобы ранее выполненное не пропало из его количества
+      const applyRow = ({ jid, j, pl }, cp, uid, cpUser, at, brigade, link) => {
+        if (pl.doneAt) {
+          const oldIds = [...new Set([pl.doneByCp, pl.cpAssignee].filter(id => id && db.counterparties && db.counterparties[id]))];
+          const removed = oldIds.filter(id => id !== (cp || ''));
+          if (removed.length) rememberCpDone(j, pl, 'd2-update', removed);
+        }
+        pl.doneAt = at || pl.doneAt || now;
+        pl.doneBy = cp ? null : uid;
+        if (cp) { pl.doneByCp = cp; pl.cpAssignee = cp; if (cpUser) pl.assignee = cpUser.id; else delete pl.assignee; }
+        else { delete pl.doneByCp; delete pl.cpAssignee; pl.assignee = uid; }
+        const addWorker = u => { if (u && FIELD(u)) { j.workers = Array.isArray(j.workers) ? j.workers : []; if (!j.workers.includes(u.id)) j.workers.push(u.id); } };
+        if (cp) addWorker(cpUser); else addWorker(orgUsers().find(u => u.id === uid) || null);
+        pl.reportAt = now; pl.reportBy = user.id; pl.d2 = { link: String(link || '').slice(0, 500), brigade, file, at: now, by: user.id };
+        j.updatedAt = now; j.updatedBy = user.id; touched.add(jid);
+      };
       for (const r of rows) {
         const no = String(r.no || '').trim(), brigade = String(r.brigade || '').trim(), uid = M[brigade], at = Date.parse(r.at) ? new Date(r.at).toISOString() : null;
         const out = { no, brigade };
@@ -3711,23 +3729,24 @@ async function apiInner(req, res, url) {
         if (!/работы\s+приняты|заявка\s+закрыта/i.test(String(r.status || ''))) { res2.push({ ...out, st: 'notaccepted' }); continue; }
         if (!uid) { res2.push({ ...out, st: 'nobrigade' }); continue; }
         const L = byNo.get(no) || []; if (!L.length) { res2.push({ ...out, st: 'nopoint' }); continue; }
-        const open = L.filter(x => !x.pl.doneAt); if (!open.length) { res2.push({ ...out, st: 'already', job: L[0].j.no }); continue; }
         const cp = String(uid).startsWith('cp:') && db.counterparties[String(uid).slice(3)] ? String(uid).slice(3) : null;
-        for (const { jid, j, pl } of open) {
-          Object.assign(pl, { doneAt: at || now, doneBy: cp ? null : uid, reportAt: now, reportBy: user.id, d2: { link: String(r.link || '').slice(0, 500), brigade, file, at: now, by: user.id } });
-          // a contractor: the point is closed for the contractor (as «Сделанные точки» of the counterparty), not for a user
-          if (cp) { pl.doneByCp = cp; if (!pl.cpAssignee) pl.cpAssignee = cp; } else { delete pl.doneByCp; if (!pl.assignee) pl.assignee = uid;
-          j.workers = Array.isArray(j.workers) ? j.workers : []; if (!j.workers.includes(uid)) j.workers.push(uid); }
-          j.updatedAt = now; j.updatedBy = user.id; touched.add(jid); done++;
+        const cpUser = cp ? (orgUsers().find(u => u.cpId === cp && !u.blocked) || null) : null;
+        const open = L.filter(x => !x.pl.doneAt);
+        if (open.length) {
+          for (const x of open) { applyRow(x, cp, uid, cpUser, at, brigade, r.link); done++; }
+          res2.push({ ...out, st: 'done', job: open[0].j.no, n: open.length });
+        } else {
+          // уже выполненные точки тоже обновляем по отчёту (дата, исполнитель, ссылка), а не пропускаем
+          for (const x of L) { applyRow(x, cp, uid, cpUser, at, brigade, r.link); updated++; }
+          res2.push({ ...out, st: 'updated', job: L[0].j.no, n: L.length });
         }
-        res2.push({ ...out, st: 'done', job: open[0].j.no, n: open.length });
       }
       // the works follow their points: in work after the first, done when all are closed (as when an employee closes them)
       for (const jid of touched) { const j = db.jobs[jid], all = j.places || [], left = all.filter(x => !x.doneAt).length;
         if (!left && j.status !== 'done') Object.assign(j, { status: 'done', doneAt: now, doneBy: user.id });
         else if (left && (j.status === 'new' || j.status === 'wait')) Object.assign(j, { status: 'work', startedAt: now, startedBy: user.id }); }
       const cnt = k => res2.filter(x => x.st === k).length;
-      const sum = { at: now, by: user.id, file, rows: rows.length, done, already: cnt('already'), nopoint: cnt('nopoint'), nobrigade: cnt('nobrigade'), notaccepted: cnt('notaccepted'), jobs: touched.size };
+      const sum = { at: now, by: user.id, file, rows: rows.length, done, updated, already: cnt('already'), nopoint: cnt('nopoint'), nobrigade: cnt('nobrigade'), notaccepted: cnt('notaccepted'), jobs: touched.size };
       db.d2log = (Array.isArray(db.d2log) ? db.d2log : []).concat(sum).slice(-200);
       saveDb(); return send(res, 200, { ...sum, results: res2, rev: db.rev });
     }
