@@ -125,7 +125,7 @@ function signatures(customer, contractor, kind) {
       line('___________________ ' + (contractor.signer || ''), { after: 80 }),
     ];
   right.splice(kind === 'ip' ? 5 : 4, 0, ...details(contractor));
-  return `<w:tbl><w:tblPr><w:tblW w:w="${PAGE_W}" w:type="dxa"/><w:tblLayout w:type="fixed"/>${noBorder}<w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="40" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${W.map(w => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid><w:tr>${tc(W[0], left)}${tc(W[1], right)}</w:tr></w:tbl>`;
+  return `<w:tbl><w:tblPr><w:tblW w:w="${PAGE_W}" w:type="dxa"/><w:tblLayout w:type="fixed"/>${noBorder}<w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="40" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${W.map(w => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid><w:tr><w:trPr><w:cantSplit/></w:trPr>${tc(W[0], left)}${tc(W[1], right)}</w:tr></w:tbl>`;
 }
 
 /* ---------- документ ---------- */
