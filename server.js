@@ -4151,10 +4151,11 @@ async function apiInner(req, res, url) {
       addr: pick(cs, 'addr', defC.addr, 400), paddr: pick(cs, 'paddr', defC.paddr, 400), phone: pick(cs, 'phone', defC.phone, 120), email: pick(cs, 'email', defC.email, 200), bank: pick(cs, 'bank', defC.bank, 400),
       bik: actDig(pick(cs, 'bik', defC.bik, 30), 9), acc: actDig(pick(cs, 'acc', defC.acc, 40), 30), corr: actDig(pick(cs, 'corr', defC.corr, 40), 30), okpo: actDig(pick(cs, 'okpo', defC.okpo, 20), 10),
       rep: pick(cs, 'rep', defC.rep, 400), basis: pick(cs, 'basis', defC.basis, 200) || 'Устава', position: pick(cs, 'position', defC.position, 250), signer: pick(cs, 'signer', defC.signer, 160) };
-    const con = { fio: pick(ps, 'fio', defP.fio, 250), shortName: kind === 'ip' ? pick(ps, 'shortName', defP.shortName, 300) : '', ogrnip: kind === 'ip' ? actDig(pick(ps, 'ogrnip', defP.ogrnip, 30), 15) : '',
+    const ipRole = kind === 'ip' ? (pick(ps, 'role', defP.role, 150) || 'Индивидуальный предприниматель') : '';
+    const con = { fio: pick(ps, 'fio', defP.fio, 250), shortName: kind === 'ip' ? (pick(ps, 'shortName', defP.shortName, 300) || defP.shortName || '') : '', ogrnip: kind === 'ip' ? (actDig(pick(ps, 'ogrnip', defP.ogrnip, 30), 15) || defP.ogrnip || '') : '',
       addr: pick(ps, 'addr', defP.addr, 400), paddr: pick(ps, 'paddr', defP.paddr, 400), passport: pick(ps, 'passport', defP.passport, 500), phone: pick(ps, 'phone', defP.phone, 120), email: pick(ps, 'email', defP.email, 200), bank: pick(ps, 'bank', defP.bank, 400),
       bik: actDig(pick(ps, 'bik', defP.bik, 30), 9), acc: actDig(pick(ps, 'acc', defP.acc, 40), 30), corr: actDig(pick(ps, 'corr', defP.corr, 40), 30),
-      inn: actDig(pick(ps, 'inn', defP.inn, 30), 12), role: kind === 'ip' ? (pick(ps, 'role', defP.role, 150) || 'Индивидуальный предприниматель') : 'Самозанятый', signer: pick(ps, 'signer', defP.signer, 160) };
+      inn: actDig(pick(ps, 'inn', defP.inn, 30), 12), role: kind === 'ip' ? (/самозанят|нпд|профессиональн/i.test(ipRole) ? 'Индивидуальный предприниматель' : ipRole) : 'Самозанятый', signer: pick(ps, 'signer', defP.signer, 160) };
     if (!cust.full || !cust.short) return fail(res, 400, 'Заполните наименование заказчика в реквизитах для акта');
     if (!cust.rep) return fail(res, 400, 'Укажите представителя заказчика (должность и ФИО) в реквизитах для акта');
     if (!con.fio) return fail(res, 400, 'Не указано ФИО подрядчика в карточке контрагента');
