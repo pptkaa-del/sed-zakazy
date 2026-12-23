@@ -3881,7 +3881,9 @@ function parseActMetaText(raw){
   if (mip) { meta.contractorKind = 'ip'; meta.contractorFio = mip[1].replace(/\s+/g, ' ').trim().slice(0, 250); if (mip[2]) meta.contractorShort = mip[2].replace(/\s+/g, ' ').trim().slice(0, 300); if (mip[3]) meta.contractorOgrnip = mip[3]; }
   else { const mf = /(?:^|\n)\s*([А-ЯЁ][^\n,]{2,120}?),\s*являющ(?:ийся|аяся)\s+плательщиком\s+налога\s+на\s+профессиональный\s+доход/i.exec(t); if (mf) { meta.contractorKind = 'sz'; meta.contractorFio = mf[1].replace(/\s+/g, ' ').trim().slice(0, 250); } }
   const last = t.lastIndexOf('ПОДРЯДЧИК');
-  if (last >= 0) { const mi = /ИНН\s*:?\s*(\d{10,12})(?!\d)/.exec(t.slice(last)); if (mi) meta.contractorInn = mi[1]; }
+  if (last >= 0) { const tail = t.slice(last), mi = /ИНН\s*:?\s*(\d{10,12})(?!\d)/.exec(tail); if (mi) meta.contractorInn = mi[1];
+    const msig = /\/\s*((?:[А-ЯЁ]\.\s*[А-ЯЁ]\.?\s*[А-ЯЁ][а-яё-]+)|(?:[А-ЯЁ][а-яё-]+\s+[А-ЯЁ]\.\s*[А-ЯЁ]\.?))\s*\//gi; let sg, sm;
+    while ((sm = msig.exec(tail))) sg = sm[1].replace(/\s+/g, ' ').trim(); if (sg) meta.contractorSigner = sg; }
   return meta;
 }
 /* загруженное дополнительное соглашение: номер и дата (договор — для сверки) */
@@ -4035,7 +4037,7 @@ function cpDetail(c){
   <section class="card"><div class="ch"><h3>🏢 Реквизиты</h3><div class="row-g"><button class="btn sm" data-act="reqCopy" data-id="${c.id}">📋 Скопировать</button><button class="btn sm" data-act="editCp" data-id="${c.id}">Изменить</button></div></div>
     ${reqView(cpReq(c)) || '<p class="dim" style="margin:0">Реквизиты не заполнены — «Изменить» → «Реквизиты».</p>'}</section>
   <section class="card"><div class="ch"><h3>Договоры <span class="dim">${ks.length||''}</span></h3><button class="btn sm primary" data-act="newContract" data-id="${c.id}">+ Договор</button></div>
-    ${ks.length ? `<ul class="files">${ks.map(k => `<li>${k.file ? `<a href="${esc(fileUrl(k.file))}" target="_blank" rel="noopener">` : '<span style="flex:1">'}Договор № ${esc(k.number || 'б/н')}${k.date ? ' от ' + fmtD(k.date) : ''}${k.file ? '</a>' : '</span>'}<small>${esc([k.subject, k.file && k.file.name, k.file && fmtSize(k.file.size)].filter(Boolean).join(' · '))}</small><select class="in sm kjob" data-kjob="${c.id}|${k.id}" aria-label="Работа договора" title="К какой работе относится договор"><option value="">— не к работе —</option>${S.jobs.filter(j => j.status !== 'done' || j.id === k.jobId).slice().sort((a, b) => a.title.localeCompare(b.title, 'ru')).map(j => `<option value="${j.id}" ${k.jobId === j.id ? 'selected' : ''}>📁 ${esc(j.title)}</option>`).join('')}</select>${isCtr(c) ? kPaidChip(c, k) : ''}${canEdit() ? `<label class="btn sm" title="Загрузить дополнительное соглашение к договору (.doc, .docx, .pdf)">📎 + ДС<input type="file" data-up="contractDs" data-id="${esc(c.id)}|${esc(k.id)}" accept=".doc,.docx,.pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf" hidden></label>` : ''}${armBtn('k:'+k.id,'✕','delContract',c.id+'|'+k.id,'icon')}${isCtr(c) ? kTree(c, k) : ''}${contractDsHtml(c, k)}</li>`).join('')}</ul>` : '<p class="dim" style="margin:0">Договоры не загружены.</p>'}
+    ${ks.length ? `<ul class="files">${ks.map(k => `<li>${k.file ? `<a href="${esc(fileUrl(k.file))}" target="_blank" rel="noopener">` : '<span style="flex:1">'}Договор № ${esc(k.number || 'б/н')}${k.date ? ' от ' + fmtD(k.date) : ''}${k.file ? '</a>' : '</span>'}<small>${esc([k.subject, Number(k.qty) > 0 ? 'кол-во для М-15: ' + fmtQty(Number(k.qty)) : '', k.signer ? 'подписант: ' + k.signer : '', k.file && k.file.name, k.file && fmtSize(k.file.size)].filter(Boolean).join(' · '))}</small><select class="in sm kjob" data-kjob="${c.id}|${k.id}" aria-label="Работа договора" title="К какой работе относится договор"><option value="">— не к работе —</option>${S.jobs.filter(j => j.status !== 'done' || j.id === k.jobId).slice().sort((a, b) => a.title.localeCompare(b.title, 'ru')).map(j => `<option value="${j.id}" ${k.jobId === j.id ? 'selected' : ''}>📁 ${esc(j.title)}</option>`).join('')}</select>${canEdit() ? `<button class="icon" data-act="editContract" data-id="${esc(c.id)}|${esc(k.id)}" title="Изменить договор" aria-label="Изменить договор">✎</button>` : ''}${isCtr(c) && canEdit() ? `<button class="btn sm" data-act="m15NewContract" data-id="${esc(c.id)}|${esc(k.id)}" title="Накладная М-15 по договору">📄 М-15</button>` : ''}${isCtr(c) ? kPaidChip(c, k) : ''}${canEdit() ? `<label class="btn sm" title="Загрузить дополнительное соглашение к договору (.doc, .docx, .pdf)">📎 + ДС<input type="file" data-up="contractDs" data-id="${esc(c.id)}|${esc(k.id)}" accept=".doc,.docx,.pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/pdf" hidden></label>` : ''}${armBtn('k:'+k.id,'✕','delContract',c.id+'|'+k.id,'icon')}${isCtr(c) ? kTree(c, k) : ''}${contractDsHtml(c, k)}</li>`).join('')}</ul>` : '<p class="dim" style="margin:0">Договоры не загружены.</p>'}
   </section>
   ${cpM15Box(c)}
   ${cpActsBox(c)}
@@ -4750,6 +4752,23 @@ const kTxt = k => `договор № ${k.number || 'б/н'}${k.date ? ' от ' 
 const m15Basis = (j, cpId) => { if (!j) return ''; const k = cpId && cpJobContract(cpId, j.id); return k ? `Договор подряда № ${k.number || 'б/н'}${k.date ? ' от ' + fmtD(k.date) : ''}` : 'Выполнение работ по ' + j.title; };
 const M15_OKPO = '69569156';
 const m15FromCp = x => ({ name: x.name, code: x.code || '', unit: x.unit || 'шт', qty: x.qty, price: x.price || 0 });
+/* накладная М-15 по договору: основание — номер договора, количество — из договора, наименование — из работы, «Получил» — подписант из договора/акта */
+const m15ContractBasis = k => `Договор № ${k?.number || 'б/н'}${k?.date ? ' от ' + fmtD(k.date) : ''}`;
+function m15ContractSigner(c, k){
+  const own = String(k?.signer || '').trim(); if (own) return own;
+  const acts = (Array.isArray(c?.actDocs) ? c.actDocs : []).filter(d => d && (d.contractorSigner || d.contractorShort || d.contractorFio));
+  const same = acts.filter(d => (!d.contractNo || !k?.number || d.contractNo === k.number) && (!d.contractDate || !k?.date || d.contractDate === k.date));
+  const src = (same.length ? same : acts).slice().sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')) || String(b.date || '').localeCompare(String(a.date || '')))[0];
+  if (src) return src.contractorSigner || src.contractorShort || src.contractorFio || '';
+  const r = cpReq(c); return r.head || r.full || c?.name || '';
+}
+function m15ContractLines(c, k, j){
+  const qty = Number(k?.qty) > 0 ? Number(k.qty) : 0;
+  const tc = j && (j.toCp || []).length ? j.toCp.map(m15FromCp) : [];
+  if (tc.length) { if (qty > 0 && tc.length === 1) tc[0].qty = qty; return tc; }
+  const name = (j && j.title) || (k && k.subject) || '';
+  return [{ name, unit: 'шт', qty: qty || 1, price: 0 }];
+}
 /* «Передаём подрядчику» in the card of a work: what the contractor gets (from the warehouse or typed by hand) with the price; «передано» — by the waybills М-15 of the work */
 /* ===== «Планирование работ» of a project: on the left — the types of works (typed), on top — the dates, in a cell — who is busy on this
    work that day (employees, contractors) and the special equipment; at the bottom — the special equipment, the employees and the
@@ -4867,16 +4886,16 @@ function m15LinesTable(L, vat = 'none'){ const calc = m15Calc({ lines: L.map(l =
       <tr><td colspan="6" class="r"><b>Всего${tv ? ` (в т.ч. НДС ${money(tv)})` : ''}</b></td><td class="r mono"><b id="m15-tot">${money(tot)}</b></td><td></td></tr></tbody></table></div>`;
 }
 function m15Form(d){
-  const x = d.id ? (M15 || []).find(e => e.id === d.id) : null, c = d.ctx || {}, cpId = c.cpId ?? x?.cpId ?? '', jobId = c.jobId ?? x?.jobId ?? '', j = jobOf(jobId);
+  const x = d.id ? (M15 || []).find(e => e.id === d.id) : null, c = d.ctx || {}, cpId = c.cpId ?? x?.cpId ?? '', jobId = c.jobId ?? x?.jobId ?? '', j = jobOf(jobId), cc = cpOf(cpId), k = c.contractId ? (cc?.contracts || []).find(z => z.id === c.contractId) : null;
   const L = ui.m15Lines || (ui.m15Lines = (x?.lines || []).map(l => ({ ...l })));
   if (!L.length) L.push({ name: '', unit: 'шт', qty: 1, price: 0 });
   const vat = ui.m15Vat ?? (x?.vat || 'none'), calc = m15Calc({ lines: L, vat }), tot = calc.reduce((a, l) => a + l.total, 0), tv = calc.reduce((a, l) => a + l.vatSum, 0);
   const or = orgReq(), cr = cpReq(S.counterparties.find(e => e.id === cpId));
-  return `<form class="d-body" data-form="m15" data-keep><div class="form">
+  return `<form class="d-body" data-form="m15" data-keep>${k ? `<p class="hint" style="margin:0">Накладная по договору № ${esc(k.number || 'б/н')}: количество и основание — из договора, наименование — из работы, «Получил» — подписант из договора/акта. Проверьте поля.</p>` : ''}<div class="form">
     <label>Номер<input class="in mono" id="m15-no" value="${m15No(x ? x.no : m15Next())}" inputmode="numeric" title="Ставится сам по порядку; можно изменить"></label><label>Дата составления<input class="in" type="date" id="m15-date" value="${esc(x?.date || today())}"></label>
     <label class="wide">Получатель (подрядчик)<select class="in" id="m15-cp">${cpContractors().map(e => `<option value="${e.id}" ${e.id === cpId ? 'selected' : ''}>${esc(e.name)}</option>`).join('')}</select></label>
     <label class="wide">Работа<select class="in" id="m15-job"><option value="">— без работы —</option>${S.jobs.map(e => `<option value="${e.id}" ${e.id === jobId ? 'selected' : ''}>${esc(e.title)}</option>`).join('')}</select></label>
-    <label class="wide">Основание<input class="in" id="m15-basis" value="${esc(x?.basis ?? m15Basis(j, cpId))}" placeholder="Выполнение работ по …"></label>
+    <label class="wide">Основание<input class="in" id="m15-basis" value="${esc(x?.basis ?? (k ? m15ContractBasis(k) : m15Basis(j, cpId)))}" placeholder="Выполнение работ по …"></label>
     <label>Отправитель (подразделение)<input class="in" id="m15-sender" value="${esc(x?.sender ?? 'Склад')}"></label><label>Получатель (подразделение)<input class="in" id="m15-receiver" value="${esc(x?.receiver ?? '')}"></label>
     <label>Через кого<input class="in" id="m15-via" value="${esc(x?.via ?? '')}" placeholder="ФИО, доверенность"></label><label>Код вида операции<input class="in mono" id="m15-op" value="${esc(x?.opCode ?? '')}"></label>
     <label class="wide">НДС<select class="in" id="m15-vat">${Object.entries(M15_VAT).map(([k, l]) => `<option value="${k}" ${vat === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
@@ -4892,7 +4911,7 @@ function m15Form(d){
         ${E.map(r => `<tr><td>${esc(r.t)}</td><td class="r">${r.pts}</td><td class="r">${r.issued || '—'}</td><td class="r">${here(r.t) || '—'}</td><td class="r">${rest(r.pts, r.issued, here(r.t))}</td></tr>`).join('')}
         ${E.length > 1 ? `<tr><td><b>Итого</b></td><td class="r"><b>${T.pts}</b></td><td class="r">${T.issued || '—'}</td><td class="r">${T.here || '—'}</td><td class="r">${rest(T.pts, T.issued, T.here)}</td></tr>` : ''}</tbody></table></div></div>`; })()}
     <div class="form"><label>Отпуск разрешил<input class="in" id="m15-allowed" value="${esc(x?.allowed ?? (or.head || ''))}"></label><label>Главный бухгалтер<input class="in" id="m15-chief" value="${esc(x?.chief ?? (or.acct || ''))}"></label>
-      <label>Отпустил<input class="in" id="m15-issued" value="${esc(x?.issued ?? '')}"></label><label>Получил<input class="in" id="m15-received" value="${esc(x?.received ?? '')}"></label></div>
+      <label>Отпустил<input class="in" id="m15-issued" value="${esc(x?.issued ?? '')}"></label><label>Получил<input class="in" id="m15-received" value="${esc(x?.received ?? (k ? m15ContractSigner(cc, k) : ''))}"></label></div>
     <div class="err" id="ferr"></div>
     <div class="row-g"><button class="btn primary" type="submit">${x ? 'Сохранить' : 'Создать накладную'}</button>${x ? `<button type="button" class="btn" data-act="m15Print" data-id="${x.id}">🖨 Печать</button>${isAdmin() ? armBtn('m15:' + x.id, 'Удалить', 'm15Remove', x.id, 'btn danger') : ''}` : ''}<button class="btn" type="button" data-act="close">Закрыть</button></div></form>`;
 }
@@ -12375,16 +12394,18 @@ function renderDrawer(){
     return;
   }
   if (d.kind === 'contract') {
-    const c = cpOf(d.id);
-    D.innerHTML = dh('Договор с ' + esc(c?.name || '')) + `<form class="d-body" data-form="contract"><div class="form">
-      <label>Номер договора *<input class="in" id="k-num" required></label>
-      <label>Дата<input class="in" type="date" id="k-date" value="${today()}"></label>
-      <label class="wide">Предмет договора<input class="in" id="k-subj"></label>
-      <label class="wide">К какой работе относится<select class="in" id="k-job"><option value="">— не к работе —</option>${S.jobs.filter(j => j.status !== 'done').slice().sort((a, b) => a.title.localeCompare(b.title, 'ru')).map(j => `<option value="${j.id}">${esc(j.title)}</option>`).join('')}</select></label>
-      <label class="wide">Файл договора (не обязательно)<input class="in" type="file" id="k-file"></label></div>
-      <p class="hint" style="margin:0">Файл можно не прикладывать. Любой формат: скан PDF, Word, изображение. До 50 МБ.</p>
+    const c = cpOf(d.id), k = d.ctx && (c?.contracts || []).find(x => x.id === d.ctx);
+    D.innerHTML = dh((k ? 'Изменить договор с ' : 'Договор с ') + esc(c?.name || '')) + `<form class="d-body" data-form="contract"><div class="form">
+      <label>Номер договора *<input class="in" id="k-num" value="${esc(k?.number || '')}" required></label>
+      <label>Дата<input class="in" type="date" id="k-date" value="${esc(k?.date || today())}"></label>
+      <label class="wide">Предмет договора<input class="in" id="k-subj" value="${esc(k?.subject || '')}"></label>
+      <label class="wide">К какой работе относится<select class="in" id="k-job"><option value="">— не к работе —</option>${S.jobs.filter(j => j.status !== 'done' || j.id === k?.jobId).slice().sort((a, b) => a.title.localeCompare(b.title, 'ru')).map(j => `<option value="${j.id}" ${k?.jobId === j.id ? 'selected' : ''}>${esc(j.title)}</option>`).join('')}</select></label>
+      <label>Количество для М-15<input class="in mono" id="k-qty" value="${esc(k?.qty ?? '')}" inputmode="decimal" placeholder="например, 5"></label>
+      <label>Подписант со стороны подрядчика<input class="in" id="k-signer" value="${esc(k?.signer || '')}" placeholder="ФИО, как в договоре"></label>
+      <label class="wide">Файл договора ${k?.file ? `(сейчас: ${esc(k.file.name)})` : '(не обязательно)'}<input class="in" type="file" id="k-file"></label></div>
+      <p class="hint" style="margin:0">Файл можно не прикладывать (новый файл заменит старый). Количество подставляется в накладную М-15, подписант — в поле «Получил»; если подписант не указан, берётся из загруженного акта или реквизитов подрядчика.</p>
       <div class="err" id="ferr"></div>
-      <div class="row-g"><button class="btn primary" type="submit">Сохранить договор</button><button class="btn" type="button" data-act="close">Отмена</button></div></form>`;
+      <div class="row-g"><button class="btn primary" type="submit">${k ? 'Сохранить изменения' : 'Сохранить договор'}</button><button class="btn" type="button" data-act="close">Отмена</button></div></form>`;
   }
   if (d.kind === 'invoiceForm') {
     const i = inv(d.id);
@@ -13098,11 +13119,19 @@ async function onSubmit(e){
     }
     if (kind === 'contract') {
       if (!val('k-num')) return fail('Укажите номер договора.');
+      const qtyRaw = val('k-qty').replace(',', '.'), qty = qtyRaw === '' ? null : Number(qtyRaw);
+      if (qtyRaw !== '' && (!Number.isFinite(qty) || qty < 0)) return fail('Количество должно быть числом больше или равным нулю.');
       const file = $('k-file').files[0]; let up = null;
       if (file) { fail('Загружаем файл…'); up = await upload(file); }
-      const c = cpOf(d.id);
-      await upd('counterparties', d.id, { contracts:[...(c.contracts||[]), { id:uid(), number:val('k-num'), date:val('k-date'), subject:val('k-subj'), jobId:val('k-job') || null, file:up, at:now }] });
-      closeDrawer(); render(); toast('Договор сохранён');
+      const c = cpOf(d.id), old = d.ctx && (c?.contracts || []).find(k => k.id === d.ctx);
+      const base = { number: val('k-num'), date: val('k-date'), subject: val('k-subj'), jobId: val('k-job') || null, qty: qty > 0 ? qty : null, signer: val('k-signer') || '' };
+      if (old) {
+        const next = { ...old, ...base, ...(up ? { file: up } : {}) };
+        await upd('counterparties', d.id, { contracts: (c.contracts || []).map(k => k.id === old.id ? next : k) });
+        closeDrawer(); render(); return toast('Договор изменён');
+      }
+      await upd('counterparties', d.id, { contracts:[...(c.contracts||[]), { id:uid(), ...base, file:up, at:now }] });
+      closeDrawer(); render(); return toast('Договор сохранён');
     }
     if (kind === 'addrImport') { const A = ui.addrImp; if (!A || !A.aoa) return fail('Выберите файл.'); if (!A.job) return fail('Выберите работу.');
       const by = new Map(); addrRows(A).forEach(r => { const j = addrJob(A, r); if (!j) return; if (!by.has(j.id)) by.set(j.id, []); by.get(j.id).push({ no: r.no, addr: r.addr }); });
@@ -13684,6 +13713,13 @@ async function act(el){
     case 'orgReqSave': try { const r = await api('PUT', '/api/orgreq', { req: reqRead($('orgreq'), 'oq') }); META.orgReq = r.req; await refresh(); return toast('Реквизиты организации сохранены'); } catch(e) { return toast(errText(e)); }
     case 'reqCopy': { const r = id === 'org' ? orgReq() : cpReq(S.counterparties.find(c => c.id === id)); const t = reqText(r); if (!t) return toast('Реквизиты не заполнены'); return toast((await snCopyTxt(t)) ? 'Реквизиты скопированы' : 'Не удалось скопировать'); }
     case 'm15New': { const [cpId, jobId] = id.split('|'), tj = jobId && jobOf(jobId); ui.m15Lines = tj && (tj.toCp || []).length ? tj.toCp.map(m15FromCp) : [{ name: '', unit: 'шт', qty: '', price: 0 }]; ui.m15Vat = undefined; return openDrawer('m15', null, { cpId, jobId }); }
+    case 'm15NewContract': {
+      if (!HEADish()) return; const [cpId, kid] = String(id || '').split('|'), c = cpOf(cpId), k = (c?.contracts || []).find(x => x.id === kid); if (!c || !k) return;
+      if (M15 == null) await m15Load();
+      const tj = k.jobId ? jobOf(k.jobId) : null;
+      ui.m15Lines = m15ContractLines(c, k, tj); ui.m15Vat = undefined;
+      return openDrawer('m15', null, { cpId, jobId: k.jobId || '', contractId: k.id });
+    }
     case 'm15Open': { const x = (M15 || []).find(e => e.id === id); ui.m15Lines = x ? x.lines.map(l => ({ ...l })) : null; ui.m15Vat = undefined; return openDrawer('m15', id); }
     case 'cpDoneXlsx': { const c = S.counterparties.find(e => e.id === id); if (c) await cpDoneXlsx(c); return; }
     case 'cpAct': {
@@ -14081,6 +14117,7 @@ async function act(el){
     case 'editCp': return openDrawer('cpForm', id);
     case 'delCp': await guard(del('counterparties', id)); if (ui.cp === id) ui.cp = null; closeDrawer(); render(); return toast('Контрагент удалён');
     case 'newContract': return openDrawer('contract', id);
+    case 'editContract': { const [cid, kid] = String(id || '').split('|'); return openDrawer('contract', cid, kid); }
     case 'kpDel': { const [cid, kid, pid] = id.split('|'); await guard(kUpd(cid, kid, k => { k.pays = (k.pays || []).filter(p => p.id !== pid); return k; })); return render(); }
     case 'kcDel': { const [cid, kid, pid, xid] = id.split('|'); await guard(kUpd(cid, kid, k => { const p = (k.pays || []).find(x => x.id === pid); if (p) p.checks = (p.checks || []).filter(x => x.id !== xid); return k; })); return render(); }
     case 'newContact': return openDrawer('contact', id);

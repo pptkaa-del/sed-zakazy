@@ -797,7 +797,7 @@ const cleanActDocs = a => (Array.isArray(a) ? a : []).slice(-20).map(d => {
     docKind: d.docKind === 'ds' ? 'ds' : 'dog', date: actDay(d.date), contractNo: actTxt(d.contractNo, 80), contractDate: actDay(d.contractDate),
     dsNo: actTxt(d.dsNo, 80), dsDate: actDay(d.dsDate), work: actTxt(d.work, 1000), periodFrom: actDay(d.periodFrom), periodTo: actDay(d.periodTo),
     price: price > 0 ? price : 0, contractorKind: d.contractorKind === 'ip' ? 'ip' : d.contractorKind === 'sz' ? 'sz' : '',
-    contractorFio: actTxt(d.contractorFio, 250), contractorInn: actDig(d.contractorInn, 12), contractorShort: actTxt(d.contractorShort, 300), contractorOgrnip: actDig(d.contractorOgrnip, 15), at: actTxt(d.at, 40) };
+    contractorFio: actTxt(d.contractorFio, 250), contractorInn: actDig(d.contractorInn, 12), contractorShort: actTxt(d.contractorShort, 300), contractorSigner: actTxt(d.contractorSigner, 160), contractorOgrnip: actDig(d.contractorOgrnip, 15), at: actTxt(d.at, 40) };
 }).filter(Boolean);
 function actUploadedFor(c, docKind, kind) {
   const want = docKind === 'ds' ? 'ds' : 'dog', k = kind === 'ip' ? 'ip' : 'sz';
