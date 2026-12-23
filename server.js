@@ -2014,6 +2014,8 @@ async function apiInner(req, res, url) {
   if (p[1] === 'offmod') {
     if (orgType(user) === 'requests' || !sees(user, 'refs:mods')) return fail(res, 403, 'Этот раздел для вас закрыт');
     const L = db.offmod = Array.isArray(db.offmod) ? db.offmod : [], now = new Date().toISOString(), txt = (v, n) => String(v ?? '').trim().slice(0, n);
+    // строка считается проверенной, когда отмечены все 4 проверки — «да» или «нет» (Ping, Данные в систему, Подключение, Проверено СДП)
+    const offDone = x => !!x && ['ping', 'data', 'conn', 'sdp'].every(k => x[k] === true || x[k] === false);
     // «Ping», «Данные в систему», «Подключение»: «да» (true), «нет» (false) or not marked (null)
     const yn = v => v === true || v === 'yes' ? true : v === false || v === 'no' ? false : null;
     // the rows of before had one tick: an empty one meant nothing for sure — it becomes «не отмечено», not «нет»
@@ -2062,19 +2064,27 @@ async function apiInner(req, res, url) {
       if (m === 'DELETE') { if (x.by !== user.id && !HEAD(user)) return fail(res, 403, 'Удалить карту может её автор, руководитель или администратор'); M.splice(M.indexOf(x), 1); saveDb(); return send(res, 200, { ok: true, rev: db.rev }); }
       return fail(res, 405, 'Метод не поддерживается');
     }
-    if (m === 'GET' && !p[2]) return send(res, 200, { list: L.slice(-10000) });
+    if (p[2] === 'archive-done' && m === 'POST') { let n = 0; L.forEach(x => { if (!x.archivedAt && offDone(x)) { x.archivedAt = now; x.archivedBy = user.id; x.archivedAuto = 1; n++; } }); if (n) saveDb(); return send(res, 200, { ok: true, count: n, list: L.slice(-10000), rev: db.rev }); }
+    if (m === 'GET' && !p[2]) {
+      // при первом открытии после обновления переносим в архив уже отмеченные 4 проверки строки (один раз)
+      if (!(db.meta && db.meta.offmodArchV)) { L.forEach(x => { if (!x.archivedAt && offDone(x)) { x.archivedAt = now; x.archivedBy = user.id; x.archivedAuto = 1; } }); db.meta = db.meta || {}; db.meta.offmodArchV = 1; saveDb(); }
+      return send(res, 200, { list: L.slice(-10000) });
+    }
     if (m === 'POST' && !p[2]) { const c = fromLabels(clean(await readJsonBody(req) || {})); if (!c.point && !c.sn && !c.ip) return fail(res, 400, 'Укажите номер точки, SN модема или IP-адрес');
       // a new row must not repeat a point, an SN or an IP address already in the table
       const nk = v => String(v || '').trim().toUpperCase(), F = [['point', 'номер точки'], ['sn', 'SN'], ['ip', 'IP-адрес']];
       for (let i = 0; i < L.length; i++) { const hit = F.find(([k]) => c[k] && nk(c[k]) === nk(L[i][k])); if (hit) return fail(res, 409, `Совпадение со строкой № ${i + 1}: ${hit[1]} ${L[i][hit[0]]} уже есть в таблице`); }
-      const x = { id: newId(), ...c, at: now, by: user.id }; L.push(x); saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
+      const x = { id: newId(), ...c, at: now, by: user.id }; if (offDone(x)) { x.archivedAt = now; x.archivedBy = user.id; x.archivedAuto = 1; } L.push(x); saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
     const x = p[2] && L.find(e => e.id === p[2]); if (!x) return fail(res, 404, 'Строка не найдена');
-    if (m === 'PATCH') { const b = await readJsonBody(req) || {}, c = clean(b, x);
+    if (m === 'PATCH') { const b = await readJsonBody(req) || {}, c = clean(b, x), wasDone = offDone(x);
       // a new SN: the IP of this modem from «Этикетки для модемов» replaces the old one (when it is known there); an empty IP / type is filled
       if ('sn' in b && !('ip' in b) && c.sn !== x.sn) { const z = (Array.isArray(db.snmap) ? db.snmap : []).find(e => String(e.sn || '').toUpperCase() === c.sn.toUpperCase()); if (z && z.ip) c.ip = z.ip; }
       if (!('ip' in b)) fromLabels(c);
       if (!c.point && !c.sn && !c.ip) return fail(res, 400, 'Строка не может быть пустой');
-      Object.assign(x, c, { upd: now, updBy: user.id }); saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
+      Object.assign(x, c, { upd: now, updBy: user.id });
+      if ('archive' in b) { if (b.archive) { if (!x.archivedAt) { x.archivedAt = now; x.archivedBy = user.id; delete x.archivedAuto; } } else { delete x.archivedAt; delete x.archivedBy; delete x.archivedAuto; } }
+      else if (!x.archivedAt && !wasDone && offDone(x)) { x.archivedAt = now; x.archivedBy = user.id; x.archivedAuto = 1; }
+      saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
     if (m === 'DELETE') { if (x.by !== user.id && !HEAD(user)) return fail(res, 403, 'Удалить строку может её автор, руководитель или администратор'); L.splice(L.indexOf(x), 1); saveDb(); return send(res, 200, { ok: true, rev: db.rev }); }
     return fail(res, 405, 'Метод не поддерживается');
   }
