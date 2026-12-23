@@ -3782,7 +3782,16 @@ function cpUsersBox(c, cts){
 }
 /* the waybills М-15 given to a contractor: the list and the total of what was given, by position */
 /* the points a contractor did (assigned to it as a counterparty): the count and the Excel with the number and the address */
-const cpDonePts = c => S.jobs.flatMap(j => (j.places || []).filter(pl => pl.cpAssignee === c.id && pl.doneAt).map(pl => ({ j, pl }))).sort((a, b) => String(a.pl.doneAt).localeCompare(String(b.pl.doneAt)));
+const cpDonePts = c => {
+  const out = [];
+  for (const j of S.jobs) for (const pl of j.places || []) {
+    if (pl.doneAt && (pl.cpAssignee === c.id || pl.doneByCp === c.id)) out.push({ j, pl, at: pl.doneAt, hist: false });
+    (Array.isArray(pl.cpDoneHist) ? pl.cpDoneHist : []).forEach((h, i) => { if (!h || h.cpId !== c.id || !h.at) return;
+      const hp = { ...pl, doneAt: h.at, dtNo: h.no || pl.dtNo, addr: h.addr !== undefined && h.addr !== '' ? h.addr : pl.addr, notWorking: h.notWorking !== undefined ? !!h.notWorking : !!pl.notWorking, ptype: h.ptype || pl.ptype };
+      out.push({ j: h.jobTitle ? { ...j, title: h.jobTitle } : j, pl: hp, at: h.at, hist: true, histId: h.id || i }); });
+  }
+  return out.sort((a, b) => String(a.at).localeCompare(String(b.at)));
+};
 const cpPtNo = pl => pl.dtNo || String(pl.label || '').split(' · ')[0] || pl.label || '';
 function cpDoneBox(c){
   if (!HEADish()) return ''; const D = cpDonePts(c), all = S.jobs.reduce((a, j) => a + (j.places || []).filter(pl => pl.cpAssignee === c.id).length, 0);
@@ -3796,9 +3805,9 @@ async function cpDoneXlsx(c){
   const D = cpDonePts(c); if (!D.length) return toast('Сделанных точек нет');
   const X = await loadSheetJS(), wb = X.utils.book_new();
   const a = [['Сделанные точки — ' + c.name], ['Сформировано: ' + fmtDT(new Date().toISOString())], [],
-    ['№', 'Номер точки', 'Адрес', 'Работа', 'Тип точки', 'Выполнена', 'Не работает', 'Координаты'],
-    ...D.map(({ j, pl }, i) => [i + 1, cpPtNo(pl), pl.addr || '', j.title, m15PtOf(pl), fmtDT(pl.doneAt), pl.notWorking ? 'да' : '', `${pl.lat}, ${pl.lng}`])];
-  const ws = X.utils.aoa_to_sheet(a); ws['!cols'] = [6, 16, 50, 34, 16, 18, 12, 24].map(w => ({ wch: w })); X.utils.book_append_sheet(wb, ws, 'Сделанные точки');
+    ['№', 'Номер точки', 'Адрес', 'Работа', 'Тип точки', 'Выполнена', 'Не работает', 'Координаты', 'Примечание'],
+    ...D.map(({ j, pl, hist }, i) => [i + 1, cpPtNo(pl), pl.addr || '', j.title, m15PtOf(pl), fmtDT(pl.doneAt), pl.notWorking ? 'да' : '', `${pl.lat}, ${pl.lng}`, hist ? 'выполнена ранее (учтена после снятия из закрытых)' : ''])];
+  const ws = X.utils.aoa_to_sheet(a); ws['!cols'] = [6, 16, 50, 34, 16, 18, 12, 24, 44].map(w => ({ wch: w })); X.utils.book_append_sheet(wb, ws, 'Сделанные точки');
   X.writeFile(wb, `Сделанные точки — ${String(c.name).replace(/[\\/:*?"<>|]/g, ' ')} — ${today()}.xlsx`);
 }
 const ACT_SIGNER_INPUTS = [['rep', 'act-crep'], ['basis', 'act-cbasis'], ['position', 'act-cpos'], ['signer', 'act-csign']];
@@ -7257,7 +7266,11 @@ const cpDoneOf = pl => pl.doneAt ? (pl.doneByCp || (!pl.doneBy && pl.cpAssignee)
 function cpGrid(){
   const ym = ui.stMonth || today().slice(0, 7), [y, m] = ym.split('-').map(Number), n = new Date(y, m, 0).getDate();
   const days = Array.from({ length: n }, (_, i) => `${ym}-${pad(i + 1)}`), wd = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
-  const P = S.jobs.flatMap(j => (j.places || []).map(pl => ({ j, pl, cp: cpDoneOf(pl) })).filter(x => x.cp && localDay(x.pl.doneAt).startsWith(ym)));
+  const P = S.jobs.flatMap(j => (j.places || []).flatMap(pl => {
+    const out = [], cp = cpDoneOf(pl); if (cp && pl.doneAt) out.push({ j, pl, cp });
+    (Array.isArray(pl.cpDoneHist) ? pl.cpDoneHist : []).forEach(h => { if (h && h.cpId && h.at) out.push({ j: h.jobTitle ? { ...j, title: h.jobTitle } : j, pl: { ...pl, doneAt: h.at }, cp: h.cpId, hist: true }); });
+    return out;
+  })).filter(x => localDay(x.pl.doneAt).startsWith(ym));
   const C = cpContractors().filter(c => P.some(x => x.cp === c.id) || S.jobs.some(j => (j.places || []).some(pl => pl.cpAssignee === c.id)));
   if (!C.length) return '';
   const rows = C.map(c => { const per = days.map(d => P.filter(x => x.cp === c.id && localDay(x.pl.doneAt) === d)); const total = per.reduce((a, L) => a + L.length, 0), act = per.filter(L => L.length).length;
@@ -7270,7 +7283,7 @@ function cpGrid(){
         ${r.per.map((L, i) => `<td class="${dayKind(days[i]) !== 'work' ? 'off' : ''}" style="${L.length ? `background:${PF_COL.lg}` : ''}" title="${esc(tip(r.c, days[i], L))}">${L.length || ''}</td>`).join('')}
         <td class="sgsum"><b>${r.total}</b>${r.act ? `<small class="dim"> · ${Math.round(r.total / r.act * 10) / 10} в день</small>` : ''}</td><td class="sgsum">${r.assigned}<small class="dim"> · осталось ${r.left}</small></td></tr>`).join('')}
       ${rows.length > 1 ? `<tr class="cpgtot"><th class="sgname">Итого</th>${days.map((d, i) => { const k = rows.reduce((a, r) => a + r.per[i].length, 0); return `<td class="${dayKind(d) !== 'work' ? 'off' : ''}">${k ? `<b>${k}</b>` : ''}</td>`; }).join('')}<td class="sgsum"><b>${rows.reduce((a, r) => a + r.total, 0)}</b></td><td class="sgsum">${rows.reduce((a, r) => a + r.assigned, 0)}</td></tr>` : ''}</tbody></table></div>
-    <small class="dim sgnote">Точка засчитывается подрядчику, который её выполнил (в приложении, по отчёту Д2 или по отметке администратора). Наведите на число — по каким работам.</small></section>`;
+    <small class="dim sgnote">Точка засчитывается подрядчику, который её выполнил (в приложении, по отчёту Д2 или по отметке администратора); выполненные ранее и позже переданные другим исполнителям точки тоже сохраняются за подрядчиком. Наведите на число — по каким работам.</small></section>`;
 }
 /* ===== «Транспорт» (руководители): машины компании, ТО по дате и пробегу, документы; «Запчасти» — номер, описание, ссылка ===== */
 let VEHICLES = [], PARTS = [];
@@ -12397,11 +12410,29 @@ function renderDrawer(){
           <label>Действует на основании<input class="in" id="act-cbasis" value="${esc(C.basis || 'Устава')}"></label>
           <label>Должность для подписи<input class="in" id="act-cpos" value="${esc(C.position || '')}"></label>
           <label>Подпись заказчика (инициалы, фамилия)<input class="in" id="act-csign" value="${esc(C.signer || '')}"></label>
+          <label class="wide">Адрес заказчика<input class="in" id="act-caddr" value="${esc(C.addr || '')}"></label>
+          <label class="wide">Почтовый адрес заказчика<input class="in" id="act-cpaddr" value="${esc(C.paddr || '')}"></label>
+          <label>Телефон заказчика<input class="in" id="act-cphone" value="${esc(C.phone || '')}"></label>
+          <label>E-mail заказчика<input class="in" id="act-cemail" value="${esc(C.email || '')}"></label>
+          <label>Банк заказчика<input class="in" id="act-cbank" value="${esc(C.bank || '')}"></label>
+          <label>БИК<input class="in mono" id="act-cbik" value="${esc(C.bik || '')}" inputmode="numeric"></label>
+          <label>Расчётный счёт<input class="in mono" id="act-cacc" value="${esc(C.acc || '')}" inputmode="numeric"></label>
+          <label>Корр. счёт<input class="in mono" id="act-ccorr" value="${esc(C.corr || '')}" inputmode="numeric"></label>
+          <label>ОКПО<input class="in mono" id="act-cokpo" value="${esc(C.okpo || '')}" inputmode="numeric"></label>
           <label class="wide">Подрядчик — ФИО / наименование<input class="in" id="act-pfio" value="${esc(P.fio || '')}"></label>
           ${kind === 'ip' ? `<label>Кратко для ИП<input class="in" id="act-pshort" value="${esc(P.shortName || '')}"></label><label>ОГРНИП<input class="in mono" id="act-pogrn" value="${esc(P.ogrnip || '')}" inputmode="numeric"></label>` : ''}
           <label>ИНН подрядчика<input class="in mono" id="act-pinn" value="${esc(P.inn || '')}" inputmode="numeric"></label>
           ${kind === 'ip' ? `<label>Роль в подписи<input class="in" id="act-prole" value="${esc(P.role || 'Индивидуальный предприниматель')}"></label>` : ''}
           <label>Подпись подрядчика (инициалы, фамилия)<input class="in" id="act-psign" value="${esc(P.signer || '')}"></label>
+          <label class="wide">Адрес подрядчика<input class="in" id="act-paddr" value="${esc(P.addr || '')}"></label>
+          <label class="wide">Почтовый адрес подрядчика<input class="in" id="act-ppaddr" value="${esc(P.paddr || '')}"></label>
+          <label class="wide">Паспорт подрядчика<input class="in" id="act-ppassport" value="${esc(P.passport || '')}"></label>
+          <label>Телефон подрядчика<input class="in" id="act-pphone" value="${esc(P.phone || '')}"></label>
+          <label>E-mail подрядчика<input class="in" id="act-pemail" value="${esc(P.email || '')}"></label>
+          <label>Банк подрядчика<input class="in" id="act-pbank" value="${esc(P.bank || '')}"></label>
+          <label>БИК<input class="in mono" id="act-pbik" value="${esc(P.bik || '')}" inputmode="numeric"></label>
+          <label>Расчётный счёт<input class="in mono" id="act-pacc" value="${esc(P.acc || '')}" inputmode="numeric"></label>
+          <label>Корр. счёт<input class="in mono" id="act-pcorr" value="${esc(P.corr || '')}" inputmode="numeric"></label>
         </div>
       </details>
       <div class="err" id="act-err"></div>
@@ -13807,8 +13838,8 @@ async function act(el){
       if (kind === 'ds' || kind === 'ipds') { if (!val('act-dsno')) return showErr('Укажите номер дополнительного соглашения.'); if (!val('act-dsdate')) return showErr('Укажите дату дополнительного соглашения.'); }
       if (!val('act-from') || !val('act-to')) return showErr('Укажите период выполнения работ.');
       const body = { date: val('act-date'), city: val('act-city'), contractNo: val('act-cno'), contractDate: val('act-cdate'), dsNo: val('act-dsno'), dsDate: val('act-dsdate'), work: val('act-work'), periodFrom: val('act-from'), periodTo: val('act-to'), price: base, basePrice: base, priceRules: rules, savePrices: !!$('act-saveprices')?.checked, keys,
-        customer: { full: val('act-cfull'), short: val('act-cshort'), ogrn: val('act-cogrn'), inn: val('act-cinn'), kpp: val('act-ckpp'), rep: val('act-crep'), basis: val('act-cbasis'), position: val('act-cpos'), signer: val('act-csign') },
-        contractor: { fio: val('act-pfio'), shortName: kind === 'ip' ? val('act-pshort') : '', ogrnip: kind === 'ip' ? val('act-pogrn') : '', inn: val('act-pinn'), role: kind === 'ip' ? val('act-prole') : 'Самозанятый', signer: val('act-psign') } };
+        customer: { full: val('act-cfull'), short: val('act-cshort'), ogrn: val('act-cogrn'), inn: val('act-cinn'), kpp: val('act-ckpp'), addr: val('act-caddr'), paddr: val('act-cpaddr'), phone: val('act-cphone'), email: val('act-cemail'), bank: val('act-cbank'), bik: val('act-cbik'), acc: val('act-cacc'), corr: val('act-ccorr'), okpo: val('act-cokpo'), rep: val('act-crep'), basis: val('act-cbasis'), position: val('act-cpos'), signer: val('act-csign') },
+        contractor: { fio: val('act-pfio'), shortName: kind === 'ip' ? val('act-pshort') : '', ogrnip: kind === 'ip' ? val('act-pogrn') : '', addr: val('act-paddr'), paddr: val('act-ppaddr'), passport: val('act-ppassport'), phone: val('act-pphone'), email: val('act-pemail'), bank: val('act-pbank'), bik: val('act-pbik'), acc: val('act-pacc'), corr: val('act-pcorr'), inn: val('act-pinn'), role: kind === 'ip' ? val('act-prole') : 'Самозанятый', signer: val('act-psign') } };
       try {
         const r = await fetch(`/api/counterparties/${encodeURIComponent(cid)}/act/${kind}`, { method: 'POST', credentials: 'same-origin', headers: { 'X-Sed': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         if (!r.ok) { let m = ''; try { m = (await r.json()).error; } catch(x) {} throw new Error(m || 'Ошибка сервера ' + r.status); }

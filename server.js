@@ -770,6 +770,8 @@ function actCustomerDefaults(db) {
   const head = actParseHead(or.head, base.position || 'Генеральный директор');
   if (head) { position = head.position || position; rep = head.rep || rep; signer = head.signer || signer; }
   return { full: names.full || fb.full, short: names.short || names.full || fb.short, ogrn: actDig(or.ogrn, 15) || base.ogrn, inn: actDig(or.inn, 12) || base.inn, kpp: actDig(or.kpp, 9) || base.kpp,
+    addr: actTxt(or.addr, 400), paddr: actTxt(or.paddr, 400), phone: actTxt(or.phone, 120), email: actTxt(or.email, 200), bank: actTxt(or.bank, 400),
+    bik: actDig(or.bik, 9), acc: actDig(or.acc, 30), corr: actDig(or.corr, 30), okpo: actDig(or.okpo, 10),
     rep, basis: same ? 'Устава' : '', position, signer };
 }
 /* другие подписанты заказчика для актов: сохраняются в реквизитах организации (meta.actSigners) и выбираются в окне акта */
@@ -785,8 +787,10 @@ function actDefaultSignerId(db) {
 function actContractorDefaults(c, kind) {
   const req = c.req || {}, fio = actFio(req.full) || actFio(c.name) || actTxt(c.name, 250), parts = fio.split(/\s+/).filter(Boolean);
   const inn = actDig(c.inn || req.inn || '', 12), ogrnip = actDig(req.ogrn || c.ogrn || '', 15), init = actInitials(parts), surname = parts[0] || fio;
-  if (kind === 'sz') return { fio, inn, role: 'Самозанятый', signer: init ? `/ ${init} ${surname} /` : `/ ${fio} /` };
-  return { fio, shortName: parts.length >= 2 ? `ИП ${parts[0]} ${parts[1]}` : (fio ? `ИП ${fio}` : 'ИП'), ogrnip, inn, role: 'Индивидуальный предприниматель', signer: init ? `/${init} ${surname}/` : `/${fio}/` };
+  const extras = { addr: actTxt(req.addr, 400), paddr: actTxt(req.paddr, 400), passport: actTxt(req.passport, 500), phone: actTxt(req.phone || c.phone || '', 120), email: actTxt(req.email || c.email || '', 200), bank: actTxt(req.bank, 400),
+    bik: actDig(req.bik, 9), acc: actDig(req.acc, 30), corr: actDig(req.corr, 30) };
+  if (kind === 'sz') return { ...extras, fio, inn, role: 'Самозанятый', signer: init ? `/ ${init} ${surname} /` : `/ ${fio} /` };
+  return { ...extras, fio, shortName: parts.length >= 2 ? `ИП ${parts[0]} ${parts[1]}` : (fio ? `ИП ${fio}` : 'ИП'), ogrnip, inn, role: 'Индивидуальный предприниматель', signer: init ? `/${init} ${surname}/` : `/${fio}/` };
 }
 /* загруженные акты подрядчика: из них берутся дата акта, договор (и доп. соглашение) для новых актов;
    файл и распознанные реквизиты хранятся в actDocs карточки контрагента */
@@ -830,10 +834,15 @@ function actContractorFor(c, kind, docKind, modernIp) {
   return contractor;
 }
 const actDonePoints = (db, cid) => {
-  const out = [];
-  for (const [jid, j] of Object.entries(db.jobs || {})) for (const pl of j.places || []) if (pl.doneAt && pl.cpAssignee === cid) {
-    const d = new Date(pl.doneAt), day = isNaN(d) ? '' : localDate(d);
-    out.push({ key: `${jid}|${pl.id}`, no: pl.dtNo || String(pl.label || '').split(' · ')[0] || pl.label || '', addr: actTxt(pl.addr, 300), doneAt: String(pl.doneAt), doneDay: day, jobId: jid, job: j.title || '', notWorking: !!pl.notWorking });
+  const out = [], push = (jid, j, pl, at, hist) => {
+    const d = new Date(at), day = isNaN(d) ? '' : localDate(d);
+    const no = hist ? (hist.no || pl.dtNo || String(pl.label || '').split(' · ')[0] || pl.label || '') : (pl.dtNo || String(pl.label || '').split(' · ')[0] || pl.label || '');
+    const addr = hist ? (hist.addr !== undefined && hist.addr !== '' ? hist.addr : pl.addr) : pl.addr;
+    out.push({ key: hist ? `${jid}|${pl.id}|h:${hist.id || hist.idx}` : `${jid}|${pl.id}`, no, addr: actTxt(addr, 300), doneAt: String(at), doneDay: day, jobId: jid, job: hist && hist.jobTitle ? hist.jobTitle : (j.title || ''), notWorking: hist ? !!hist.notWorking : !!pl.notWorking, ...(hist ? { historic: true } : {}) });
+  };
+  for (const [jid, j] of Object.entries(db.jobs || {})) for (const pl of j.places || []) {
+    if (pl.doneAt && (pl.cpAssignee === cid || pl.doneByCp === cid)) push(jid, j, pl, pl.doneAt, null);
+    (Array.isArray(pl.cpDoneHist) ? pl.cpDoneHist : []).forEach((h, i) => { if (h && h.cpId === cid && h.at) push(jid, j, pl, h.at, { ...h, idx: i }); });
   }
   return out.sort((a, b) => a.doneAt.localeCompare(b.doneAt) || String(a.no).localeCompare(String(b.no), 'ru', { numeric: true }));
 };
@@ -864,9 +873,25 @@ function actDefaults(db, c, kind, docKind, modernIp) {
     dsSource: dsUp ? { id: dsUp.id, name: dsUp.file.name, number: dsUp.number, date: dsUp.date } : null,
     uploaded: up ? { id: up.id, name: up.file.name, date: up.date, contractNo: up.contractNo, contractDate: up.contractDate, dsNo: up.dsNo, dsDate: up.dsDate, contractorKind: up.contractorKind } : null };
 }
+/* сохраняем факт выполнения точки подрядчиком: если выполнение снимут, а точку потом перевыполнит сотрудник или другой
+   подрядчик, прежний результат не пропадает из «Сделанных точек» и актов */
+function rememberCpDone(j, pl, source) {
+  if (!pl || !pl.doneAt) return;
+  const ids = [...new Set([pl.cpAssignee, pl.doneByCp].filter(id => id && db.counterparties && db.counterparties[id]))];
+  if (!ids.length) return;
+  const list = Array.isArray(pl.cpDoneHist) ? pl.cpDoneHist.slice() : [];
+  const no = pl.dtNo || String(pl.label || '').split(' · ')[0] || pl.label || '';
+  const snap = { no: String(no).slice(0, 80), addr: String(pl.addr || '').slice(0, 300), ptype: String(pl.ptype || '').slice(0, 100), notWorking: !!pl.notWorking, jobId: String(j.id || ''), jobTitle: String(j.title || '').slice(0, 300) };
+  ids.forEach(cpId => {
+    if (list.some(h => h && h.cpId === cpId && h.at === pl.doneAt)) return;
+    list.push({ id: newId(), cpId, at: String(pl.doneAt), by: pl.doneBy || null, doneByCp: pl.doneByCp || null, source: source || '', ...snap });
+  });
+  pl.cpDoneHist = list.slice(-100);
+}
 /* the administrator removes the completion from a work point: photos, comment and the mark go, the point is open again,
    a finished work becomes «В работе» again (used by «Удалить выполнение» and «Убрать из закрытых» on the object map) */
 function clearPlaceDone(j, pl, user) {
+  rememberCpDone(j, pl, 'clear');
   const ph = pl.photos || {}, files = [...Object.entries(ph).filter(([k]) => k !== '_extra').map(([, f]) => f), ...(ph._extra || [])];
   for (const f of files) if (f && f.id && db.files[f.id]) { delete db.files[f.id]; try { fs.unlinkSync(path.join(filesDir(), f.id)); } catch {} }
   ['doneAt', 'doneBy', 'doneByCp', 'adminMark', 'notWorking', 'comment', 'editedAt', 'editedBy', 'reportAt', 'reportBy'].forEach(k => delete pl[k]); pl.photos = {};
@@ -4026,6 +4051,7 @@ async function apiInner(req, res, url) {
       const cp = w.startsWith('cp:') && db.counterparties[w.slice(3)] ? w.slice(3) : null, u = !cp && orgUsers().find(x => x.id === w && !x.sys);
       if (!cp && !u) return fail(res, 400, 'Выберите, кто выполнил точку');
       const t0 = Date.parse(b.at || ''), at = isFinite(t0) && t0 <= Date.now() + 6e4 ? new Date(t0).toISOString() : now;
+      if (pl.doneAt) rememberCpDone(j, pl, 'overwrite');
       Object.assign(pl, { doneAt: at, doneBy: u ? u.id : null, notWorking: !!b.notWorking, adminMark: { by: user.id, at: now, note: String(b.note || '').trim().slice(0, 1000) } });
       if (cp) { pl.doneByCp = cp; pl.cpAssignee = pl.cpAssignee || cp; } else { delete pl.doneByCp; if (!pl.assignee) pl.assignee = u.id; }
       if (b.note) pl.comment = String(pl.comment ? pl.comment + '\n' : '') + String(b.note).trim().slice(0, 1000);
@@ -4098,8 +4124,12 @@ async function apiInner(req, res, url) {
     const has = (o, k) => o && Object.prototype.hasOwnProperty.call(o, k), pick = (o, k, base, n) => actTxt(has(o, k) ? o[k] : base, n);
     const cs = b.customer && typeof b.customer === 'object' ? b.customer : {}, ps = b.contractor && typeof b.contractor === 'object' ? b.contractor : {};
     const cust = { full: pick(cs, 'full', defC.full, 400), short: pick(cs, 'short', defC.short, 250), ogrn: actDig(pick(cs, 'ogrn', defC.ogrn, 30), 15), inn: actDig(pick(cs, 'inn', defC.inn, 30), 12), kpp: actDig(pick(cs, 'kpp', defC.kpp, 30), 9),
+      addr: pick(cs, 'addr', defC.addr, 400), paddr: pick(cs, 'paddr', defC.paddr, 400), phone: pick(cs, 'phone', defC.phone, 120), email: pick(cs, 'email', defC.email, 200), bank: pick(cs, 'bank', defC.bank, 400),
+      bik: actDig(pick(cs, 'bik', defC.bik, 30), 9), acc: actDig(pick(cs, 'acc', defC.acc, 40), 30), corr: actDig(pick(cs, 'corr', defC.corr, 40), 30), okpo: actDig(pick(cs, 'okpo', defC.okpo, 20), 10),
       rep: pick(cs, 'rep', defC.rep, 400), basis: pick(cs, 'basis', defC.basis, 200) || 'Устава', position: pick(cs, 'position', defC.position, 250), signer: pick(cs, 'signer', defC.signer, 160) };
     const con = { fio: pick(ps, 'fio', defP.fio, 250), shortName: kind === 'ip' ? pick(ps, 'shortName', defP.shortName, 300) : '', ogrnip: kind === 'ip' ? actDig(pick(ps, 'ogrnip', defP.ogrnip, 30), 15) : '',
+      addr: pick(ps, 'addr', defP.addr, 400), paddr: pick(ps, 'paddr', defP.paddr, 400), passport: pick(ps, 'passport', defP.passport, 500), phone: pick(ps, 'phone', defP.phone, 120), email: pick(ps, 'email', defP.email, 200), bank: pick(ps, 'bank', defP.bank, 400),
+      bik: actDig(pick(ps, 'bik', defP.bik, 30), 9), acc: actDig(pick(ps, 'acc', defP.acc, 40), 30), corr: actDig(pick(ps, 'corr', defP.corr, 40), 30),
       inn: actDig(pick(ps, 'inn', defP.inn, 30), 12), role: kind === 'ip' ? (pick(ps, 'role', defP.role, 150) || 'Индивидуальный предприниматель') : 'Самозанятый', signer: pick(ps, 'signer', defP.signer, 160) };
     if (!cust.full || !cust.short) return fail(res, 400, 'Заполните наименование заказчика в реквизитах для акта');
     if (!cust.rep) return fail(res, 400, 'Укажите представителя заказчика (должность и ФИО) в реквизитах для акта');
@@ -4265,7 +4295,7 @@ async function apiInner(req, res, url) {
       if (c.parentId && (c.parentId === id || Object.values(db.jobs).some(x => x.parentId === id))) return fail(res, 400, c.parentId === id ? 'Работа не может быть дополнительной задачей к самой себе' : 'У этой работы есть свои дополнительные задачи — она не может стать дополнительной');
       // photos of a point taken for a list item that was renamed or removed become extra photos
       if (c.photoSpec) { const keep = new Set(c.photoSpec); for (const pl of (c.places || j.places || [])) { const src = (j.places || []).find(x => x.id === pl.id) || pl; const ph = src.photos; if (!ph) continue; for (const k of Object.keys(ph)) if (k !== '_extra' && !keep.has(k)) { ph._extra = [...(ph._extra || []), { ...ph[k], name: k + ' — ' + (ph[k].name || 'фото') }].slice(-20); delete ph[k]; } } }
-      if (c.places) { const old = new Map((j.places || []).map(x => [x.id, x])); c.places.forEach(x => { const o = old.get(x.id); if (o) { ['photos', 'comment', 'reportAt', 'reportBy', 'doneAt', 'doneBy', 'notWorking', 'editedAt', 'editedBy', 'orig', 'moves', 'movedAt', 'movedBy', 'moveNote', 'doneByCp', 'adminMark'].forEach(k => { if (o[k] !== undefined) x[k] = o[k]; }); if (x.ptype === undefined && o.ptype) x.ptype = o.ptype; if (x.addr === undefined && o.addr) x.addr = o.addr; } if (x.addr === '') delete x.addr; }); }
+      if (c.places) { const old = new Map((j.places || []).map(x => [x.id, x])); c.places.forEach(x => { const o = old.get(x.id); if (o) { ['photos', 'comment', 'reportAt', 'reportBy', 'doneAt', 'doneBy', 'notWorking', 'editedAt', 'editedBy', 'orig', 'moves', 'movedAt', 'movedBy', 'moveNote', 'doneByCp', 'adminMark', 'cpDoneHist'].forEach(k => { if (o[k] !== undefined) x[k] = o[k]; }); if (x.ptype === undefined && o.ptype) x.ptype = o.ptype; if (x.addr === undefined && o.addr) x.addr = o.addr; } if (x.addr === '') delete x.addr; }); }
       const other = ck.filter(k => !JOB_WORKER_FIELDS.includes(k));
       if (other.length ? !mayEditJob(user, j) : !(mayEditJob(user, j) || onJob(user, j))) return fail(res, 403, 'Недостаточно прав');
       if ('title' in c && !c.title) return fail(res, 400, 'Укажите название проекта');

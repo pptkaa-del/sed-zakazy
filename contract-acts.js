@@ -96,11 +96,23 @@ function signatures(customer, contractor, kind) {
   const noBorder = `<w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(k => `<w:${k} w:val="nil"/>`).join('')}</w:tblBorders>`;
   const W = [4677, 4678];
   const line = (t, o = {}) => cp(t || '', { align: 'left', after: 30, before: 0, ...o });
+  const contact = r => [r.phone ? 'Тел.: ' + r.phone : '', r.email ? 'E-mail: ' + r.email : ''].filter(Boolean).join(' · ');
+  const bankLine = r => [r.bik ? 'БИК ' + r.bik : '', r.acc ? 'р/с ' + r.acc : '', r.corr ? 'к/с ' + r.corr : ''].filter(Boolean).join(', ');
+  const details = (r, o = {}) => [
+    o.okpo && r.okpo ? line('ОКПО ' + r.okpo) : '',
+    r.passport ? line('Паспорт: ' + r.passport) : '',
+    r.addr ? line('Адрес: ' + r.addr) : '',
+    r.paddr && r.paddr !== r.addr ? line('Почтовый адрес: ' + r.paddr) : '',
+    contact(r) ? line(contact(r)) : '',
+    r.bank ? line('Банк: ' + r.bank) : '',
+    bankLine(r) ? line(bankLine(r)) : '',
+  ].filter(Boolean);
   const left = [
     line('ЗАКАЗЧИК', { b: true, align: 'center', after: 120 }), line(customer.short, { b: true }), line(customer.ogrn ? 'ОГРН ' + customer.ogrn : ''),
     line(customer.inn && customer.kpp ? `ИНН/КПП ${customer.inn}/${customer.kpp}` : customer.inn ? 'ИНН ' + customer.inn : customer.kpp ? 'КПП ' + customer.kpp : ''), line(customer.position || ''), line(''), line(''),
     line('___________________ ' + (customer.signer || ''), { after: 80 }), line(customer.seal === false ? '' : 'М.П.'),
   ];
+  left.splice(4, 0, ...details(customer, { okpo: true }));
   const right = kind === 'ip'
     ? [
       line('ПОДРЯДЧИК', { b: true, align: 'center', after: 120 }), line(contractor.shortName || 'ИП ' + contractor.fio, { b: true }), line(contractor.ogrnip ? 'ОГРНИП ' + contractor.ogrnip : ''),
@@ -112,6 +124,7 @@ function signatures(customer, contractor, kind) {
       line(contractor.role || 'Самозанятый'), line(''), line(''), line(''),
       line('___________________ ' + (contractor.signer || ''), { after: 80 }),
     ];
+  right.splice(kind === 'ip' ? 5 : 4, 0, ...details(contractor));
   return `<w:tbl><w:tblPr><w:tblW w:w="${PAGE_W}" w:type="dxa"/><w:tblLayout w:type="fixed"/>${noBorder}<w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="40" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${W.map(w => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid><w:tr>${tc(W[0], left)}${tc(W[1], right)}</w:tr></w:tbl>`;
 }
 
