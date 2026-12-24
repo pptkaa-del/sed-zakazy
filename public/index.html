@@ -3782,7 +3782,26 @@ function cpUsersBox(c, cts){
 }
 /* the waybills М-15 given to a contractor: the list and the total of what was given, by position */
 /* the points a contractor did (assigned to it as a counterparty): the count and the Excel with the number and the address */
+/* у подрядчиков количество выполненных — по загруженным отчётам Д2 (одна уникальная точка на подрядчика; свежая загрузка важнее) */
+const cpD2All = () => {
+  if (!S.d2active) return null;
+  const by = new Map();
+  for (const r of Object.values(S.d2done || {})) {
+    if (!r || !r.cpId || !r.no || !r.at) continue;
+    const k = r.cpId + '|' + String(r.no).trim(), old = by.get(k);
+    if (!old || String(r.at) > String(old.at) || (String(r.at) === String(old.at) && String(r.loadedAt || '') >= String(old.loadedAt || ''))) by.set(k, r);
+  }
+  return [...by.values()].map(r => {
+    const j0 = jobOf(r.jobId), places = (j0 && j0.places) || [];
+    const base = places.find(p => r.placeId && p.id === r.placeId) || places.find(p => String(p.dtNo || String(p.label || '').split(' · ')[0] || p.label || '').trim() === String(r.no).trim()) || null;
+    const pl = base ? { ...base } : { id: r.placeId || '', dtNo: r.no, label: r.label || r.no, addr: r.addr || '', ptype: r.ptype || '', notWorking: !!r.notWorking, lat: r.lat || 0, lng: r.lng || 0 };
+    if (!pl.addr && r.addr) pl.addr = r.addr;
+    pl.dtNo = pl.dtNo || r.no; pl.doneAt = r.at; if (!pl.ptype && r.ptype) pl.ptype = r.ptype;
+    return { cp: r.cpId, c: r.cpId, r, j: j0 ? { ...j0 } : { id: r.jobId || '', title: r.jobTitle || '' }, pl, at: r.at, hist: false, d2: true };
+  }).sort((a, b) => String(a.at).localeCompare(String(b.at)) || String(a.pl.dtNo || '').localeCompare(String(b.pl.dtNo || ''), 'ru', { numeric: true }));
+};
 const cpDonePts = c => {
+  const d2 = cpD2All(); if (d2) return d2.filter(x => x.cp === c.id);
   const out = [];
   for (const j of S.jobs) for (const pl of j.places || []) {
     if (pl.doneAt && (pl.cpAssignee === c.id || pl.doneByCp === c.id)) out.push({ j, pl, at: pl.doneAt, hist: false });
@@ -3798,15 +3817,15 @@ function cpDoneBox(c){
   if (!D.length && !all && !(c.roles || []).includes('contractor')) return '';
   const J = [...new Set(D.map(x => x.j.id))];
   return `<section class="card"><div class="ch"><h3>✅ Сделанные точки <span class="dim">${D.length || ''}</span></h3>${D.length ? `<button class="btn sm primary" data-act="cpDoneXlsx" data-id="${esc(c.id)}">⬇ Скачать Excel</button>` : ''}</div>
-    ${all ? `<p style="margin:0">Назначено точек: <b>${all}</b> · сделано: <b>${D.length}</b>${D.filter(x => x.pl.addr).length !== D.length && D.length ? ` · <span class="dim">с адресом: ${D.filter(x => x.pl.addr).length}</span>` : ''}</p>
-      ${J.length ? `<small class="dim">${J.map(id => { const j = jobOf(id); return `${esc(j.title)} — ${D.filter(x => x.j.id === id).length}`; }).join(' · ')}</small>` : ''}` : '<p class="dim" style="margin:0">Подрядчику пока не назначали точки.</p>'}</section>`;
+    ${all || D.length ? `<p style="margin:0">Назначено точек: <b>${all}</b> · сделано: <b>${D.length}</b>${S.d2active ? ' <small class="dim">по загруженным отчётам Д2</small>' : ''}${D.filter(x => x.pl.addr).length !== D.length && D.length ? ` · <span class="dim">с адресом: ${D.filter(x => x.pl.addr).length}</span>` : ''}</p>
+      ${J.length ? `<small class="dim">${J.map(id => { const x = D.find(z => z.j.id === id); return `${esc((jobOf(id) || x?.j || {}).title || 'Работа')} — ${D.filter(x => x.j.id === id).length}`; }).join(' · ')}</small>` : ''}` : '<p class="dim" style="margin:0">Подрядчику пока не назначали точки.</p>'}</section>`;
 }
 async function cpDoneXlsx(c){
   const D = cpDonePts(c); if (!D.length) return toast('Сделанных точек нет');
   const X = await loadSheetJS(), wb = X.utils.book_new();
   const a = [['Сделанные точки — ' + c.name], ['Сформировано: ' + fmtDT(new Date().toISOString())], [],
     ['№', 'Номер точки', 'Адрес', 'Работа', 'Тип точки', 'Выполнена', 'Не работает', 'Координаты', 'Примечание'],
-    ...D.map(({ j, pl, hist }, i) => [i + 1, cpPtNo(pl), pl.addr || '', j.title, m15PtOf(pl), fmtDT(pl.doneAt), pl.notWorking ? 'да' : '', `${pl.lat}, ${pl.lng}`, hist ? 'выполнена ранее (учтена после снятия из закрытых)' : ''])];
+    ...D.map(({ j, pl, hist, d2 }, i) => [i + 1, cpPtNo(pl), pl.addr || '', j.title, m15PtOf(pl), fmtDT(pl.doneAt), pl.notWorking ? 'да' : '', `${pl.lat}, ${pl.lng}`, hist ? 'выполнена ранее (учтена после снятия из закрытых)' : d2 ? 'по отчёту Д2' : ''])];
   const ws = X.utils.aoa_to_sheet(a); ws['!cols'] = [6, 16, 50, 34, 16, 18, 12, 24, 44].map(w => ({ wch: w })); X.utils.book_append_sheet(wb, ws, 'Сделанные точки');
   X.writeFile(wb, `Сделанные точки — ${String(c.name).replace(/[\\/:*?"<>|]/g, ' ')} — ${today()}.xlsx`);
 }
@@ -7416,11 +7435,12 @@ const cpDoneOf = pl => pl.doneAt ? (pl.doneByCp || (!pl.doneBy && pl.cpAssignee)
 function cpGrid(){
   const ym = ui.stMonth || today().slice(0, 7), [y, m] = ym.split('-').map(Number), n = new Date(y, m, 0).getDate();
   const days = Array.from({ length: n }, (_, i) => `${ym}-${pad(i + 1)}`), wd = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
-  const P = S.jobs.flatMap(j => (j.places || []).flatMap(pl => {
+  const D2 = cpD2All(), legacy = () => S.jobs.flatMap(j => (j.places || []).flatMap(pl => {
     const out = [], cp = cpDoneOf(pl); if (cp && pl.doneAt) out.push({ j, pl, cp });
     (Array.isArray(pl.cpDoneHist) ? pl.cpDoneHist : []).forEach(h => { if (h && h.cpId && h.at) out.push({ j: h.jobTitle ? { ...j, title: h.jobTitle } : j, pl: { ...pl, doneAt: h.at }, cp: h.cpId, hist: true }); });
     return out;
-  })).filter(x => localDay(x.pl.doneAt).startsWith(ym));
+  }));
+  const P = (D2 ? D2.map(x => ({ j: x.j, pl: x.pl, cp: x.cp })) : legacy()).filter(x => localDay(x.pl.doneAt).startsWith(ym));
   const C = cpContractors().filter(c => P.some(x => x.cp === c.id) || S.jobs.some(j => (j.places || []).some(pl => pl.cpAssignee === c.id)));
   if (!C.length) return '';
   const rows = C.map(c => { const per = days.map(d => P.filter(x => x.cp === c.id && localDay(x.pl.doneAt) === d)); const total = per.reduce((a, L) => a + L.length, 0), act = per.filter(L => L.length).length;
@@ -7433,7 +7453,7 @@ function cpGrid(){
         ${r.per.map((L, i) => `<td class="${dayKind(days[i]) !== 'work' ? 'off' : ''}" style="${L.length ? `background:${PF_COL.lg}` : ''}" title="${esc(tip(r.c, days[i], L))}">${L.length || ''}</td>`).join('')}
         <td class="sgsum"><b>${r.total}</b>${r.act ? `<small class="dim"> · ${Math.round(r.total / r.act * 10) / 10} в день</small>` : ''}</td><td class="sgsum">${r.assigned}<small class="dim"> · осталось ${r.left}</small></td></tr>`).join('')}
       ${rows.length > 1 ? `<tr class="cpgtot"><th class="sgname">Итого</th>${days.map((d, i) => { const k = rows.reduce((a, r) => a + r.per[i].length, 0); return `<td class="${dayKind(d) !== 'work' ? 'off' : ''}">${k ? `<b>${k}</b>` : ''}</td>`; }).join('')}<td class="sgsum"><b>${rows.reduce((a, r) => a + r.total, 0)}</b></td><td class="sgsum">${rows.reduce((a, r) => a + r.assigned, 0)}</td></tr>` : ''}</tbody></table></div>
-    <small class="dim sgnote">Точка засчитывается подрядчику, который её выполнил (в приложении, по отчёту Д2 или по отметке администратора); выполненные ранее и позже переданные другим исполнителям точки тоже сохраняются за подрядчиком. Наведите на число — по каким работам.</small></section>`;
+    <small class="dim sgnote">${S.d2active ? 'Количество выполненных у подрядчиков — по загруженным отчётам Д2 (уникальные номера объектов; свежая загрузка отчёта по точке важнее).' : 'Точка засчитывается подрядчику, который её выполнил (в приложении, по отчёту Д2 или по отметке администратора); выполненные ранее и позже переданные другим исполнителям точки тоже сохраняются за подрядчиком.'} Наведите на число — по каким работам.</small></section>`;
 }
 /* ===== «Транспорт» (руководители): машины компании, ТО по дате и пробегу, документы; «Запчасти» — номер, описание, ссылка ===== */
 let VEHICLES = [], PARTS = [];

@@ -448,6 +448,22 @@ function loadDb(file) {
     pl.cpDoneHist = pl.cpDoneHist.filter(h => !(h && h.source === 'd2-update')); if (!pl.cpDoneHist.length) delete pl.cpDoneHist; cleanD2Hist = true;
   }
   if (cleanD2Hist) { try { writeJSON(file, d); } catch (e) {} }
+  // количество выполненных у подрядчиков — по загруженным отчётам Д2: сохраняем результаты применённых строк
+  // (ключ «работа|номер точки», последняя загрузка по точке важнее); старые отметки pl.d2 переносим один раз
+  let d2Built = false;
+  if (!d.d2done || typeof d.d2done !== 'object') {
+    d.d2done = {}; d2Built = true;
+    for (const [jid, j] of Object.entries(d.jobs || {})) for (const pl of j.places || []) {
+      const dm = pl.d2 || (pl.reportAt ? {} : null);
+      if (!dm || !pl.doneAt) continue;
+      const no = String(pl.dtNo || String(pl.label || '').split(' · ')[0] || pl.label || '').trim(); if (!no) continue;
+      const key = jid + '|' + no;
+      const rec = { jobId: jid, no, cpId: pl.doneByCp || '', uid: pl.doneBy || '', brigade: String(dm.brigade || ''), at: pl.doneAt, loadedAt: String(dm.at || pl.reportAt || ''), by: String(dm.by || pl.reportBy || ''), file: String(dm.file || ''), link: String(dm.link || ''), jobTitle: String(j.title || ''), placeId: String(pl.id || ''), label: String(pl.label || ''), addr: String(pl.addr || ''), ptype: String(pl.ptype || ''), lat: Number(pl.lat) || 0, lng: Number(pl.lng) || 0, notWorking: !!pl.notWorking };
+      const old = d.d2done[key]; if (!old || String(rec.loadedAt || rec.at) >= String(old.loadedAt || old.at)) d.d2done[key] = rec;
+    }
+  }
+  if (d.d2done && Object.keys(d.d2done).length && !d.d2active) { d.d2active = true; d2Built = true; }
+  if (d2Built) { try { writeJSON(file, d); } catch (e) {} }
   return d;
 }
 /* the price of a unit of a warehouse position from the receipts that came to it: waybills («Приходы»), invoices («Счета» → оприходовано)
@@ -841,6 +857,25 @@ function actContractorFor(c, kind, docKind, modernIp) {
   return contractor;
 }
 const actDonePoints = (db, cid) => {
+  // у подрядчиков количество выполненных берётся из загруженных отчётов Д2: одна уникальная точка (номер объекта)
+  // на подрядчика; последняя загрузка по точке важнее (переназначение отчётом убирает прежнего исполнителя)
+  if (db.d2active) {
+    const byNo = new Map();
+    for (const rec of Object.values(db.d2done || {})) {
+      if (!rec || rec.cpId !== cid || !rec.at) continue;
+      const no = String(rec.no || '').trim(); if (!no) continue;
+      const old = byNo.get(no);
+      if (!old || String(rec.at) > String(old.at) || (String(rec.at) === String(old.at) && String(rec.loadedAt || '') >= String(old.loadedAt || ''))) byNo.set(no, rec);
+    }
+    const out = [];
+    for (const rec of byNo.values()) {
+      const j = db.jobs && db.jobs[rec.jobId], places = (j && j.places) || [];
+      const pl = places.find(x => rec.placeId && x.id === rec.placeId) || places.find(x => String(x.dtNo || String(x.label || '').split(' · ')[0] || x.label || '').trim() === rec.no) || null;
+      const d = new Date(rec.at), day = isNaN(d) ? '' : localDate(d);
+      out.push({ key: `d2|${rec.jobId || ''}|${rec.no}`, no: rec.no, addr: actTxt((pl && pl.addr) || rec.addr || '', 300), doneAt: String(rec.at), doneDay: day, jobId: rec.jobId || '', job: (j && j.title) || rec.jobTitle || '', notWorking: pl ? !!pl.notWorking : !!rec.notWorking, d2: true });
+    }
+    return out.sort((a, b) => a.doneAt.localeCompare(b.doneAt) || String(a.no).localeCompare(String(b.no), 'ru', { numeric: true }));
+  }
   const out = [], push = (jid, j, pl, at, hist) => {
     const d = new Date(at), day = isNaN(d) ? '' : localDate(d);
     const no = hist ? (hist.no || pl.dtNo || String(pl.label || '').split(' · ')[0] || pl.label || '') : (pl.dtNo || String(pl.label || '').split(' · ')[0] || pl.label || '');
@@ -1374,6 +1409,9 @@ async function apiInner(req, res, url) {
     // an employee gets only the points assigned to him personally (points without an executor are not shown to anybody of the workers)
     const mine = j => ({ ...j, places: (j.places || []).filter(x => x.assignee === user.id || (x.coAssignees || []).includes(user.id)) });
     COLLECTIONS.forEach(c => { out[c] = FIELD(user) ? (c === 'jobs' ? listOf(c).filter(j => (j.workers || []).includes(user.id)).map(mine) : []) : listOf(c); });
+    // отчёт Д2 — основание для количества выполненных у подрядчиков (только руководству/офису)
+    out.d2active = HEAD(user) ? !!db.d2active : false;
+    out.d2done = HEAD(user) && db.d2done && typeof db.d2done === 'object' ? db.d2done : {};
     if (orgType(user) === 'requests') {
       out.requests = Object.entries(db.requests || {}).map(([id, r]) => ({ id, ...r })).filter(r => reqSees(user, r));
       out.reqUsers = orgUsers().filter(u => !u.blocked && !u.sys).map(u => ({ id: u.id, name: u.name, role: u.role }));
@@ -3809,6 +3847,7 @@ async function apiInner(req, res, url) {
       const b = await readJsonBody(req) || {}, rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 20000), now = new Date().toISOString(), file = String(b.file || '').slice(0, 200);
       const jobId = b.jobId ? String(b.jobId) : '', scopeJob = jobId ? db.jobs[jobId] : null;
       if (jobId && !scopeJob) return fail(res, 400, 'Работа для закрытия точек не найдена');
+      const d2done = db.d2done = db.d2done && typeof db.d2done === 'object' ? db.d2done : {};
       // «какая работа»: строки отчёта закрывают/обновляют точки только выбранной работы; точки других работ убираются
       const allByNo = new Map(), byNo = scopeJob ? new Map() : allByNo, addTo = (map, k, item) => { if (!map.has(k)) map.set(k, []); if (!map.get(k).some(x => x.pl === item.pl)) map.get(k).push(item); };
       for (const [jid, j] of Object.entries(db.jobs || {})) for (const pl of j.places || []) {
@@ -3831,6 +3870,15 @@ async function apiInner(req, res, url) {
         pl.reportAt = now; pl.reportBy = user.id; pl.d2 = { link: String(link || '').slice(0, 500), brigade, file, at: now, by: user.id };
         j.updatedAt = now; j.updatedBy = user.id; touched.add(jid);
       };
+      // сохраняем результат применённой строки Д2 для подсчёта выполненных у подрядчика (одна строка — одна точка работы)
+      const keepD2 = (arr, row, cp, uid, brigade) => {
+        const no = String(row.no || '').trim(); if (!no) return;
+        const seenJ = new Set();
+        for (const x of arr) { if (seenJ.has(x.jid)) continue; seenJ.add(x.jid); const pl = x.pl;
+          d2done[x.jid + '|' + no] = { jobId: x.jid, no, cpId: cp || '', uid: uid || '', brigade: String(brigade || ''), at: pl.doneAt || now, loadedAt: now, by: user.id, file, link: String(row.link || '').slice(0, 500), jobTitle: String(x.j.title || ''), placeId: String(pl.id || ''), label: String(pl.label || ''), addr: String(pl.addr || ''), ptype: String(pl.ptype || ''), lat: Number(pl.lat) || 0, lng: Number(pl.lng) || 0, notWorking: !!pl.notWorking };
+          db.d2active = true;
+        }
+      };
       for (const r of rows) {
         const no = String(r.no || '').trim(), brigade = String(r.brigade || '').trim(), uid = M[brigade], at = Date.parse(r.at) ? new Date(r.at).toISOString() : null;
         const out = { no, brigade };
@@ -3844,10 +3892,12 @@ async function apiInner(req, res, url) {
         const open = L.filter(x => !x.pl.doneAt);
         if (open.length) {
           for (const x of open) { applyRow(x, cp, uid, cpUser, at, brigade, r.link); done++; }
+          keepD2(open, r, cp, uid, brigade);
           res2.push({ ...out, st: 'done', job: open[0].j.no, n: open.length });
         } else {
           // уже выполненные точки тоже обновляем по отчёту (дата, исполнитель, ссылка), а не пропускаем
           for (const x of L) { applyRow(x, cp, uid, cpUser, at, brigade, r.link); updated++; }
+          keepD2(L, r, cp, uid, brigade);
           res2.push({ ...out, st: 'updated', job: L[0].j.no, n: L.length });
         }
       }
@@ -4426,7 +4476,7 @@ async function apiInner(req, res, url) {
       if (c.parentId && (c.parentId === id || Object.values(db.jobs).some(x => x.parentId === id))) return fail(res, 400, c.parentId === id ? 'Работа не может быть дополнительной задачей к самой себе' : 'У этой работы есть свои дополнительные задачи — она не может стать дополнительной');
       // photos of a point taken for a list item that was renamed or removed become extra photos
       if (c.photoSpec) { const keep = new Set(c.photoSpec); for (const pl of (c.places || j.places || [])) { const src = (j.places || []).find(x => x.id === pl.id) || pl; const ph = src.photos; if (!ph) continue; for (const k of Object.keys(ph)) if (k !== '_extra' && !keep.has(k)) { ph._extra = [...(ph._extra || []), { ...ph[k], name: k + ' — ' + (ph[k].name || 'фото') }].slice(-20); delete ph[k]; } } }
-      if (c.places) { const old = new Map((j.places || []).map(x => [x.id, x])); c.places.forEach(x => { const o = old.get(x.id); if (o) { ['photos', 'comment', 'reportAt', 'reportBy', 'doneAt', 'doneBy', 'notWorking', 'editedAt', 'editedBy', 'orig', 'moves', 'movedAt', 'movedBy', 'moveNote', 'doneByCp', 'adminMark', 'cpDoneHist'].forEach(k => { if (o[k] !== undefined) x[k] = o[k]; }); if (x.ptype === undefined && o.ptype) x.ptype = o.ptype; if (x.addr === undefined && o.addr) x.addr = o.addr; } if (x.addr === '') delete x.addr; }); }
+      if (c.places) { const old = new Map((j.places || []).map(x => [x.id, x])); c.places.forEach(x => { const o = old.get(x.id); if (o) { ['photos', 'comment', 'reportAt', 'reportBy', 'doneAt', 'doneBy', 'notWorking', 'editedAt', 'editedBy', 'orig', 'moves', 'movedAt', 'movedBy', 'moveNote', 'doneByCp', 'adminMark', 'cpDoneHist', 'd2'].forEach(k => { if (o[k] !== undefined) x[k] = o[k]; }); if (x.ptype === undefined && o.ptype) x.ptype = o.ptype; if (x.addr === undefined && o.addr) x.addr = o.addr; } if (x.addr === '') delete x.addr; }); }
       const other = ck.filter(k => !JOB_WORKER_FIELDS.includes(k));
       if (other.length ? !mayEditJob(user, j) : !(mayEditJob(user, j) || onJob(user, j))) return fail(res, 403, 'Недостаточно прав');
       if ('title' in c && !c.title) return fail(res, 400, 'Укажите название проекта');
