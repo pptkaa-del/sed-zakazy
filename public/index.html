@@ -3466,8 +3466,16 @@ function jgDlg(){
 // the employees taking part: those marked in the tasks of the plan of the work (and the executors of its requests)
 const jobCpIds = j => [...new Set(S.tasks.filter(t => t.jobId === j.id).flatMap(t => t.cps || []))].filter(id => cpOf(id));
 const jobStaffIds = j => [...new Set([...S.tasks.filter(t => t.jobId === j.id).flatMap(t => t.staff || []), ...(j.reqs || []).map(x => x.assignee)].filter(id => id && STAFF.some(u => u.id === id)))];
-const jobTabs = (j, cur) => { const n = jobStaffIds(j).length;
-  return `<div class="seg jtabs" role="tablist" aria-label="Разделы работы"><button role="tab" data-act="jobTabWork" data-id="${j.id}" class="${cur === 'work' ? 'on' : ''}" aria-selected="${cur === 'work'}">🛠 ${isOps(j) ? 'Эксплуатация' : j.kind === 'prod' ? 'Работа' : 'Монтаж'}</button><button role="tab" data-act="jobTabStaff" data-id="${j.id}" class="${cur === 'staff' ? 'on' : ''}" aria-selected="${cur === 'staff'}">👷 Сотрудники${n ? ` <span class="dim">${n}</span>` : ''}</button>${j.kind === 'both' ? `<button role="tab" data-act="jobTabProd" data-id="${j.id}" class="${cur === 'prod' ? 'on' : ''}" aria-selected="${cur === 'prod'}">🏭 Производство</button>` : ''}</div>`; };
+const jobActCps = j => {
+  const ids = new Set(j.actSettings && typeof j.actSettings === 'object' ? Object.keys(j.actSettings) : []);
+  S.counterparties.forEach(c => (c.contracts || []).forEach(k => { if (k && k.jobId === j.id) ids.add(c.id); }));
+  jobCpIds(j).forEach(id => ids.add(id));
+  (j.places || []).forEach(pl => { if (pl.cpAssignee) ids.add(pl.cpAssignee); if (pl.doneByCp) ids.add(pl.doneByCp); });
+  if (S.d2active) for (const r of Object.values(S.d2done || {})) if (r && r.jobId === j.id && r.cpId) ids.add(r.cpId);
+  return [...ids].filter(id => cpOf(id)).sort((a, b) => cpOf(a).name.localeCompare(cpOf(b).name, 'ru'));
+};
+const jobTabs = (j, cur, showCp = false) => { const n = jobStaffIds(j).length, nc = jobActCps(j).length;
+  return `<div class="seg jtabs" role="tablist" aria-label="Разделы работы"><button role="tab" data-act="jobTabWork" data-id="${j.id}" class="${cur === 'work' ? 'on' : ''}" aria-selected="${cur === 'work'}">🛠 ${isOps(j) ? 'Эксплуатация' : j.kind === 'prod' ? 'Работа' : 'Монтаж'}</button><button role="tab" data-act="jobTabStaff" data-id="${j.id}" class="${cur === 'staff' ? 'on' : ''}" aria-selected="${cur === 'staff'}">👷 Сотрудники${n ? ` <span class="dim">${n}</span>` : ''}</button>${showCp ? `<button role="tab" data-act="jobTabCp" data-id="${j.id}" class="${cur === 'cp' ? 'on' : ''}" aria-selected="${cur === 'cp'}">🤝 Подрядчики${nc ? ` <span class="dim">${nc}</span>` : ''}</button>` : ''}${j.kind === 'both' ? `<button role="tab" data-act="jobTabProd" data-id="${j.id}" class="${cur === 'prod' ? 'on' : ''}" aria-selected="${cur === 'prod'}">🏭 Производство</button>` : ''}</div>`; };
 // the tab «Сотрудники» of a work: the minimum of points a day, the employees and the vehicles in the plan, what to take, the points without an executor
 function jobStaffTab(j){
   const ed = mayEditJob(j), ppl = jobStaffIds(j).sort((a, b) => who(a).localeCompare(who(b), 'ru'));
@@ -3478,6 +3486,32 @@ function jobStaffTab(j){
     ${kitBox(j)}
     ${isMount(j) ? jobPhotoBox(j) : ''}
     ${isMount(j) ? jobAssignBox(j) : ''}`;
+}
+function actSetRuleHtml(r){
+  const price = r && r.price != null && r.price !== '' && isFinite(Number(r.price)) ? Number(r.price).toFixed(2).replace('.', ',') : '';
+  return `<div class="act-set-rule row-g" style="margin:0;gap:8px;align-items:flex-end"><label style="flex:1 1 140px">с<input class="in" type="date" data-act-set-rule="from" value="${esc(r && r.from || '')}"></label><label style="flex:1 1 140px">по<input class="in" type="date" data-act-set-rule="to" value="${esc(r && r.to || '')}"></label><label style="flex:1 1 150px">Цена за точку, ₽<input class="in mono" data-act-set-rule="price" value="${esc(price)}" placeholder="например 750,00" inputmode="decimal"></label><button type="button" class="btn sm ghost" data-act="actSetDel" title="Убрать промежуток" aria-label="Убрать промежуток">✕</button></div>`;
+}
+function jobActSettingsBox(j, cpId, ed){
+  const c = cpOf(cpId); if (!c) return '';
+  const st = j.actSettings && typeof j.actSettings === 'object' && j.actSettings[cpId] ? j.actSettings[cpId] : {}, rules = Array.isArray(st.rules) ? st.rules : [];
+  const contracts = (c.contracts || []).filter(k => k && k.jobId === j.id);
+  return `<div class="box" data-act-set-box data-job="${esc(j.id)}" data-cp="${esc(cpId)}">
+    <div class="ch"><h4>🤝 ${esc(c.name)}</h4><span class="dim">${contracts.length ? contracts.map(k => esc(kTxt(k))).join(' · ') : '<span class="warn-t">договор к этой работе не привязан</span>'}</span></div>
+    <div class="form">
+      <label>Дата для актов<input class="in" type="date" data-act-set="date" value="${esc(st.date || '')}" ${ed ? '' : 'disabled'}></label>
+      <div class="wide"><small class="dim">Эта дата будет подставляться в поле «Дата акта» при формировании акта (к договору и к ДС) для этого подрядчика и работы.</small></div>
+      ${contracts.length ? '' : '<div class="wide"><small class="warn-t">Настройки начнут применяться в актах после привязки договора подрядчика к этой работе (карточка контрагента → «Договоры» → работа).</small></div>'}
+      <div class="wide"><div class="row-g" style="justify-content:space-between"><b>Стоимость точки по периодам</b>${ed ? '<button type="button" class="btn sm" data-act="actSetAdd">+ Добавить промежуток</button>' : ''}</div>
+        <div data-act-set-rules style="display:flex;flex-direction:column;gap:6px;margin-top:6px">${rules.map(actSetRuleHtml).join('')}</div>
+        <small class="dim" style="display:block;margin-top:4px">Точки, выполненные в промежутке «с … по …» включительно, считаются по его цене. Вне всех промежутков — базовая цена из карточки подрядчика. Промежутки не должны пересекаться.</small></div>
+      ${ed ? '<div class="wide"><button type="button" class="btn primary" data-act="actSetSave">💾 Сохранить настройки актов</button></div>' : '<div class="wide"><small class="dim">Изменять настройки актов могут руководитель, офис и администратор.</small></div>'}
+    </div></div>`;
+}
+function jobActTab(j){
+  const ids = jobActCps(j), ed = canEdit();
+  return `<div class="box"><h4>🤝 Подрядчики и даты для актов${ids.length ? ' · ' + ids.length : ''}</h4>
+    <p class="dim" style="margin:0">Здесь задаются дата, которая будет отражена в акте, и стоимость точки по промежуткам дат. Настройки действуют для актов этого подрядчика по этой работе.</p></div>
+    ${ids.length ? ids.map(id => jobActSettingsBox(j, id, ed)).join('') : '<div class="empty" style="border:0">Подрядчиков по этой работе пока нет. Привяжите договор подрядчика к работе в его карточке или назначьте его на точки — он появится здесь.</div>'}`;
 }
 function orderDetail(o, win){
   const comps = o.components || [];
@@ -3959,14 +3993,24 @@ function cpActsBox(c){
 }
 function actRuleHtml(r){
   const price = r && r.price != null && r.price !== '' && isFinite(Number(r.price)) ? Number(r.price).toFixed(2).replace('.', ',') : '';
-  return `<div class="act-rule row-g" style="margin:0;gap:8px;align-items:flex-end"><label style="flex:1 1 170px">С даты<input class="in" type="date" data-act-rule="from" value="${esc(r && r.from || '')}"></label><label style="flex:1 1 150px">Цена за точку, ₽<input class="in mono" data-act-rule="price" value="${esc(price)}" placeholder="например 750,00" inputmode="decimal"></label><button type="button" class="btn sm ghost" data-act="actRuleDel" title="Убрать изменение цены" aria-label="Убрать изменение цены">✕</button></div>`;
+  return `<div class="act-rule row-g" style="margin:0;gap:8px;align-items:flex-end"><label style="flex:1 1 130px">с<input class="in" type="date" data-act-rule="from" value="${esc(r && r.from || '')}"></label><label style="flex:1 1 130px">по<input class="in" type="date" data-act-rule="to" value="${esc(r && r.to || '')}"></label><label style="flex:1 1 150px">Цена за точку, ₽<input class="in mono" data-act-rule="price" value="${esc(price)}" placeholder="например 750,00" inputmode="decimal"></label><button type="button" class="btn sm ghost" data-act="actRuleDel" title="Убрать период цены" aria-label="Убрать период цены">✕</button></div>`;
 }
 function actRulesRead(){
   const base = num($('act-price')?.value || ''), rules = [];
-  document.querySelectorAll('#act-rules .act-rule').forEach(row => { const from = row.querySelector('[data-act-rule="from"]')?.value || '', price = num(row.querySelector('[data-act-rule="price"]')?.value || ''); if (from && price > 0) rules.push({ from, price }); });
-  rules.sort((a, b) => a.from.localeCompare(b.from)); return { base, rules };
+  document.querySelectorAll('#act-rules .act-rule').forEach(row => { const from = row.querySelector('[data-act-rule="from"]')?.value || '', to = row.querySelector('[data-act-rule="to"]')?.value || '', price = num(row.querySelector('[data-act-rule="price"]')?.value || ''); if (from && price > 0 && (!to || to >= from)) rules.push({ from, ...(to ? { to } : {}), price }); });
+  rules.sort((a, b) => a.from.localeCompare(b.from) || String(a.to || '').localeCompare(String(b.to || ''))); return { base, rules };
 }
-function actPriceForDay(day, base, rules){ let p = base; for (const r of rules || []) if (day && r.from <= day && r.price > 0) p = r.price; return p; }
+function actPriceForDay(day, base, rules){ let p = base; for (const r of rules || []) if (day && r.from <= day && (!r.to || day <= r.to) && r.price > 0) p = r.price; return p; }
+function actApplyContractSettings(k){
+  const c = cpOf(ui.drawer?.id); if (!c) return;
+  const A = ui.actDefaults || {}, st = k && k.jobId ? ((jobOf(k.jobId)?.actSettings || {})[c.id] || null) : null;
+  const base = Number(A.savedBasePrice ?? c.actBasePrice) > 0 ? Number(A.savedBasePrice ?? c.actBasePrice) : 692;
+  const savedRules = Array.isArray(A.savedPriceRules) ? A.savedPriceRules : (Array.isArray(c.actPriceRules) ? c.actPriceRules : []);
+  const rules = st && Array.isArray(st.rules) && st.rules.length ? st.rules : savedRules;
+  if (st && st.date) { const dt = $('act-date'); if (dt) dt.value = st.date; }
+  const pr = $('act-price'); if (pr) pr.value = base.toFixed(2).replace('.', ',');
+  const rb = $('act-rules'); if (rb) rb.innerHTML = rules.map(actRuleHtml).join('');
+}
 function actFilterNote(k, from, to){
   const parts = [];
   if (k && k.jobId) parts.push(`только по работе «${k.jobTitle || (S.jobs.find(j => j.id === k.jobId)?.title || 'выбранная работа')}»`);
@@ -4031,13 +4075,14 @@ document.addEventListener('change', e => {
         if ($('act-dsdate')) $('act-dsdate').value = ds && ds.date ? ds.date : '';
       }
     }
+    actApplyContractSettings(k);
     actApplyFilters(true);
     return;
   }
   if (t.id === 'act-from' || t.id === 'act-to') { actApplyFilters(true); return; }
   if (t.id === 'act-all') { document.querySelectorAll('#drawer .actpts tbody tr:not([hidden]) .act-pt:not(:disabled)').forEach(x => { x.checked = t.checked; }); actSyncPrices(); return; }
   if (t.classList?.contains('act-pt')) { if ($('act-all')) { const B = [...document.querySelectorAll('#drawer .actpts tbody tr:not([hidden]) .act-pt:not(:disabled)')]; $('act-all').checked = B.length > 0 && B.every(x => x.checked); } actSyncPrices(); return; }
-  if (t.dataset?.actRule === 'from' || t.dataset?.actRule === 'price') actSyncPrices();
+  if (t.dataset?.actRule === 'from' || t.dataset?.actRule === 'to' || t.dataset?.actRule === 'price') actSyncPrices();
 });
 document.addEventListener('input', e => { const t = e.target; if (!t || ui.drawer?.kind !== 'contractAct') return; if (t.id === 'act-price' || t.dataset?.actRule === 'price') actSyncPrices(); });
 function cpM15Box(c){
@@ -12624,9 +12669,9 @@ function renderDrawer(){
         <label>по<input class="in" type="date" id="act-to" value="${esc(A.periodTo || '')}"></label>
         <div class="wide"><small class="dim">${docKind === 'ds' ? 'В акт к ДС попадут только точки, выполненные в этом периоде (включительно). Для акта к договору откройте его и укажите там другой период.' : 'В акт попадут только точки, выполненные в этом периоде (включительно). Чтобы вынести другие даты в доп. соглашение, откройте «Акт к ДС» и укажите там нужный период.'}</small></div>
         <label>Базовая цена за точку, ₽<input class="in mono" id="act-price" value="${esc(baseVal.toFixed(2).replace('.', ','))}" inputmode="decimal"></label>
-        <div class="wide"><div class="row-g" style="justify-content:space-between"><b>Стоимость с определённой даты</b><button type="button" class="btn sm" data-act="actRuleAdd">+ Добавить дату</button></div>
+        <div class="wide"><div class="row-g" style="justify-content:space-between"><b>Стоимость точки по периодам</b><button type="button" class="btn sm" data-act="actRuleAdd">+ Добавить период</button></div>
           <div id="act-rules" style="display:flex;flex-direction:column;gap:6px;margin-top:6px">${rules.map(actRuleHtml).join('')}</div>
-          <small class="dim" style="display:block;margin-top:4px">Точки, выполненные с указанной даты включительно, считаются по новой цене. Более поздние изменения важнее ранних. Если дат нет — все точки по базовой цене.</small></div>
+          <small class="dim" style="display:block;margin-top:4px">Точки, выполненные в периоде «с … по …» включительно, считаются по его цене. Если «по» не указано — цена действует с даты «с» без ограничения. Более поздние периоды важнее ранних; вне периодов — базовая цена.</small></div>
         <label class="chk wide" style="flex-direction:row;display:flex;gap:8px;font-size:13px"><input type="checkbox" id="act-saveprices" checked> Запомнить эти цены в карточке подрядчика для следующих актов</label>
       </div>
       <div class="box"><div class="ch"><h4>Сделанные точки для акта <span class="dim" id="act-ptcount">${shownPts.length ? `с адресом ${ready} из ${shownPts.length}` : ''}</span></h4>${pts.length ? `<label class="chk" style="flex-direction:row;display:flex;gap:6px;font-size:13px"><input type="checkbox" id="act-all" ${ready ? 'checked' : ''} ${ready ? '' : 'disabled'}> Выбрать все</label>` : ''}</div>
@@ -13010,11 +13055,11 @@ function renderDrawer(){
     const closed = P.filter(x => x.doneAt).length, nw = P.filter(x => x.notWorking).length;
     const byPerson = {}; P.forEach(x => { const k = x.assignee || ''; (byPerson[k] = byPerson[k] || { t:0, c:0 }).t++; if (x.doneAt) byPerson[k].c++; });
     if (ui.jtabFor !== j.id) { ui.jtabFor = j.id; ui.jtab = 'main'; }
-    const tab = ui.jtab === 'staff' ? 'staff' : 'main';
+    const tab = ui.jtab === 'staff' ? 'staff' : ui.jtab === 'cp' ? 'cp' : 'main';
     D.innerHTML = dh(`${esc(WORK_KIND[j.kind || 'mount'])} · ${esc(j.title)}`) + `<div class="d-body">
-      ${jobTabs(j, tab === 'staff' ? 'staff' : 'work')}
+      ${jobTabs(j, tab === 'staff' ? 'staff' : tab === 'cp' ? 'cp' : 'work', true)}
       <div class="row-g"><span class="chip ${WORK_CHIP[j.kind || 'mount']}">${esc(WORK_KIND[j.kind || 'mount'])}</span><span class="chip ${JOB_CHIP[j.status]}">${JOB_ST[j.status]}</span>${overdue(j) ? '<span class="chip c-bad">Срок прошёл</span>' : ''}${ed ? `<button class="btn sm ${jgOf(j.groupId) ? '' : 'ghost'}" data-act="jgPick" data-id="${j.id}" title="Добавить работу в группу">📁 ${jgOf(j.groupId) ? esc(jgOf(j.groupId).name) : 'В группу'}</button><button class="btn sm ghost" data-act="jobHist" data-id="${j.id}" title="Кто и что менял в работе">🕘 Изменения${(j.history || []).length ? ' · ' + j.history.length : ''}</button><button class="btn sm ${j.priority ? 'prioon' : 'ghost'}" data-act="jobPrio" data-id="${j.id}" title="${j.priority ? 'Снять приоритет' : 'Сделать работу приоритетной — она встанет в начало списка'}">❗ ${j.priority ? 'Приоритетная' : 'Приоритет'}</button>` : j.priority ? '<span class="chip c-bad">❗ Приоритетная</span>' : ''}${mount ? `<button class="btn sm primary jmapbtn" data-act="gotoDtJob" data-id="${j.id}" title="Открыть «Карту объектов» с точками этой работы">🗺 Карта${P.length ? ' · ' + P.length + ' ' + plural(P.length, 'точка', 'точки', 'точек') : ''}</button>` : ''}</div>
-      ${tab === 'staff' ? jobStaffTab(j) : ''}<div class="jmain" ${tab === 'staff' ? 'hidden' : ''}>
+      ${tab === 'staff' ? jobStaffTab(j) : tab === 'cp' ? jobActTab(j) : ''}<div class="jmain" ${tab === 'main' ? '' : 'hidden'}>
       <h3 style="margin:0;font-size:20px" ${edAttr('jobs', j.id, 'title')}>${esc(j.title)}</h3>
       <dl class="kv">
         ${ed ? `<dt>Тип работы</dt><dd ${edAttr('jobs', j.id, 'kind', 'sel')}>${esc(WORK_KIND[j.kind || 'mount'])}</dd>
@@ -14043,6 +14088,27 @@ async function act(el){
     }
     case 'actRuleAdd': { const box = $('act-rules'); if (!box) return; if (box.querySelectorAll('.act-rule').length >= 20) return toast('Слишком много изменений стоимости'); box.insertAdjacentHTML('beforeend', actRuleHtml()); return; }
     case 'actRuleDel': { el.closest('.act-rule')?.remove(); actSyncPrices(); return; }
+    case 'actSetAdd': { const box = el.closest('[data-act-set-box]'), rows = box?.querySelector('[data-act-set-rules]'); if (!rows) return; if (rows.querySelectorAll('.act-set-rule').length >= 30) return toast('Слишком много промежутков дат'); rows.insertAdjacentHTML('beforeend', actSetRuleHtml()); return; }
+    case 'actSetDel': { el.closest('.act-set-rule')?.remove(); return; }
+    case 'actSetSave': {
+      const box = el.closest('[data-act-set-box]'); if (!box) return;
+      const j = jobOf(box.dataset.job), c = cpOf(box.dataset.cp); if (!j || !c) return;
+      const date = box.querySelector('[data-act-set="date"]')?.value || '', rules = []; let bad = '';
+      for (const row of box.querySelectorAll('.act-set-rule')) {
+        const from = row.querySelector('[data-act-set-rule="from"]')?.value || '', to = row.querySelector('[data-act-set-rule="to"]')?.value || '', priceRaw = row.querySelector('[data-act-set-rule="price"]')?.value || '', price = num(priceRaw);
+        if (!from && !to && !String(priceRaw).trim()) continue;
+        if (!from || !to) { bad = 'У каждого промежутка укажите даты «с» и «по»'; break; }
+        if (!(price > 0)) { bad = 'Укажите цену за точку больше нуля'; break; }
+        if (from > to) { bad = 'Дата «с» не может быть позже даты «по»'; break; }
+        rules.push({ from, to, price });
+      }
+      if (!bad) { rules.sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to)); for (let i = 1; i < rules.length; i++) if (rules[i].from <= rules[i - 1].to) { bad = 'Промежутки дат пересекаются — исправьте даты'; break; } }
+      if (bad) return toast(bad);
+      const all = { ...(j.actSettings && typeof j.actSettings === 'object' ? j.actSettings : {}) };
+      if (!date && !rules.length) delete all[c.id]; else all[c.id] = { ...(date ? { date } : {}), rules };
+      try { await upd('jobs', j.id, { actSettings: all }); renderDrawer(); toast(date || rules.length ? 'Настройки актов сохранены' : 'Настройки актов очищены'); } catch(e) { toast('Не сохранено: ' + errText(e)); }
+      return;
+    }
     case 'actSignerSave': {
       const A = ui.actDefaults; if (!A || ui.drawer?.kind !== 'contractAct') return;
       const val = id => ($(id)?.value || '').trim(), body = { rep: val('act-crep'), basis: val('act-cbasis'), position: val('act-cpos'), signer: val('act-csign') };
@@ -14086,7 +14152,7 @@ async function act(el){
       const keys = [...document.querySelectorAll('#drawer .act-pt:checked')].map(x => x.value);
       const showErr = m => { if (err) err.textContent = m; else toast(m); };
       if (!keys.length) return showErr('Отметьте хотя бы одну сделанную точку с адресом.');
-      for (const row of document.querySelectorAll('#act-rules .act-rule')) { const from = row.querySelector('[data-act-rule="from"]')?.value || '', price = num(row.querySelector('[data-act-rule="price"]')?.value || ''); if ((from && !(price > 0)) || (!from && price > 0)) return showErr('У каждой даты изменения стоимости укажите и дату, и цену больше нуля (или удалите строку).'); }
+      for (const row of document.querySelectorAll('#act-rules .act-rule')) { const from = row.querySelector('[data-act-rule="from"]')?.value || '', to = row.querySelector('[data-act-rule="to"]')?.value || '', priceRaw = row.querySelector('[data-act-rule="price"]')?.value || '', price = num(priceRaw); if (!String(from).trim() && !String(to).trim() && !String(priceRaw).trim()) continue; if (!from || !(price > 0)) return showErr('У каждого периода стоимости укажите дату «с» и цену больше нуля (или удалите строку).'); if (to && to < from) return showErr('Дата «по» не может быть раньше даты «с».'); }
       const { base, rules } = actRulesRead();
       if (!(base > 0)) return showErr('Укажите базовую цену за точку больше нуля.');
       if (!val('act-date')) return showErr('Укажите дату акта.');
@@ -14297,6 +14363,7 @@ async function act(el){
     case 'jobTabProd': { const j = jobOf(id); if (!j || !ord(j.orderId)) return toast('Заказ на производство не найден'); return prodWinOpen(j.orderId); }
     case 'jobTabWork': ui.jPhotoEdit = null; ui.jtab = 'main'; ui.jtabFor = id; if (ui.drawer?.kind === 'job' && ui.drawer.id === id) return renderDrawer(); return openDrawer('job', id);
     case 'jobTabStaff': ui.jtab = 'staff'; ui.jtabFor = id; if (ui.drawer?.kind === 'job' && ui.drawer.id === id) { renderDrawer(); $('drawer').scrollTop = 0; return; } return openDrawer('job', id);
+    case 'jobTabCp': ui.jtab = 'cp'; ui.jtabFor = id; if (ui.drawer?.kind === 'job' && ui.drawer.id === id) { renderDrawer(); $('drawer').scrollTop = 0; return; } return openDrawer('job', id);
     // a cell of the works table: the first click shows it whole, the next one (or a double click) edits it
     // one click: a cell whose text does not fit is shown whole; a cell that fits — nothing; editing — by a double click
     case 'wlCell': { if (el.classList.contains('wl-pct')) return; if (el.classList.contains('clip') && !el.classList.contains('exp')) { el.classList.add('exp'); el.style.maxHeight = ''; ui.wlExp.add(wlKey(el)); } return; }

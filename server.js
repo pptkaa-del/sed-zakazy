@@ -139,6 +139,17 @@ function cleanJob(d){
   // a work: «Производство», «Монтаж» or both; the customer; documents
   // «Эксплуатация» — a work of requests: each request has an executor and a vehicle
   if ('kind' in d) out.kind = ['prod', 'mount', 'both', 'ops'].includes(d.kind) ? d.kind : 'mount';
+  // настройки актов подрядчиков по работе: дата для актов и стоимость точки по промежуткам дат
+  if ('actSettings' in d) {
+    const src = d.actSettings && typeof d.actSettings === 'object' ? d.actSettings : {}, outA = {};
+    for (const [cid, v] of Object.entries(src).slice(0, 1000)) {
+      if (!db.counterparties || !db.counterparties[cid] || !v || typeof v !== 'object') continue;
+      const date = actDay(v.date);
+      const rules = (Array.isArray(v.rules) ? v.rules : []).slice(0, 100).map(r => { const from = actDay(r && r.from), to = actDay(r && r.to), price = actPriceNum(r && r.price); return from && to && from <= to && price > 0 ? { from, to, price } : null; }).filter(Boolean).sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
+      if (date || rules.length) outA[cid] = { ...(date ? { date } : {}), rules };
+    }
+    out.actSettings = outA;
+  }
   // a priority work goes to the top of the list
   if ('priority' in d) out.priority = !!d.priority;
   // «Производство»: how many products the work makes
@@ -741,13 +752,14 @@ const actTxt = (v, n = 300) => String(v ?? '').replace(/\s+/g, ' ').trim().slice
 const actDig = (v, n) => String(v ?? '').replace(/\D/g, '').slice(0, n);
 const actDay = v => { const s = String(v || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return ''; const d = new Date(s + 'T00:00:00Z'); return !isNaN(d) && d.toISOString().slice(0, 10) === s ? s : ''; };
 const actPriceNum = v => { const s = String(v ?? '').replace(/\s/g, '').replace(',', '.'); if (s === '') return NaN; const n = Number(s); return isFinite(n) ? Math.round(n * 100) / 100 : NaN; };
-/* цены за точку: базовая — для точек, выполненных до изменений; правила { from, price } действуют с даты включительно */
+/* цены за точку: базовая — для точек вне периодов; правило { from, to?, price } действует в промежутке дат включительно
+   (без to — начиная с from без ограничения; при пересечении более позднее начало важнее) */
 function actSavedPrices(c) {
   const savedBase = actPriceNum(c && c.actBasePrice), base = savedBase > 0 ? savedBase : 692;
-  const rules = Array.isArray(c && c.actPriceRules) ? c.actPriceRules.map(r => ({ from: actDay(r && r.from), price: actPriceNum(r && r.price) })).filter(r => r.from && r.price > 0).sort((a, b) => a.from.localeCompare(b.from)) : [];
+  const rules = Array.isArray(c && c.actPriceRules) ? c.actPriceRules.map(r => ({ from: actDay(r && r.from), ...(actDay(r && r.to) ? { to: actDay(r && r.to) } : {}), price: actPriceNum(r && r.price) })).filter(r => r.from && r.price > 0 && (!r.to || r.to >= r.from)).sort((a, b) => a.from.localeCompare(b.from) || String(a.to || '').localeCompare(String(b.to || ''))) : [];
   return { base, rules };
 }
-const actPriceForDay = (day, base, rules) => { let p = base; for (const r of rules || []) if (day && r.from <= day && r.price > 0) p = r.price; return p; };
+const actPriceForDay = (day, base, rules) => { let p = base; for (const r of rules || []) if (day && r.from <= day && (!r.to || day <= r.to) && r.price > 0) p = r.price; return p; };
 function actOrgNames(raw) {
   const s = actTxt(raw, 400), m = /^(?:Общество\s+с\s+ограниченной\s+ответственностью|ООО)\s*[«"']?([^»"']+?)[»"']?$/i.exec(s);
   if (!m) return { full: s, short: s };
@@ -891,9 +903,19 @@ const actDonePoints = (db, cid) => {
 function actDefaults(db, c, kind, docKind, modernIp) {
   const dk = docKind === 'ds' ? 'ds' : 'dog';
   const contracts = (Array.isArray(c.contracts) ? c.contracts : []).filter(k => k && typeof k === 'object').map(k => ({ id: String(k.id || ''), number: actTxt(k.number, 80), date: actDay(k.date), subject: actTxt(k.subject, 1000), jobId: k.jobId || null, jobTitle: k.jobId && db.jobs[k.jobId] ? String(db.jobs[k.jobId].title || '') : '', ds: cleanContractDs(k.ds) })).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
-  const k = contracts[0] || null, prices = actSavedPrices(c), points = actDonePoints(db, c.id).map(p => ({ ...p, price: actPriceForDay(p.doneDay, prices.base, prices.rules) })), today = localDate(), doneDays = points.map(p => p.doneDay).filter(Boolean).sort();
+  const k = contracts[0] || null;
   const up = actUploadedFor(c, dk, kind);
   const matched = up ? (contracts.find(x => x.number === up.contractNo && (!up.contractDate || x.date === up.contractDate)) || contracts.find(x => x.number === up.contractNo)) : k;
+  const selK = matched || k;
+  // настройки актов из вкладки «Подрядчики» работы: дата акта и стоимость точки по промежуткам дат
+  const wsJob = selK && selK.jobId ? (db.jobs || {})[selK.jobId] : null;
+  const wsRaw = wsJob && wsJob.actSettings && wsJob.actSettings[c.id];
+  const wsRules = wsRaw && Array.isArray(wsRaw.rules) ? wsRaw.rules.map(r => ({ from: actDay(r && r.from), to: actDay(r && r.to), price: actPriceNum(r && r.price) })).filter(r => r.from && r.price > 0 && (!r.to || r.to >= r.from)).sort((a, b) => a.from.localeCompare(b.from) || String(a.to || '').localeCompare(String(b.to || ''))) : [];
+  const wsDate = wsRaw ? actDay(wsRaw.date) : '';
+  const saved = actSavedPrices(c);
+  const prices = { base: saved.base, rules: (wsRules.length ? wsRules : saved.rules) };
+  const points = actDonePoints(db, c.id).map(p => ({ ...p, price: actPriceForDay(p.doneDay, prices.base, prices.rules) }));
+  const today = localDate(), doneDays = points.map(p => p.doneDay).filter(Boolean).sort();
   const dsContracts = contracts.filter(x => (x.ds || []).length);
   let dsOwner = matched || (!up ? k : null);
   if (!dsOwner && up) {
@@ -901,9 +923,9 @@ function actDefaults(db, c, kind, docKind, modernIp) {
     if (!dsOwner && dsContracts.length === 1) dsOwner = dsContracts[0];
   }
   const dsUp = dsOwner ? actDsForContract(dsOwner, up) : null;
-  let date = up && up.date ? up.date : today, contractNo = up ? (up.contractNo || (k && k.number) || '') : (k ? k.number : ''), contractDate = up ? (up.contractDate || (matched && matched.date) || '') : (k ? actDay(k.date) : '');
-  let from = (up && up.periodFrom) || (up ? contractDate : (k && actDay(k.date))) || doneDays[0] || today, to = (up && up.periodTo) || date;
-  if (!up) { if (from > date) date = from; to = date; } else if (from > to) to = from;
+  let date = wsDate || (up && up.date ? up.date : today), contractNo = up ? (up.contractNo || (k && k.number) || '') : (k ? k.number : ''), contractDate = up ? (up.contractDate || (matched && matched.date) || '') : (k ? actDay(k.date) : '');
+  let from = (up && up.periodFrom) || (up ? contractDate : (selK && actDay(selK.date))) || doneDays[0] || today, to = (up && up.periodTo) || date;
+  if (!up) { if (from > date) { if (wsDate) from = (doneDays[0] && doneDays[0] <= date) ? doneDays[0] : date; else date = from; } to = date; } else if (from > to) to = from;
   const price = up && up.price > 0 ? up.price : prices.base, customer = actCustomerDefaults(db), primarySigner = { rep: customer.rep, basis: customer.basis, position: customer.position, signer: customer.signer }, signers = actSavedSigners(db), defaultSignerId = actDefaultSignerId(db);
   const defaultSigner = defaultSignerId && signers.find(s => s.id === defaultSignerId);
   if (defaultSigner) Object.assign(customer, { rep: defaultSigner.rep, basis: defaultSigner.basis, position: defaultSigner.position, signer: defaultSigner.signer });
@@ -911,7 +933,7 @@ function actDefaults(db, c, kind, docKind, modernIp) {
   const dsNo = dsUp ? (dsUp.number || (up && up.dsNo) || '') : (up ? up.dsNo : ''), dsDate = dsUp ? (dsUp.date || (up && up.dsDate) || '') : (up ? up.dsDate : '');
   return { kind, docKind: dk, date, city: 'г.Москва', contractId: matched ? matched.id : '', contractNo, contractDate, dsNo, dsDate,
     work: (up && up.work) || (matched && matched.subject) || (k && k.subject) || CONTRACT_ACTS.WORK_DEFAULT,
-    periodFrom: from, periodTo: to, price, basePrice: price, priceRules: prices.rules, contracts, points, signers, customer, primarySigner, defaultSignerId, contractor,
+    periodFrom: from, periodTo: to, price, basePrice: price, priceRules: prices.rules, savedBasePrice: saved.base, savedPriceRules: saved.rules, workSettings: wsRaw ? { date: wsDate, rules: wsRules } : null, contracts, points, signers, customer, primarySigner, defaultSignerId, contractor,
     dsSource: dsUp ? { id: dsUp.id, name: dsUp.file.name, number: dsUp.number, date: dsUp.date } : null,
     uploaded: up ? { id: up.id, name: up.file.name, date: up.date, contractNo: up.contractNo, contractDate: up.contractDate, dsNo: up.dsNo, dsDate: up.dsDate, contractorKind: up.contractorKind } : null };
 }
@@ -4328,9 +4350,15 @@ async function apiInner(req, res, url) {
     if (b.priceRules !== undefined) {
       if (!Array.isArray(b.priceRules)) return fail(res, 400, 'Неверный список изменения стоимости');
       if (b.priceRules.length > 50) return fail(res, 400, 'Слишком много изменений стоимости');
-      const byDate = new Map();
-      for (const r of b.priceRules) { const from = actDay(r && r.from), pr = actPriceNum(r && r.price); if (!from || !(pr > 0)) return fail(res, 400, 'Проверьте дату и цену каждого изменения стоимости'); byDate.set(from, { from, price: pr }); }
-      rules = [...byDate.values()].sort((a, b) => a.from.localeCompare(b.from));
+      const byKey = new Map();
+      for (const r of b.priceRules) {
+        const from = actDay(r && r.from), to = actDay(r && r.to), pr = actPriceNum(r && r.price);
+        if (!from || !(pr > 0)) return fail(res, 400, 'Проверьте дату и цену каждого изменения стоимости');
+        if (r && r.to && !to) return fail(res, 400, 'Проверьте дату окончания периода стоимости');
+        if (to && to < from) return fail(res, 400, 'Дата окончания периода не может быть раньше даты начала');
+        byKey.set(from + '|' + to, { from, ...(to ? { to } : {}), price: pr });
+      }
+      rules = [...byKey.values()].sort((a, b) => a.from.localeCompare(b.from) || String(a.to || '').localeCompare(String(b.to || '')));
     }
     // дата и договор могли прийти из загруженного акта: если поле не заполнено в форме — берём их оттуда
     const up = actUploadedFor(c, docKind, kind);
