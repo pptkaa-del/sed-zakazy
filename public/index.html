@@ -3967,6 +3967,33 @@ function actRulesRead(){
   rules.sort((a, b) => a.from.localeCompare(b.from)); return { base, rules };
 }
 function actPriceForDay(day, base, rules){ let p = base; for (const r of rules || []) if (day && r.from <= day && r.price > 0) p = r.price; return p; }
+function actFilterNote(k, from, to){
+  const parts = [];
+  if (k && k.jobId) parts.push(`только по работе «${k.jobTitle || (S.jobs.find(j => j.id === k.jobId)?.title || 'выбранная работа')}»`);
+  if (from || to) parts.push(`выполненные ${from ? 'с ' + fmtD(from) : ''}${from && to ? ' ' : ''}${to ? 'по ' + fmtD(to) : ''}`);
+  return parts.length ? `Показаны точки ${parts.join(', ')}; остальные скрыты.` : 'Показаны все сделанные точки.';
+}
+function actPointShown(tr){
+  const A = ui.actDefaults || {}, k = (A.contracts || []).find(x => x.id === ($('act-contract')?.value || '')), jid = k?.jobId || '';
+  const from = $('act-from')?.value || '', to = $('act-to')?.value || '', dd = tr.dataset.actDone || '';
+  return (!jid || tr.dataset.actJob === jid) && (!from || (dd && dd >= from)) && (!to || (dd && dd <= to));
+}
+function actApplyFilters(checkAll = true){
+  if (ui.drawer?.kind !== 'contractAct') return;
+  const rows = [...document.querySelectorAll('#drawer .actpts tbody tr[data-act-job]')]; let vis = 0, ready = 0;
+  for (const tr of rows) {
+    const ok = actPointShown(tr), cb = tr.querySelector('.act-pt'); tr.hidden = !ok;
+    if (cb) { if (!ok) cb.checked = false; else { vis++; if (!cb.disabled) { ready++; if (checkAll) cb.checked = true; } } }
+  }
+  const wrap = $('act-ptwrap'); if (wrap) wrap.hidden = vis === 0;
+  const none = $('act-nopts'); if (none) none.hidden = vis > 0;
+  const na = $('act-noaddr'); if (na) na.hidden = ready > 0 || vis === 0;
+  const cnt = $('act-ptcount'); if (cnt) cnt.textContent = vis ? `с адресом ${ready} из ${vis}` : '';
+  const all = $('act-all'); if (all) { all.disabled = !ready; all.checked = ready > 0 && [...document.querySelectorAll('#drawer .actpts tbody tr:not([hidden]) .act-pt:not(:disabled)')].every(x => x.checked); }
+  const nt = $('act-jobnote'), A = ui.actDefaults || {}, k = (A.contracts || []).find(x => x.id === ($('act-contract')?.value || ''));
+  if (nt) nt.textContent = actFilterNote(k, $('act-from')?.value || '', $('act-to')?.value || '');
+  actSyncPrices();
+}
 function actSyncPrices(){
   if (ui.drawer?.kind !== 'contractAct') return;
   const { base, rules } = actRulesRead();
@@ -3974,6 +4001,9 @@ function actSyncPrices(){
   let sum = 0, n = 0;
   document.querySelectorAll('#drawer .act-pt:checked').forEach(cb => { const td = cb.closest('tr')?.querySelector('.act-pt-price'), p = actPriceForDay(td?.dataset.done || '', base, rules); if (p > 0) { sum += p; n++; } });
   const el = $('act-total'); if (el) el.innerHTML = n ? `Выбрано точек: <b>${n}</b> · сумма по акту: <b class="mono">${money(sum)}</b>` : '<span class="bad-t">Точки для акта не выбраны</span>';
+  const dl = $('act-download'); if (dl) dl.disabled = !n;
+  const vis = [...document.querySelectorAll('#drawer .actpts tbody tr:not([hidden]) .act-pt:not(:disabled)')], all = $('act-all');
+  if (all) all.checked = vis.length > 0 && vis.every(x => x.checked);
 }
 document.addEventListener('change', e => {
   const t = e.target; if (!t || ui.drawer?.kind !== 'contractAct') return;
@@ -3986,22 +4016,27 @@ document.addEventListener('change', e => {
     return;
   }
   if (t.id === 'act-contract') {
-    const A = ui.actDefaults || {}, k = (A.contracts || []).find(x => x.id === t.value); if (!k) return;
-    if ($('act-cno')) $('act-cno').value = k.number || '';
-    if ($('act-cdate')) $('act-cdate').value = k.date || '';
-    if ($('act-work') && k.subject) $('act-work').value = k.subject;
-    if ($('act-from') && k.date) $('act-from').value = k.date;
-    if (k.date && $('act-to')?.value && $('act-to').value < k.date) $('act-to').value = k.date;
-    if (k.date && $('act-date')?.value && $('act-date').value < k.date) { $('act-date').value = k.date; if ($('act-to')) $('act-to').value = k.date; }
-    if ($('act-dsno') || $('act-dsdate')) {
-      const ds = (Array.isArray(k.ds) ? k.ds : []).slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.at || '').localeCompare(String(a.at || '')))[0];
-      if ($('act-dsno')) $('act-dsno').value = ds && ds.number ? ds.number : '';
-      if ($('act-dsdate')) $('act-dsdate').value = ds && ds.date ? ds.date : '';
+    const A = ui.actDefaults || {}, k = (A.contracts || []).find(x => x.id === t.value);
+    A.contractId = t.value || '';
+    if (k) {
+      if ($('act-cno')) $('act-cno').value = k.number || '';
+      if ($('act-cdate')) $('act-cdate').value = k.date || '';
+      if ($('act-work') && k.subject) $('act-work').value = k.subject;
+      if ($('act-from') && k.date) $('act-from').value = k.date;
+      if (k.date && $('act-to')?.value && $('act-to').value < k.date) $('act-to').value = k.date;
+      if (k.date && $('act-date')?.value && $('act-date').value < k.date) { $('act-date').value = k.date; if ($('act-to')) $('act-to').value = k.date; }
+      if ($('act-dsno') || $('act-dsdate')) {
+        const ds = (Array.isArray(k.ds) ? k.ds : []).slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.at || '').localeCompare(String(a.at || '')))[0];
+        if ($('act-dsno')) $('act-dsno').value = ds && ds.number ? ds.number : '';
+        if ($('act-dsdate')) $('act-dsdate').value = ds && ds.date ? ds.date : '';
+      }
     }
+    actApplyFilters(true);
     return;
   }
-  if (t.id === 'act-all') { document.querySelectorAll('#drawer .act-pt:not(:disabled)').forEach(x => { x.checked = t.checked; }); actSyncPrices(); return; }
-  if (t.classList?.contains('act-pt')) { if ($('act-all')) { const B = [...document.querySelectorAll('#drawer .act-pt:not(:disabled)')]; $('act-all').checked = B.length > 0 && B.every(x => x.checked); } actSyncPrices(); return; }
+  if (t.id === 'act-from' || t.id === 'act-to') { actApplyFilters(true); return; }
+  if (t.id === 'act-all') { document.querySelectorAll('#drawer .actpts tbody tr:not([hidden]) .act-pt:not(:disabled)').forEach(x => { x.checked = t.checked; }); actSyncPrices(); return; }
+  if (t.classList?.contains('act-pt')) { if ($('act-all')) { const B = [...document.querySelectorAll('#drawer .actpts tbody tr:not([hidden]) .act-pt:not(:disabled)')]; $('act-all').checked = B.length > 0 && B.every(x => x.checked); } actSyncPrices(); return; }
   if (t.dataset?.actRule === 'from' || t.dataset?.actRule === 'price') actSyncPrices();
 });
 document.addEventListener('input', e => { const t = e.target; if (!t || ui.drawer?.kind !== 'contractAct') return; if (t.id === 'act-price' || t.dataset?.actRule === 'price') actSyncPrices(); });
@@ -12567,9 +12602,12 @@ function renderDrawer(){
     const title = docKind === 'ds' ? `Акт выполненных работ · к дополнительному соглашению (${kind === 'ip' ? 'ИП' : 'НПД'})` : newKind ? `Акт выполненных работ · к договору (${kind === 'ip' ? 'ИП' : 'НПД'})` : kind === 'sz' ? 'Акт выполненных работ · самозанятый (СЗ)' : 'Акт выполненных работ · индивидуальный предприниматель (ИП)';
     const upNote = A.uploaded && A.uploaded.name ? `<p class="hint" style="margin:0">Дата и договор подставлены из загруженного акта «${esc(A.uploaded.name)}». Проверьте поля — их можно поправить.</p>` : newKind ? '<p class="hint" style="margin:0">Загруженный акт для этого типа не найден — укажите дату и договор в полях ниже.</p>' : '';
     const dsNote = A.dsSource && A.dsSource.name ? `<p class="hint" style="margin:0">Номер и дата ДС подставлены из загруженного доп. соглашения «${esc(A.dsSource.name)}». Проверьте поля — их можно поправить.</p>` : '';
-    const pts = Array.isArray(A.points) ? A.points : [], ready = pts.filter(p => p.addr).length, cs = Array.isArray(A.contracts) ? A.contracts : [], C = A.customer || {}, P = A.contractor || {};
-    const baseVal = Number(A.basePrice ?? A.price ?? 692) || 692, rules = (Array.isArray(A.priceRules) ? A.priceRules : []).filter(r => r && r.from && Number(r.price) > 0), initSum = pts.filter(p => p.addr).reduce((a, p) => a + (Number(p.price) || baseVal), 0);
-    const ptRows = pts.map(p => `<tr><td style="width:34px"><input type="checkbox" class="act-pt" value="${esc(p.key)}" ${p.addr ? 'checked' : 'disabled'} aria-label="Точка ${esc(p.no || '')}" style="width:18px;height:18px"></td><td class="mono nowrap">${esc(p.no || '—')}</td><td>${p.addr ? esc(p.addr) : '<span class="bad-t">адрес не указан в работе</span>'}</td><td class="r mono nowrap act-pt-price" data-done="${esc(p.doneDay || '')}">${Number(p.price) > 0 ? money(Number(p.price)) : '—'}</td><td>${esc(p.job || '')}<small class="dim" style="display:block">${esc(p.doneDay ? fmtD(p.doneDay) : '')}${p.notWorking ? ' · не работает' : ''}</small></td></tr>`).join('');
+    const pts = Array.isArray(A.points) ? A.points : [], cs = Array.isArray(A.contracts) ? A.contracts : [], C = A.customer || {}, P = A.contractor || {};
+    const selC = cs.find(k => k.id === A.contractId) || null, fJob = selC?.jobId || '', fFrom = A.periodFrom || '', fTo = A.periodTo || '';
+    const ptShown = p => (!fJob || p.jobId === fJob) && (!fFrom || (p.doneDay && p.doneDay >= fFrom)) && (!fTo || (p.doneDay && p.doneDay <= fTo));
+    const shownPts = pts.filter(ptShown), ready = shownPts.filter(p => p.addr).length, noteText = actFilterNote(selC, fFrom, fTo);
+    const baseVal = Number(A.basePrice ?? A.price ?? 692) || 692, rules = (Array.isArray(A.priceRules) ? A.priceRules : []).filter(r => r && r.from && Number(r.price) > 0), initSum = shownPts.filter(p => p.addr).reduce((a, p) => a + (Number(p.price) || baseVal), 0);
+    const ptRows = pts.map(p => { const shown = ptShown(p); return `<tr data-act-job="${esc(p.jobId || '')}" data-act-done="${esc(p.doneDay || '')}"${shown ? '' : ' hidden'}><td style="width:34px"><input type="checkbox" class="act-pt" value="${esc(p.key)}" ${shown && p.addr ? 'checked' : ''} ${p.addr ? '' : 'disabled'} aria-label="Точка ${esc(p.no || '')}" style="width:18px;height:18px"></td><td class="mono nowrap">${esc(p.no || '—')}</td><td>${p.addr ? esc(p.addr) : '<span class="bad-t">адрес не указан в работе</span>'}</td><td class="r mono nowrap act-pt-price" data-done="${esc(p.doneDay || '')}">${Number(p.price) > 0 ? money(Number(p.price)) : '—'}</td><td>${esc(p.job || '')}<small class="dim" style="display:block">${esc(p.doneDay ? fmtD(p.doneDay) : '')}${p.notWorking ? ' · не работает' : ''}</small></td></tr>`; }).join('');
     D.innerHTML = dh(title) + `<div class="d-body actform">
       <p class="hint" style="margin:0">Данные подставятся из карточки подрядчика, договора и сделанных точек. Проверьте их и скачайте готовый акт в Word (.docx).</p>
       ${upNote}
@@ -12584,14 +12622,16 @@ function renderDrawer(){
         <label class="wide">Виды работ (предмет акта)<input class="in" id="act-work" value="${esc(A.work || 'монтаж/замена 4G-коммуникаторов')}"></label>
         <label>Период выполнения: с<input class="in" type="date" id="act-from" value="${esc(A.periodFrom || '')}"></label>
         <label>по<input class="in" type="date" id="act-to" value="${esc(A.periodTo || '')}"></label>
+        <div class="wide"><small class="dim">${docKind === 'ds' ? 'В акт к ДС попадут только точки, выполненные в этом периоде (включительно). Для акта к договору откройте его и укажите там другой период.' : 'В акт попадут только точки, выполненные в этом периоде (включительно). Чтобы вынести другие даты в доп. соглашение, откройте «Акт к ДС» и укажите там нужный период.'}</small></div>
         <label>Базовая цена за точку, ₽<input class="in mono" id="act-price" value="${esc(baseVal.toFixed(2).replace('.', ','))}" inputmode="decimal"></label>
         <div class="wide"><div class="row-g" style="justify-content:space-between"><b>Стоимость с определённой даты</b><button type="button" class="btn sm" data-act="actRuleAdd">+ Добавить дату</button></div>
           <div id="act-rules" style="display:flex;flex-direction:column;gap:6px;margin-top:6px">${rules.map(actRuleHtml).join('')}</div>
           <small class="dim" style="display:block;margin-top:4px">Точки, выполненные с указанной даты включительно, считаются по новой цене. Более поздние изменения важнее ранних. Если дат нет — все точки по базовой цене.</small></div>
         <label class="chk wide" style="flex-direction:row;display:flex;gap:8px;font-size:13px"><input type="checkbox" id="act-saveprices" checked> Запомнить эти цены в карточке подрядчика для следующих актов</label>
       </div>
-      <div class="box"><div class="ch"><h4>Сделанные точки для акта <span class="dim">${ready ? `с адресом ${ready} из ${pts.length}` : ''}</span></h4>${ready ? '<label class="chk" style="flex-direction:row;display:flex;gap:6px;font-size:13px"><input type="checkbox" id="act-all" checked> Выбрать все</label>' : ''}</div>
-        ${pts.length ? (ready ? `<div class="tscroll" style="max-height:300px;overflow:auto"><table class="comp actpts"><thead><tr><th></th><th>№ точки</th><th>Адрес</th><th class="r">Цена</th><th>Работа и дата</th></tr></thead><tbody>${ptRows}</tbody></table></div>` : '<p class="bad-t" style="margin:0">У сделанных точек подрядчика не указаны адреса. Заполните адреса в работах — после этого они появятся здесь для акта.</p>')
+      <div class="box"><div class="ch"><h4>Сделанные точки для акта <span class="dim" id="act-ptcount">${shownPts.length ? `с адресом ${ready} из ${shownPts.length}` : ''}</span></h4>${pts.length ? `<label class="chk" style="flex-direction:row;display:flex;gap:6px;font-size:13px"><input type="checkbox" id="act-all" ${ready ? 'checked' : ''} ${ready ? '' : 'disabled'}> Выбрать все</label>` : ''}</div>
+        <div id="act-jobnote" class="hint" style="margin:0 0 6px">${esc(noteText)}</div>
+        ${pts.length ? `<p id="act-nopts" class="dim" style="margin:0"${shownPts.length ? ' hidden' : ''}>По выбранным условиям (работа и период) нет сделанных точек.</p><div id="act-ptwrap" class="tscroll" style="max-height:300px;overflow:auto"${shownPts.length ? '' : ' hidden'}><table class="comp actpts"><thead><tr><th></th><th>№ точки</th><th>Адрес</th><th class="r">Цена</th><th>Работа и дата</th></tr></thead><tbody>${ptRows}</tbody></table></div><p id="act-noaddr" class="bad-t" style="margin:0"${ready || !shownPts.length ? ' hidden' : ''}>У выбранных точек не указаны адреса. Заполните адреса в работах — после этого они появятся здесь для акта.</p>`
           : '<p class="dim" style="margin:0">У этого подрядчика пока нет сделанных точек. Акты формируются по закрытым точкам, назначенным ему как подрядчику.</p>'}</div>
       <div id="act-total" class="dim" style="margin:0">${ready ? `Выбрано точек: <b>${ready}</b> · сумма по акту: <b class="mono">${money(initSum)}</b>` : '<span class="bad-t">Точки для акта не выбраны</span>'}</div>
       <details class="wide reqbox"><summary>✎ Реквизиты сторон для акта</summary>
@@ -12637,7 +12677,7 @@ function renderDrawer(){
         </div>
       </details>
       <div class="err" id="act-err"></div>
-      <div class="row-g"><button type="button" class="btn primary" data-act="actDownload" data-id="${esc(c.id)}|${routeKind}" ${ready ? '' : 'disabled'}>⬇ Скачать акт (.docx)</button><button type="button" class="btn" data-act="close">Отмена</button></div></div>`;
+      <div class="row-g"><button type="button" class="btn primary" id="act-download" data-act="actDownload" data-id="${esc(c.id)}|${routeKind}" ${ready ? '' : 'disabled'}>⬇ Скачать акт (.docx)</button><button type="button" class="btn" data-act="close">Отмена</button></div></div>`;
     actSignerPaint();
     return;
   }
@@ -14054,7 +14094,7 @@ async function act(el){
       if (!val('act-cdate')) return showErr('Укажите дату договора.');
       if (routeKind === 'ds' || routeKind === 'ipds') { if (!val('act-dsno')) return showErr('Укажите номер дополнительного соглашения.'); if (!val('act-dsdate')) return showErr('Укажите дату дополнительного соглашения.'); }
       if (!val('act-from') || !val('act-to')) return showErr('Укажите период выполнения работ.');
-      const body = { date: val('act-date'), city: val('act-city'), contractNo: val('act-cno'), contractDate: val('act-cdate'), dsNo: val('act-dsno'), dsDate: val('act-dsdate'), work: val('act-work'), periodFrom: val('act-from'), periodTo: val('act-to'), price: base, basePrice: base, priceRules: rules, savePrices: !!$('act-saveprices')?.checked, keys,
+      const body = { date: val('act-date'), city: val('act-city'), contractId: val('act-contract'), contractNo: val('act-cno'), contractDate: val('act-cdate'), dsNo: val('act-dsno'), dsDate: val('act-dsdate'), work: val('act-work'), periodFrom: val('act-from'), periodTo: val('act-to'), price: base, basePrice: base, priceRules: rules, savePrices: !!$('act-saveprices')?.checked, keys,
         customer: { full: val('act-cfull'), short: val('act-cshort'), ogrn: val('act-cogrn'), inn: val('act-cinn'), kpp: val('act-ckpp'), addr: val('act-caddr'), paddr: val('act-cpaddr'), phone: val('act-cphone'), email: val('act-cemail'), bank: val('act-cbank'), bik: val('act-cbik'), acc: val('act-cacc'), corr: val('act-ccorr'), okpo: val('act-cokpo'), rep: val('act-crep'), basis: val('act-cbasis'), position: val('act-cpos'), signer: val('act-csign') },
         contractor: { fio: val('act-pfio'), shortName: kind === 'ip' ? val('act-pshort') : '', ogrnip: kind === 'ip' ? val('act-pogrn') : '', addr: val('act-paddr'), paddr: val('act-ppaddr'), passport: val('act-ppassport'), phone: val('act-pphone'), email: val('act-pemail'), bank: val('act-pbank'), bik: val('act-pbik'), acc: val('act-pacc'), corr: val('act-pcorr'), inn: val('act-pinn'), role: kind === 'ip' ? val('act-prole') : 'Самозанятый', signer: val('act-psign') } };
       try {
