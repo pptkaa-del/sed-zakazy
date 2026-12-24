@@ -2068,7 +2068,70 @@ async function apiInner(req, res, url) {
       const srcName = src => src === 'dt' ? 'Карта объектов' : src.startsWith('job:') ? 'Работа «' + ((db.jobs[src.slice(4)] || {}).title || '') + '»' : (M.find(e => e.id === src) || {}).name || '';
       if (m === 'GET' && !p[3]) { const jobs = Object.entries(db.jobs || {}).map(([id, j]) => ({ id: 'job:' + id, name: j.title || 'Без названия', n: jobPts(j).length, done: j.status === 'done', at: j.createdAt || '' }))
           .filter(x => x.n).sort((a, b) => a.done - b.done || b.at.localeCompare(a.at));
-        return send(res, 200, { list: M, jobs }); }
+        const gmaps = sees(user, 'gmap') ? (Array.isArray(db.gmaps) ? db.gmaps : []).map(x => ({ id: x.id, name: x.name || 'Без названия', jobId: x.jobId || '', jobTitle: (db.jobs[x.jobId] || {}).title || '', n: (x.feats || []).filter(f => f && f.t === 'pt').length, upd: x.upd || x.at || '' })) : [];
+        return send(res, 200, { list: M, jobs, gmaps }); }
+      /* «Добавить на карту» из таблицы «Модемы не на связи»: точки текущей таблицы вставляются в выбранную карту,
+         координаты берутся с карты-источника по совпадению названия (номера) точки */
+      if (m === 'POST' && p[3] === 'add') {
+        const b = await readJsonBody(req) || {}, src = String(b.source || 'dt'), target = String(b.target || ''), rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 5000);
+        const nm = v => nk(v).replace(/ё/g, 'Е').replace(/\s+/g, ' ').replace(/^№\s*/, '');
+        const keysOf = (name, extra = []) => { const out = new Set(); const add = v => { const n = nm(v); if (!n) return; out.add(n); const num = x => { if (/^\d+$/.test(x)) out.add(x.replace(/^0+(?=\d)/, '')); }; num(n); for (const part of n.split('/')) { const p = part.trim(); if (p) { out.add(p); num(p); } } const cut = n.split(/\s*[·•]\s*|\s+[-—–]\s+/)[0].trim(); if (cut && cut !== n) { out.add(cut); num(cut); } const m = n.match(/^(\d+)(?:[\/\s]|$)/); if (m) { out.add(m[1]); num(m[1]); } }; [name, ...extra].forEach(add); return [...out]; };
+        const srcLabel = s => s === 'dt' ? 'Карта объектов' : s.startsWith('job:') ? 'Работа «' + ((db.jobs[s.slice(4)] || {}).title || '') + '»' : s.startsWith('om:') ? 'Карта модемов «' + ((M.find(e => e.id === s.slice(3)) || {}).name || '') + '»' : s.startsWith('gm:') ? 'Карта «' + (((db.gmaps || []).find(e => e.id === s.slice(3)) || {}).name || '') + '»' : '';
+        const srcList = (() => {
+          if (src === 'dt') return ((db.dt && db.dt.points) || []).map(p => ({ name: p.no, extra: [], lat: Number(p.lat), lng: Number(p.lng) }));
+          if (src.startsWith('job:')) { const j = db.jobs[src.slice(4)]; return j ? (j.places || []).map(pl => ({ name: pl.dtNo || pl.label || '', extra: [pl.label, pl.dtNo], lat: Number(pl.lat), lng: Number(pl.lng) })) : null; }
+          if (src.startsWith('om:')) { const m = M.find(e => e.id === src.slice(3)); return m ? (m.points || []).map(p => ({ name: p.no, extra: [], lat: Number(p.lat), lng: Number(p.lng) })) : null; }
+          if (src.startsWith('gm:')) { if (!sees(user, 'gmap')) return null; const x = (db.gmaps || []).find(e => e.id === src.slice(3)); return x ? (x.feats || []).filter(f => f && f.t === 'pt' && Array.isArray(f.g)).map(f => { const a = f.a || {}; return { name: f.n || a['№'] || a['Номер'] || a['Номер точки'] || '', extra: [a['№'], a['Номер'], a['Номер точки'], a['Название']], lat: Number(f.g[0]), lng: Number(f.g[1]) }; }) : null; }
+          return null;
+        })();
+        if (!srcList) return fail(res, 400, 'Карта-источник не найдена');
+        if (!rows.length) return fail(res, 400, 'Нет точек для добавления — таблица пуста');
+        let tgtType = '', tgt = null;
+        if (target.startsWith('gm:')) { if (!sees(user, 'gmap')) return fail(res, 403, 'Раздел «Карта» недоступен'); tgtType = 'gm'; tgt = (db.gmaps || []).find(e => e.id === target.slice(3)) || null; }
+        else if (target.startsWith('off:')) { tgtType = 'off'; tgt = M.find(e => e.id === target.slice(4)) || null; }
+        if (!tgt) return fail(res, 400, 'Выберите карту, на которую вставить точки');
+        const idx = new Map();
+        for (const sp of srcList) { if (!Number.isFinite(sp.lat) || !Number.isFinite(sp.lng)) continue; for (const k of keysOf(sp.name, sp.extra)) if (!idx.has(k)) idx.set(k, sp); }
+        if (!idx.size) return fail(res, 400, 'На карте-источнике нет точек с названиями и координатами');
+        const existing = new Set();
+        if (tgtType === 'gm') {
+          tgt.layers = Array.isArray(tgt.layers) && tgt.layers.length ? tgt.layers : [{ id: newId(), name: 'Слой', on: true, labels: false, by: '', cols: [] }];
+          tgt.feats = Array.isArray(tgt.feats) ? tgt.feats : [];
+          for (const f of tgt.feats) if (f && f.t === 'pt') { const a = f.a || {}; for (const k of keysOf(f.n, [a['№'], a['Номер'], a['Номер точки'], a['Название']])) existing.add(k); }
+        } else {
+          tgt.points = Array.isArray(tgt.points) ? tgt.points : [];
+          for (const p of tgt.points) for (const k of keysOf(p.no)) existing.add(k);
+        }
+        const LAYER_NAME = 'Модемы не на связи';
+        let layer = null;
+        if (tgtType === 'gm') { layer = tgt.layers.find(l => String(l.name || '').trim() === LAYER_NAME); if (!layer) { layer = { id: newId(), name: LAYER_NAME, on: true, labels: false, by: '', cols: [] }; tgt.layers.push(layer); } }
+        const srcLbl = srcLabel(src), added = [], missing = [], skipped = [], seen = new Set();
+        const rowNames = raw => { const s = String(raw ?? '').trim(); if (!s) return []; const t = s.split(/[\s,;]+/).filter(Boolean); return t.length > 1 ? [s, ...t] : [s]; };
+        for (const r of rows) {
+          if (!r || typeof r !== 'object') continue;
+          const raw = String(r.point ?? r.name ?? '').trim(); if (!raw) continue;
+          const rawParts = rowNames(raw), fullHit = rawParts.length <= 2 ? keysOf(raw).some(k => idx.has(k)) : idx.has(nm(raw));
+          const names = fullHit ? [raw] : rawParts.slice(1);
+          if (!names.length) { missing.push(raw); continue; }
+          for (const name of names) {
+            const keys = keysOf(name), sp = keys.map(k => idx.get(k)).find(Boolean);
+            if (!sp) { missing.push(name); continue; }
+            const idKey = nm(name); if (seen.has(idKey)) continue; seen.add(idKey);
+            if (keys.some(k => existing.has(k))) { skipped.push(name); continue; }
+            const lat = Math.round(sp.lat * 1e7) / 1e7, lng = Math.round(sp.lng * 1e7) / 1e7;
+            if (tgtType === 'gm') {
+              const a = { '№': name, 'Источник координат': srcLbl };
+              const sn = txt(r.sn, 100), ip = txt(r.ip, 100), dt = txt(r.dt, 20), cm = txt(r.comment, 500), wh = txt(r.who, 200);
+              if (sn) a['SN модема'] = sn; if (ip) a['IP-адрес'] = ip; if (dt) a['Тип ДТ'] = dt; if (cm) a['Комментарий'] = cm; if (wh) a['Кто делал'] = wh;
+              tgt.feats.push({ id: newId(), l: layer.id, t: 'pt', g: [lat, lng], n: name.slice(0, 200), d: '', c: '', a });
+            } else tgt.points.push({ no: name, lat, lng });
+            for (const k of keys) existing.add(k);
+            added.push(name);
+          }
+        }
+        if (added.length) { tgt.upd = now; if (tgtType === 'gm') { tgt.updBy = user.id; tgt.ver = (tgt.ver || 1) + 1; } saveDb(); }
+        return send(res, 200, { ok: true, added: added.length, skipped: skipped.length, notfound: missing.length, names: added, missing: missing.slice(0, 200), skippedNames: skipped.slice(0, 200), source: src, sourceLabel: srcLbl, target, targetType: tgtType, targetName: tgt.name || '', layer: layer ? layer.name : '', item: tgt, rev: db.rev });
+      }
       if (m === 'POST' && !p[3]) { const b = await readJsonBody(req) || {}, name = txt(b.name, 120), src = String(b.src || 'dt'), S = srcPts(src);
         if (!name) return fail(res, 400, 'Укажите название карты'); if (!S) return fail(res, 400, 'Карта-источник не найдена');
         const nos = [...new Set((Array.isArray(b.nos) ? b.nos : String(b.nos || '').split(/[\s,;]+/)).map(v => txt(v, 60)).filter(Boolean))].slice(0, 20000);
@@ -2389,6 +2452,8 @@ async function apiInner(req, res, url) {
       if (!Array.isArray(job.places)) job.places = [];
       const places = job.places, at = new Date().toISOString(), plainName = cp ? txt(cp.name, 200) : whoUser ? txt(whoUser.name, 200) : '';
       const dtP = db.dt && Array.isArray(db.dt.points) ? db.dt.points : [];
+      // карта дополнительной задачи меняет исполнителя только в своей работе, но не в общей «Карте объектов» (и не в основной задаче)
+      const dtGlobal = !job.parentId;
       // каждому выбранному месту на карте — своё место работы: уже занятое другим выбранным пунктом не переиспользуем
       const existingPlaces = places.slice(), usedPlaces = new Set();
       let added = 0, updated = 0, cleared = 0, count = 0;
@@ -2421,12 +2486,12 @@ async function apiInner(req, res, url) {
             places.push(np); usedPlaces.add(np.id); added++;
           }
           f.asg = asg; f.a = f.a || {}; f.a['Исполнитель'] = plainName;
-          if (dq) { if (cp) { dq.cpAssignee = cpId; delete dq.assignee; } else { dq.assignee = whoUser.id; delete dq.cpAssignee; } delete dq.coAssignees; dq.assignedAt = at; dq.assignedBy = user.id; }
+          if (dq && dtGlobal) { if (cp) { dq.cpAssignee = cpId; delete dq.assignee; } else { dq.assignee = whoUser.id; delete dq.cpAssignee; } delete dq.coAssignees; dq.assignedAt = at; dq.assignedBy = user.id; }
           count++;
         } else {
           const pl = findPlace();
           if (pl) { usedPlaces.add(pl.id); if (pl.assignee || pl.cpAssignee || (pl.coAssignees || []).length) cleared++; delete pl.assignee; delete pl.cpAssignee; delete pl.coAssignees; }
-          if (dq) { delete dq.assignee; delete dq.cpAssignee; delete dq.coAssignees; delete dq.assignedAt; delete dq.assignedBy; }
+          if (dq && dtGlobal) { delete dq.assignee; delete dq.cpAssignee; delete dq.coAssignees; delete dq.assignedAt; delete dq.assignedBy; }
           delete f.asg; if (f.a) { delete f.a['Исполнитель']; if (!Object.keys(f.a).length) delete f.a; }
           count++;
         }
@@ -2999,13 +3064,15 @@ async function apiInner(req, res, url) {
       return send(res, 200, { ok: true, count: n, inJobs, rev: db.rev, linked: who ? who.id : null });
     }
     /* «Убрать из закрытых» (только администратор): с выбранных точек карты снимается выполнение во всех работах,
-       где они закрыты; фото, комментарий и отметка закрытия удаляются, точки снова в работе */
+       где они закрыты (или только в выбранной работе b.jobId); фото, комментарий и отметка закрытия удаляются, точки снова в работе */
     if (m === 'POST' && p[2] === 'unclose') {
       if (user.role !== 'admin') return fail(res, 403, 'Убирать точки из закрытых может только администратор');
       const b = await readJsonBody(req) || {}, nos = new Set((Array.isArray(b.nos) ? b.nos : []).map(String).filter(Boolean));
       if (!nos.size) return fail(res, 400, 'Не выбрано ни одной точки');
+      const scopeJob = b.jobId ? db.jobs[String(b.jobId)] : null;
+      if (b.jobId && !scopeJob) return fail(res, 400, 'Работа для снятия выполнения не найдена');
       let cleared = 0, jobs = 0; const pts = new Set();
-      for (const j of Object.values(db.jobs || {})) { let touched = false;
+      for (const [jid, j] of Object.entries(db.jobs || {})) { if (scopeJob && jid !== String(b.jobId)) continue; let touched = false;
         for (const pl of j.places || []) if (pl.dtNo && nos.has(String(pl.dtNo)) && pl.doneAt) { clearPlaceDone(j, pl, user); cleared++; pts.add(String(pl.dtNo)); touched = true; }
         if (touched) jobs++;
       }
@@ -3705,10 +3772,13 @@ async function apiInner(req, res, url) {
     }
     if (p[2] === 'apply' && m === 'POST') {
       const b = await readJsonBody(req) || {}, rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 20000), now = new Date().toISOString(), file = String(b.file || '').slice(0, 200);
-      const byNo = new Map();
+      const jobId = b.jobId ? String(b.jobId) : '', scopeJob = jobId ? db.jobs[jobId] : null;
+      if (jobId && !scopeJob) return fail(res, 400, 'Работа для закрытия точек не найдена');
+      // «какая работа»: строки отчёта закрывают/обновляют точки только выбранной работы; точки других работ убираются
+      const allByNo = new Map(), byNo = scopeJob ? new Map() : allByNo, addTo = (map, k, item) => { if (!map.has(k)) map.set(k, []); if (!map.get(k).some(x => x.pl === item.pl)) map.get(k).push(item); };
       for (const [jid, j] of Object.entries(db.jobs || {})) for (const pl of j.places || []) {
         const keys = new Set([pl.dtNo, String(pl.label || '').split(' · ')[0]].filter(Boolean).map(x => String(x).trim()));
-        for (const k of keys) for (const part of [k, ...k.split('/')]) { const kk = part.trim(); if (!kk) continue; if (!byNo.has(kk)) byNo.set(kk, []); if (!byNo.get(kk).some(x => x.pl === pl)) byNo.get(kk).push({ jid, j, pl }); } }
+        for (const k of keys) for (const part of [k, ...k.split('/')]) { const kk = part.trim(); if (!kk) continue; const item = { jid, j, pl }; addTo(allByNo, kk, item); if (scopeJob && jid === jobId) addTo(byNo, kk, item); } }
       const res2 = [], touched = new Set(); let done = 0, updated = 0;
       // данные выполнения по строке Д2: отчёт — источник истины о выполненной точке (дата/время, исполнитель, ссылка);
       // прежний исполнитель заменяется, а не добавляется в историю: иначе после загрузки отчёта счётчики завышаются
@@ -3733,7 +3803,7 @@ async function apiInner(req, res, url) {
         // the point is done when the report or the request says «Работы приняты» or «Заявка закрыта»
         if (!/работы\s+приняты|заявка\s+закрыта/i.test(String(r.status || ''))) { res2.push({ ...out, st: 'notaccepted' }); continue; }
         if (!uid) { res2.push({ ...out, st: 'nobrigade' }); continue; }
-        const L = byNo.get(no) || []; if (!L.length) { res2.push({ ...out, st: 'nopoint' }); continue; }
+        const L = byNo.get(no) || []; if (!L.length) { const other = scopeJob ? (allByNo.get(no) || []) : []; res2.push(other.length ? { ...out, st: 'otherjob', job: other[0].j.no } : { ...out, st: 'nopoint' }); continue; }
         const cp = String(uid).startsWith('cp:') && db.counterparties[String(uid).slice(3)] ? String(uid).slice(3) : null;
         const cpUser = cp ? (orgUsers().find(u => u.cpId === cp && !u.blocked) || null) : null;
         const open = L.filter(x => !x.pl.doneAt);
@@ -3751,7 +3821,7 @@ async function apiInner(req, res, url) {
         if (!left && j.status !== 'done') Object.assign(j, { status: 'done', doneAt: now, doneBy: user.id });
         else if (left && (j.status === 'new' || j.status === 'wait')) Object.assign(j, { status: 'work', startedAt: now, startedBy: user.id }); }
       const cnt = k => res2.filter(x => x.st === k).length;
-      const sum = { at: now, by: user.id, file, rows: rows.length, done, updated, already: cnt('already'), nopoint: cnt('nopoint'), nobrigade: cnt('nobrigade'), notaccepted: cnt('notaccepted'), jobs: touched.size };
+      const sum = { at: now, by: user.id, file, jobId: scopeJob ? jobId : '', jobTitle: scopeJob ? scopeJob.title : '', rows: rows.length, done, updated, already: cnt('already'), otherjob: cnt('otherjob'), nopoint: cnt('nopoint'), nobrigade: cnt('nobrigade'), notaccepted: cnt('notaccepted'), jobs: touched.size };
       db.d2log = (Array.isArray(db.d2log) ? db.d2log : []).concat(sum).slice(-200);
       saveDb(); return send(res, 200, { ...sum, results: res2, rev: db.rev });
     }

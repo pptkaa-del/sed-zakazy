@@ -5547,9 +5547,12 @@ const dtSel = new Set();    // selected object numbers
 const DT_PAL = ['#1F77B4', '#FF7F0E', '#2CA02C', '#9467BD', '#8C564B', '#E377C2', '#17BECF', '#BCBD22', '#D62728', '#393B79', '#637939', '#AD494A', '#3182BD', '#E6550D', '#31A354', '#756BB1'];
 const dtAssignees = () => [...new Set(DT.points.flatMap(p => [p.assignee, ...(p.coAssignees || []), p.cpAssignee ? 'cp:' + p.cpAssignee : null]).filter(Boolean))].sort((a, b) => dtWho(a).localeCompare(dtWho(b), 'ru'));
 const dtWho = id => String(id).startsWith('cp:') ? '🏢 ' + cpName(String(id).slice(3)) : who(id);
-// a point is closed when a point of a work with its object number is done (by a worker or a contractor): it is shown only with «Закрытые»
+// a point is closed when a point of the chosen work (or of the work whose map is opened) with its object number is done:
+// points of another work (e.g. an additional task) with the same number do not close this work's point
+const dtScopeJob = () => { const dj = String(ui.dtJob || ''); if (dj.startsWith('om:')) { let id = dj.slice(3); const seen = new Set(); while (id && !seen.has(id)) { seen.add(id); const m = (OFFMAPS || []).find(x => x.id === id); if (!m) break; if (String(m.src || '').startsWith('job:')) return jobOf(String(m.src).slice(4)); if (String(m.src || '').startsWith('om:')) { id = m.src.slice(3); continue; } break; } return null; } return dj && dj !== '_free' ? jobOf(dj) : null; };
+const dtScopeJobId = () => { const j = dtScopeJob(); return j ? j.id : ''; };
 let DT_DONE = new Set();
-const dtDoneBuild = () => { DT_DONE = new Set(); S.jobs.forEach(j => (j.places || []).forEach(pl => { if (pl.dtNo && pl.doneAt) DT_DONE.add(pl.dtNo); })); };
+const dtDoneBuild = () => { DT_DONE = new Set(); const sj = dtScopeJob(); if (sj) { (sj.places || []).forEach(pl => { if (pl.dtNo && pl.doneAt) DT_DONE.add(pl.dtNo); }); return; } S.jobs.forEach(j => (j.places || []).forEach(pl => { if (pl.dtNo && pl.doneAt) DT_DONE.add(pl.dtNo); })); };
 const dtDone = p => DT_DONE.has(p.no);
 const dtHasAsg = p => !!(p.assignee || p.cpAssignee);
 const dtPersonColor = id => { const L = dtAssignees(), k = L.indexOf(id); return k < 0 ? '#111111' : DT_PAL[k % DT_PAL.length]; };
@@ -5759,7 +5762,7 @@ function dtPopup(p, i){
     ${p.road ? `<small>Дорога: ${esc(p.road)}</small>` : ''}${p.bridge && p.bridge !== p.road ? `<small>Эстакада: ${esc(p.bridge)}</small>` : ''}${p.dist != null ? `<small>До оси дороги: ~${p.dist} м</small>` : ''}
     <small class="mono">${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}</small>
     ${p.cpAssignee ? `<small>Подрядчик: <b>🏢 ${esc(cpName(p.cpAssignee))}</b></small>` : ''}<small>${p.assignee ? `Исполнитель: <b style="color:${dtPersonColor(p.assignee)}">${esc(who(p.assignee))}</b>${(p.coAssignees || []).length ? ', ' + esc(p.coAssignees.map(who).join(', ')) : ''}${p.assignedAt ? ` · назначил ${esc(who(p.assignedBy))}, ${esc(fmtDT(p.assignedAt))}` : ''}` : '<span class="dim">Исполнитель не назначен</span>'}</small>
-    ${isAdmin() ? (() => { const hit = S.jobs.map(j => [j, (j.places || []).find(pl => pl.dtNo === p.no)]).find(x => x[1]); return `${hit ? `<div class="row-g"><button class="btn sm" data-act="etjPt" data-id="${hit[0].id}|${hit[1].id}">${hit[1].doneAt ? '✓ Выполнена — открыть' : '✓ Отметить выполненной…'}</button></div>` : ''}${dtDone(p) ? `<div class="row-g">${armBtn('dtun:' + p.no, '↩ Убрать из закрытых', 'dtUnclose', p.no, 'btn sm', 'Вернуть точку карты в работу: снять выполнение в работах, где она закрыта; фото и комментарий закрытия удаляются')}</div>` : ''}`; })() : ''}
+    ${isAdmin() ? (() => { const hit = (() => { const sj = dtScopeJob(); if (sj) { const pl = (sj.places || []).find(pl => pl.dtNo === p.no); if (pl) return [sj, pl]; } return S.jobs.map(j => [j, (j.places || []).find(pl => pl.dtNo === p.no)]).find(x => x[1]); })(); return `${hit ? `<div class="row-g"><button class="btn sm" data-act="etjPt" data-id="${hit[0].id}|${hit[1].id}">${hit[1].doneAt ? '✓ Выполнена — открыть' : '✓ Отметить выполненной…'}</button></div>` : ''}${dtDone(p) ? `<div class="row-g">${armBtn('dtun:' + p.no, '↩ Убрать из закрытых', 'dtUnclose', p.no, 'btn sm', 'Вернуть точку выбранной работы в работу: снять выполнение только в ней; фото и комментарий закрытия удаляются')}</div>` : ''}`; })() : ''}
     ${canCheckDt() ? `<div class="row-g"><button class="btn sm primary" data-act="dtAssignOne" data-id="${esc(p.no)}">👤 ${p.assignee || p.cpAssignee ? 'Сменить исполнителя' : 'Назначить исполнителя'}</button></div>` : ''}
     ${canCheckDt() ? `<button class="linkish" data-act="dtSelOne" data-id="${esc(p.no)}">${dtSel.has(p.no) ? 'Убрать из выделения' : 'Добавить в выделение'}</button>` : ''}
     ${p.addedAt ? `<small class="dim">Добавлена вручную: ${esc(who(p.addedBy))}, ${esc(fmtDT(p.addedAt))}</small>` : ''}
@@ -9658,11 +9661,13 @@ document.addEventListener('input', e => { const t = e.target; if (ui.view !== 'a
   else if (t.id === 'akb-f') { ui.akbF = t.value; const pos = t.selectionStart; $('view').innerHTML = refTabs() + modsBar('akb') + vAkb(); const n = $('akb-f'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch(err) {} } } });
 /* ===== «Модемы не на связи»: the row of input on top of the table (Enter — add), a cell is changed by a double click (Enter — save, Esc — cancel),
    «ping» and «данные в систему» are ticks, the IP address has «копировать» ===== */
-let OFFM = null, OFFMAPS = [], OFFJOBS = [];
+let OFFM = null, OFFMAPS = [], OFFJOBS = [], OFFGM = [];
 const OFF_F = [['point', 'Номер точки'], ['sn', 'SN модема'], ['ip', 'IP-адрес']];
 async function offLoad(){ try { OFFM = (await api('GET', '/api/offmod')).list || []; } catch(e) { OFFM = OFFM || []; toast(errText(e)); }
-  try { const r = await api('GET', '/api/offmod/maps'); OFFMAPS = r.list || []; OFFJOBS = r.jobs || []; } catch(e) { OFFMAPS = OFFMAPS || []; }
+  try { const r = await api('GET', '/api/offmod/maps'); OFFMAPS = r.list || []; OFFJOBS = r.jobs || []; OFFGM = r.gmaps || []; } catch(e) { OFFMAPS = OFFMAPS || []; }
   try { OFF_LBL = (await api('GET', '/api/snmap')).list || []; } catch(e) { OFF_LBL = []; } if (ui.view === 'offmod') render(); }
+const offFilt = x => { const F = ui.offArch ? 'all' : (ui.offF || 'all'); return F === 'all' || (F === 'noping' ? x.ping === false : F === 'nodata' ? x.data === false : F === 'noconn' ? x.conn === false : x.ping === true && x.data === true); };
+const offVisible = () => { const arch = !!ui.offArch, q = (ui.offQ || '').trim().toLowerCase(); return (arch ? OFFM.filter(x => x.archivedAt) : OFFM.filter(x => !x.archivedAt)).filter(x => offFilt(x) && (!q || [x.point, x.sn, x.ip, x.who, x.comment].join(' ').toLowerCase().includes(q))).slice().reverse(); };
 // the modems of «Этикетки для модемов» — the IP address (and the type by the firmware) is taken by the SN
 let OFF_LBL = [];
 const offLbl = sn => { const k = String(sn || '').trim().replace(/\s+/g, '').toUpperCase(); return k ? OFF_LBL.find(e => String(e.sn || '').toUpperCase() === k) : null; };
@@ -9684,8 +9689,7 @@ function vOffmod(){
   const arch = !!ui.offArch, ACT = OFFM.filter(x => !x.archivedAt), ARC = OFFM.filter(x => x.archivedAt);
   const q = (ui.offQ || '').trim().toLowerCase(), F = arch ? 'all' : (ui.offF || 'all'), D = ui.offD || (ui.offD = { point: '', sn: '', ip: '', dt: '', ping: null, data: null, conn: null, sdp: null, who: '', comment: '' });
   const NO = new Map(OFFM.map((x, i) => [x.id, i + 1]));   // the number of a row — in the order of adding, the same with any filter
-  const filt = x => F === 'all' || (F === 'noping' ? x.ping === false : F === 'nodata' ? x.data === false : F === 'noconn' ? x.conn === false : x.ping === true && x.data === true);
-  const src = arch ? ARC : ACT, L = src.filter(x => (!q || [x.point, x.sn, x.ip, x.who, x.comment].join(' ').toLowerCase().includes(q)) && filt(x)).slice().reverse();
+  const src = arch ? ARC : ACT, L = offVisible();
   const cell = (x, k, cls = '') => `<td class="offc ${cls}" data-offed="${x.id}|${k}" title="Дважды щёлкните, чтобы изменить">${x[k] ? esc(x[k]) : '<span class="dim">—</span>'}</td>`;
   const n = k => ACT.filter(x => k === 'noping' ? x.ping === false : k === 'nodata' ? x.data === false : k === 'noconn' ? x.conn === false : x.ping === true && x.data === true).length;
   const doneN = ACT.filter(offComplete).length;
@@ -9703,7 +9707,7 @@ function vOffmod(){
       <div class="seg"><button data-act="offArch" data-id="" class="${arch ? '' : 'on'}">Текущие ${ACT.length}</button><button data-act="offArch" data-id="1" class="${arch ? 'on' : ''}">📦 Архив ${ARC.length}</button></div>
       ${arch ? '' : `<div class="seg">${[['all', `Все ${ACT.length}`], ['noping', `Нет ping ${n('noping')}`], ['nodata', `Нет данных ${n('nodata')}`], ['noconn', `Нет подключения ${n('noconn')}`], ['ok', `Всё ✓ ${n('ok')}`]].map(([k, l]) => `<button data-act="offF" data-id="${k}" class="${F === k ? 'on' : ''}">${l}</button>`).join('')}</div>`}
       ${!arch && doneN ? `<button class="btn sm" data-act="offArchiveDone" title="Перенести в архив все строки, где отмечены все 4 проверки">📦 В архив (4 ✓) · ${doneN}</button>` : ''}
-      <button class="btn sm" data-act="offXlsx" ${src.length ? '' : 'disabled'}>⬇ Excel</button><button class="btn sm" data-act="offMaps" title="Карты точек: координаты берутся из «Карты объектов» или другой карты">🗺 Карты${OFFMAPS.length ? ' ' + OFFMAPS.length : ''}</button></div>
+      <button class="btn sm" data-act="offXlsx" ${src.length ? '' : 'disabled'}>⬇ Excel</button><button class="btn sm primary" data-act="offAddMap" ${L.length ? '' : 'disabled'} title="Добавить точки текущей таблицы на карту: координаты берутся с карты-источника по совпадению названий точек">📍 Добавить на карту</button><button class="btn sm" data-act="offMaps" title="Карты точек: координаты берутся из «Карты объектов» или другой карты">🗺 Карты${OFFMAPS.length ? ' ' + OFFMAPS.length : ''}</button></div>
     <p class="dim" style="margin:4px 0 0">Строка автоматически переносится в «Архив», когда во всех 4 проверках (Ping, Данные в систему, Подключение, Проверено СДП) отмечено «да» или «нет».</p>
     <div class="tblwrap card" style="padding:0"><table class="comp offt"><thead><tr><th class="offno">№</th><th>Номер точки</th><th>SN модема</th><th>IP-адрес</th><th class="offck">Тип ДТ</th><th class="offck">Ping</th><th class="offck">Данные в систему</th><th class="offck">Подключение</th><th class="offck">Проверено СДП</th><th>Кто делал</th><th>Комментарий</th>${arch ? '<th>В архиве</th>' : ''}<th></th></tr></thead><tbody>
       ${arch ? '' : `<tr class="offnew" data-keep><td class="offno dim">${OFFM.length + 1}</td><td><input class="in mono" id="off-point" value="${esc(D.point)}" placeholder="Точка (можно несколько через пробел)" title="Несколько номеров через пробел — по строке на каждую точку" autocomplete="off"></td><td><input class="in mono" id="off-sn" value="${esc(D.sn)}" placeholder="SN" autocomplete="off"></td><td><input class="in mono" id="off-ip" value="${esc(D.ip)}" placeholder="IP (из этикеток по SN)" autocomplete="off" inputmode="decimal"><small class="dim" id="off-hint" style="display:block"></small></td><td class="offck">${offDtSel('id="off-dt" aria-label="Тип ДТ"', D.dt || '')}</td>
@@ -9756,6 +9760,26 @@ function vOffMaps(){
     return `<div class="toolbar"><button class="btn sm" data-act="offMapOpen" data-id="">← Все карты</button><button class="btn sm ghost" data-act="offMaps">Таблица модемов</button></div>
       <div class="omwrap"><div id="offmap" class="offmap"></div><aside class="ompanel" id="ompanel">${omPanel(cur)}</aside></div>`; }
   return `<div class="toolbar"><button class="btn sm" data-act="offMaps">← К таблице</button><b>Карты точек</b><span style="flex:1"></span>${ui.offMapNew ? '' : '<button class="btn sm primary" data-act="offMapNew">+ Новая карта</button>'}</div>${form}${list}`;
+}
+/* окно «Добавить на карту» из таблицы «Модемы не на связи»: точки таблицы → в выбранную карту, координаты — с карты-источника по названию точки */
+function offAddMapHtml(){
+  const D = ui.offAddMapD || {}, rows = ui.offAddRows || [];
+  const srcs = [{ v: 'dt', l: 'Карта объектов — все точки' }];
+  (OFFJOBS || []).forEach(j => srcs.push({ v: j.id, l: `Работа «${j.name}» — ${j.n} т.` }));
+  (OFFMAPS || []).forEach(m => srcs.push({ v: 'om:' + m.id, l: `Карта модемов «${m.name}» — ${m.points.length} т.` }));
+  (OFFGM || []).forEach(m => srcs.push({ v: 'gm:' + m.id, l: `Карта «${m.name}»${m.jobTitle ? ' — ' + m.jobTitle : ''} — ${m.n} т.` }));
+  const tgts = [];
+  (OFFGM || []).forEach(m => tgts.push({ v: 'gm:' + m.id, l: `Карта «${m.name}»${m.jobTitle ? ' — работа «' + m.jobTitle + '»' : ''} (${m.n} т.)` }));
+  (OFFMAPS || []).forEach(m => tgts.push({ v: 'off:' + m.id, l: `Карта модемов «${m.name}» (${m.points.length} т.)` }));
+  const sv = srcs.some(s => s.v === D.source) ? D.source : 'dt', tv = tgts.some(t => t.v === D.target) ? D.target : (tgts[0] ? tgts[0].v : '');
+  const names = rows.map(r => r.point).filter(Boolean), show = names.slice(0, 30).join(', ') + (names.length > 30 ? ` … ещё ${names.length - 30}` : '');
+  return `<form class="d-body" data-form="offAddMap" data-keep><p class="hint" style="margin:0">Из текущей таблицы «Модемы не на связи» (с учётом поиска и фильтра): <b>${rows.length}</b> ${plural(rows.length, 'точка', 'точки', 'точек')}${show ? ` — <span class="mono">${esc(show)}</span>` : ''}.</p>
+    <div class="form" style="margin-top:10px">
+      <label class="wide">С какой карты взять координаты — по совпадению названия (номера) точки<select class="in" id="oam-src">${srcs.map(s => `<option value="${esc(s.v)}" ${s.v === sv ? 'selected' : ''}>${esc(s.l)}</option>`).join('')}</select></label>
+      <label class="wide">На какую карту вставить точки<select class="in" id="oam-tgt">${tgts.length ? tgts.map(t => `<option value="${esc(t.v)}" ${t.v === tv ? 'selected' : ''}>${esc(t.l)}</option>`).join('') : '<option value="">— карт пока нет —</option>'}</select></label>
+    </div>
+    <p class="hint" style="margin:0">Название точки из таблицы ищется на карте-источнике (без учёта регистра и ведущих нулей); её координаты переносятся на выбранную карту. Для карты раздела «Карта» точки добавляются в слой «Модемы не на связи» и получают номер, SN, IP и тип ДТ. Уже имеющиеся на карте точки пропускаются.</p>
+    <p class="err" id="ferr"></p><div class="row-g"><button class="btn primary" type="submit" ${(rows.length && tgts.length) ? '' : 'disabled'}>Добавить на карту</button><button class="btn" type="button" data-act="close">Отмена</button></div></form>`;
 }
 /* the open map — like «Google Мои карты»: the map on the whole width, the panel over it on the left: the name, the description,
    the list of points (a tick chooses, a click shows the point), «Стиль»: the colour and the icon of the chosen points (none chosen — all) */
@@ -9850,7 +9874,8 @@ const modsBar = cur => `<nav class="seg stabs modsbar" aria-label="Дополн�
 /* ===== «Отчёты из Д2» (Дополнительные модули, руководитель): the table of reports from Д2 → the points of works are marked done.
    A row counts when its report is «Работы приняты»; the employee is the user set for its «Бригада»; the time is «Дата/время создания отчёта» ===== */
 let D2 = null;
-async function d2Load(){ try { D2 = { ...(await api('GET', '/api/d2/map')), file: D2?.file || null }; } catch(e) { D2 = { map: {}, log: [], err: errText(e) }; } if (ui.view === 'd2') render(); }
+async function d2Load(){ let gms = []; try { const g = await api('GET', '/api/gmaps'); gms = g.list || []; } catch(e) {}
+  try { D2 = { ...(await api('GET', '/api/d2/map')), file: D2?.file || null, jobId: D2?.jobId || '', gms }; } catch(e) { D2 = { map: {}, log: [], err: errText(e), jobId: D2?.jobId || '', gms }; } if (ui.view === 'd2') render(); }
 const D2_COLS = { no: /номер объекта/, brigade: /^бригада$/, rep: /статус отч[её]та/, req: /статус заявки/, at: /дата\/?время создания отч[её]та|дата.*создания|дата.*выполн/, link: /ссылка на отч[её]т/, type: /тип заявки/ };
 function d2Date(v, X){
   if (v == null || v === '') return null;
@@ -9873,8 +9898,9 @@ async function d2Read(file){
 function d2Plan(r){
   if (!/работы\s+приняты|заявка\s+закрыта/i.test(r.status)) return ['notaccepted', 'не «Работы приняты» и не «Заявка закрыта»', 'c-mute'];
   const uid = (D2.map || {})[r.brigade]; if (!uid) return ['nobrigade', 'бригада не сопоставлена', 'c-warn'];
-  const L = []; S.jobs.forEach(j => (j.places || []).forEach(pl => { const keys = [pl.dtNo, String(pl.label || '').split(' · ')[0]].filter(Boolean).map(x => String(x).trim()); if (keys.some(k => k === r.no || k.split('/').map(x => x.trim()).includes(r.no))) L.push({ j, pl }); }));
-  if (!L.length) return ['nopoint', 'нет в работах', 'c-bad'];
+  const all = []; S.jobs.forEach(j => (j.places || []).forEach(pl => { const keys = [pl.dtNo, String(pl.label || '').split(' · ')[0]].filter(Boolean).map(x => String(x).trim()); if (keys.some(k => k === r.no || k.split('/').map(x => x.trim()).includes(r.no))) all.push({ j, pl }); }));
+  const jid = D2?.jobId || '', L = jid ? all.filter(x => x.j.id === jid) : all;
+  if (!L.length) return all.length ? ['otherjob', 'точка относится к другой работе — будет убрана', 'c-mute'] : ['nopoint', 'нет в работах', 'c-bad'];
   const open = L.filter(x => !x.pl.doneAt); if (!open.length) return ['update', `будет обновлена: ${who(uid)} · ${L[0].j.title}`, 'c-info'];
   return ['done', `будет выполнена: ${who(uid)} · ${open[0].j.title}`, 'c-info'];
 }
@@ -9885,7 +9911,10 @@ function vD2(){
   const brig = [...new Set([...Object.keys(M), ...fromFile, ...(ui.d2Extra || [])])].sort((a, b) => a.localeCompare(b, 'ru'));
   const ppl = STAFF.slice().sort((a, b) => (['worker', 'contractor'].includes(b.role) - ['worker', 'contractor'].includes(a.role)) || a.name.localeCompare(b.name, 'ru'));
   const draft = ui.d2Draft || (ui.d2Draft = { ...M }), dirty = JSON.stringify(Object.fromEntries(Object.entries(draft).filter(([, v]) => v))) !== JSON.stringify(M);
-  const plan = F ? F.rows.map(r => ({ r, p: d2Plan(r) })) : [], cnt = k => plan.filter(x => x.p[0] === k).length;
+  const jobId = D2.jobId && S.jobs.some(j => j.id === D2.jobId) ? D2.jobId : ''; if (D2.jobId && !jobId) D2.jobId = '';
+  const gms = Array.isArray(D2.gms) ? D2.gms : [], allPlan = F ? F.rows.map(r => ({ r, p: d2Plan(r) })) : [], plan = jobId ? allPlan.filter(x => x.p[0] !== 'otherjob') : allPlan, cnt = k => allPlan.filter(x => x.p[0] === k).length;
+  const gmCount = j => gms.filter(g => g.jobId === j.id).length;
+  const jobOpts = [...S.jobs].sort((a, b) => (a.status === 'done') - (b.status === 'done') || (a.parentId ? 1 : 0) - (b.parentId ? 1 : 0) || String(a.title).localeCompare(String(b.title), 'ru')).map(j => { const mc = gmCount(j); return `<option value="${j.id}" ${jobId === j.id ? 'selected' : ''}>${j.parentId ? '↳ ' : ''}${esc(j.title)}${j.parentId ? ' (доп. задача)' : ''} · точек: ${(j.places || []).length}${mc ? ` · 🗺 ${mc}` : ''}</option>`; }).join('');
   return `<section class="card d2box"><h3>⚙ Настройка: бригада в Д2 → пользователь или подрядчик в системе</h3>
       ${brig.length ? `<table class="comp d2map"><thead><tr><th>Бригада в Д2</th><th>Пользователь или подрядчик в системе</th><th></th></tr></thead><tbody>${brig.map(k => `<tr><td class="mono">${esc(k)}${fromFile.includes(k) && !M[k] ? ' <span class="chip c-warn">из файла</span>' : ''}</td>
         <td><select class="in" data-d2map="${esc(k)}"><option value="">— не сопоставлена —</option><optgroup label="Сотрудники">${ppl.map(u => `<option value="${u.id}" ${draft[k] === u.id ? 'selected' : ''}>${esc(u.name)} — ${esc(ROLE_NAMES[u.role] || '')}</option>`).join('')}</optgroup>${cpContractors().length ? `<optgroup label="Подрядчики (из «Контрагентов»)">${cpContractors().map(c => `<option value="cp:${c.id}" ${draft[k] === 'cp:' + c.id ? 'selected' : ''}>🏢 ${esc(c.name)}</option>`).join('')}</optgroup>` : ''}</select></td>
@@ -9893,15 +9922,18 @@ function vD2(){
       <div class="row-g"><span data-keep style="display:contents"><input class="in mono" id="d2-new" placeholder="Бригада, например: ДТ ТИ-0007" style="flex:1 1 240px;max-width:340px"></span><button class="btn sm" data-act="d2Add">＋ Бригада</button><button class="btn sm primary" data-act="d2Save" ${dirty ? '' : 'disabled'}>Сохранить сопоставление</button></div></section>
     <section class="card d2box"><h3>📥 Загрузить отчёт из Д2</h3>
       <label class="btn primary">Выбрать файл (Excel)<input type="file" id="d2-file" accept=".xlsx,.xls,.csv" hidden></label>
+      <div class="form" style="margin:10px 0"><label class="wide">Работа, по которой закрывать точки<select class="in" id="d2-job"><option value="">— все работы (как раньше) —</option>${jobOpts}</select></label>
+        <small class="dim">${jobId ? 'В отчёт попадут только точки выбранной работы; строки, относящиеся к другим работам, будут убраны из предпросмотра и не применятся.' : 'Выберите работу — особенно если у основной и дополнительной задачи есть точки с одинаковыми номерами: отчёт закроет точки только выбранной работы.'}</small></div>
       <small class="dim">Из таблицы берутся «Номер объекта», «Бригада», «Статус отчёта» / «Статус заявки» и «Дата/время создания отчёта». Точки со статусом «Работы приняты» или «Заявка закрыта» отмечаются выполненными сотрудником или подрядчиком бригады, с датой и временем отчёта. Уже выполненные точки тоже обновляются по отчёту: дата/время, исполнитель (бригада) и ссылка на отчёт.</small>
       ${F ? `<p style="margin:10px 0 6px"><b>${esc(F.name)}</b> · строк: ${F.rows.length}${F.noAt ? ' · <span class="bad-t">нет колонки с датой — будет время загрузки</span>' : ''}</p>
-        <div class="row-g d2sum"><span class="chip c-info">будут выполнены: ${cnt('done')}</span><span class="chip c-info">будут обновлены: ${cnt('update')}</span><span class="chip c-warn">бригада не сопоставлена: ${cnt('nobrigade')}</span><span class="chip c-bad">нет в работах: ${cnt('nopoint')}</span><span class="chip c-mute">не приняты: ${cnt('notaccepted')}</span></div>
-        <div class="tscroll" style="max-height:50vh"><table class="comp"><thead><tr><th>Номер объекта</th><th>Бригада</th><th>Статус</th><th>Дата/время отчёта</th><th>Что будет</th></tr></thead><tbody>${plan.map(({ r, p }) => `<tr><td class="mono">${esc(r.no)}</td><td class="mono">${esc(r.brigade)}</td><td><small>${esc(r.status)}</small></td><td><small>${r.at ? fmtDT(r.at) : '—'}</small></td><td><span class="chip ${p[2]}">${esc(p[1])}</span>${r.link ? ` <a href="${esc(r.link)}" target="_blank" rel="noopener" title="Отчёт в Д2">↗</a>` : ''}</td></tr>`).join('')}</tbody></table></div>
+        <div class="row-g d2sum"><span class="chip c-info">будут выполнены: ${cnt('done')}</span><span class="chip c-info">будут обновлены: ${cnt('update')}</span>${jobId ? `<span class="chip c-mute">убрано (другая работа): ${cnt('otherjob')}</span>` : ''}<span class="chip c-warn">бригада не сопоставлена: ${cnt('nobrigade')}</span><span class="chip c-bad">нет в работах: ${cnt('nopoint')}</span><span class="chip c-mute">не приняты: ${cnt('notaccepted')}</span></div>
+        <div class="tscroll" style="max-height:50vh"><table class="comp"><thead><tr><th>Номер объекта</th><th>Бригада</th><th>Статус</th><th>Дата/время отчёта</th><th>Что будет</th></tr></thead><tbody>${plan.length ? plan.map(({ r, p }) => `<tr><td class="mono">${esc(r.no)}</td><td class="mono">${esc(r.brigade)}</td><td><small>${esc(r.status)}</small></td><td><small>${r.at ? fmtDT(r.at) : '—'}</small></td><td><span class="chip ${p[2]}">${esc(p[1])}</span>${r.link ? ` <a href="${esc(r.link)}" target="_blank" rel="noopener" title="Отчёт в Д2">↗</a>` : ''}</td></tr>`).join('') : `<tr><td colspan="5" class="dim">${jobId ? 'Все строки отчёта относятся к другим работам и убраны.' : 'В файле нет строк.'}</td></tr>`}</tbody></table></div>
         <div class="row-g" style="margin-top:10px"><button class="btn ok" data-act="d2Apply" ${(cnt('done') + cnt('update')) && !dirty ? '' : 'disabled'}>✓ Применить отчёт: ${cnt('done') + cnt('update')}</button><button class="btn" data-act="d2Clear">Убрать файл</button>${dirty ? '<span class="warn-t">Сначала сохраните сопоставление</span>' : ''}</div>` : ''}</section>
-    ${(D2.log || []).length ? `<section class="card d2box"><h3>История загрузок</h3><ul class="stlist">${D2.log.map(x => `<li><small><b>${fmtDT(x.at)}</b> · ${esc(who(x.by))} · ${esc(x.file || '')} — выполнено ${x.done}${x.updated ? `, обновлено ${x.updated}` : ''}${x.already ? `, без изменений ${x.already}` : ''}, не в работах ${x.nopoint}, без сопоставления ${x.nobrigade}, не приняты ${x.notaccepted}</small></li>`).join('')}</ul></section>` : ''}`;
+    ${(D2.log || []).length ? `<section class="card d2box"><h3>История загрузок</h3><ul class="stlist">${D2.log.map(x => `<li><small><b>${fmtDT(x.at)}</b> · ${esc(who(x.by))} · ${esc(x.file || '')}${x.jobTitle ? ` · работа «${esc(x.jobTitle)}»` : ''} — выполнено ${x.done}${x.updated ? `, обновлено ${x.updated}` : ''}${x.already ? `, без изменений ${x.already}` : ''}${x.otherjob ? `, убрано (другая работа) ${x.otherjob}` : ''}, не в работах ${x.nopoint}, без сопоставления ${x.nobrigade}, не приняты ${x.notaccepted}</small></li>`).join('')}</ul></section>` : ''}`;
 }
 document.addEventListener('change', async e => { const t = e.target; if (ui.view !== 'd2') return;
   if (t.dataset?.d2map != null) { ui.d2Draft = { ...(ui.d2Draft || {}), [t.dataset.d2map]: t.value }; return render(); }
+  if (t.id === 'd2-job') { if (D2) D2.jobId = t.value || ''; return render(); }
   if (t.id === 'd2-file' && t.files[0]) { try { D2.file = await d2Read(t.files[0]); render(); } catch(err) { toast(err.message || errText(err)); } t.value = ''; } });
 function vMods(){
   return `<div class="refgrid modgrid">${modList().map(([v, i, l, d]) => `<article class="card refcard modcard" data-act="go" data-id="${v}" role="button" tabindex="0"><b>${i} ${esc(l)}</b><div class="reftext">${esc(d)}</div><div class="row-g"><a class="btn sm primary" href="#${v}">Открыть</a></div></article>`).join('')}</div>`;
@@ -12075,6 +12107,7 @@ function renderDrawer(){
   if (d.kind === 'empCard') { D.innerHTML = empCardHtml(d.id); return; }
   if (d.kind === 'vacForm') { D.innerHTML = vacFormHtml(d.id, d.ctx); setTimeout(vacDays, 0); return; }
   if (/^gm[A-Z]/.test(d.kind)) return gmDrawer(D, d);
+  if (d.kind === 'offAddMap') { D.innerHTML = dh('📍 Добавить точки на карту') + offAddMapHtml(); return; }
   if (d.kind === 'preq') { D.innerHTML = dh(ui.prD?.id ? 'Заявка на закупку № ' + ((PRQ || []).find(x => x.id === ui.prD.id)?.no || '') : 'Новая заявка на закупку расходников') + prFormHtml(); return; }
   if (d.kind === 'mailNew') { const D0 = ui.mlD || {}; D.innerHTML = dh(D0.fwd ? 'Переслать письмо' : D0.reply ? 'Ответ' : 'Новое письмо') + mlComposeHtml(); setTimeout(() => (D0.reply ? $('mlc-text') : $('mlc-to'))?.focus(), 50); if (D0.reply) setTimeout(() => { const t = $('mlc-text'); if (t) t.setSelectionRange(0, 0); }, 60); return; }
   if (d.kind === 'prodWin') { const o = ord(d.id); if (!o) return closeDrawer(); const j = S.jobs.find(x => x.orderId === o.id || x.id === o.jobId);
@@ -13005,7 +13038,7 @@ function parsePaste(text){
    what is typed into a form of the drawer is saved on the server at once (as the write-off list) and comes back when the form
    is opened again: a banner «✎ Черновик» and «Вернуть как было»; «Сохранить» (a successful submit) drops the draft */
 let FD = null, fdT = null;
-const FD_SKIP = new Set(['gmNew', 'gmProps', 'gmImport', 'gmTable', 'preq', 'mailNew', 'kPay', 'kCheck', 'empCard', 'vacForm', 'acctImport', 'addrImport', 'dtAssign', 'dtCopy', 'wdo', 'staffMark']);
+const FD_SKIP = new Set(['gmNew', 'gmProps', 'gmImport', 'gmTable', 'preq', 'mailNew', 'kPay', 'kCheck', 'empCard', 'vacForm', 'acctImport', 'addrImport', 'dtAssign', 'dtCopy', 'wdo', 'staffMark', 'offAddMap']);
 const FD_UI = { m15: ['m15Lines', 'm15Vat'], jobToCp: ['m15Lines'], receipt: ['incLines'], invoiceForm: ['invItems', 'invSplits'] };
 async function fdLoad(){ try { FD = (await api('GET', '/api/drafts')).drafts || {}; } catch(e) { FD = {}; } }
 const fdKeyOf = dr => dr ? [dr.kind, dr.id ?? '', dr.ctx == null ? '' : typeof dr.ctx === 'string' ? dr.ctx : JSON.stringify(dr.ctx)].join(':') : '';
@@ -13204,6 +13237,17 @@ async function onSubmit(e){
     if (kind === 'stockAdj') { const r = await api('POST', `/api/stock/${d.id}/adjust`, { qty: val('sa-qty'), acctQty: val('sa-acct'), price: val('sa-price'), note: val('sa-note') }); await refresh(); toast(r.same ? 'Ничего не изменилось' : 'Остатки и цена сохранены'); return openDrawer('stockView', d.id); }
     if (kind === 'jobToCp') { const toCp = (ui.m15Lines || []).filter(l => String(l.name || '').trim()).map(l => { const it = S.stock.find(s2 => s2.name === String(l.name).trim()); return { id: l.id || uid(), stockId: it ? it.id : null, name: String(l.name).trim(), code: l.code || '', unit: l.unit || 'шт', qty: num(l.qty) || 0, price: num(l.price) || 0 }; });
       await api('PATCH', '/api/jobs/' + d.id, { toCp }); await refresh(); ui.m15Lines = null; toast('Сохранено'); return openDrawer('job', d.id); }
+    if (kind === 'offAddMap') {
+      const source = $('oam-src')?.value || 'dt', target = $('oam-tgt')?.value || '', rows = ui.offAddRows || [];
+      if (!target) return fail('Выберите карту, на которую вставить точки');
+      fail('Добавляем точки на карту…');
+      try { const r = await api('POST', '/api/offmod/maps/add', { source, target, rows });
+        closeDrawer(); await offLoad();
+        const miss = (r.missing || []).slice(0, 8).join(', ');
+        toast(`Добавлено на карту «${r.targetName || ''}»: ${r.added}${r.skipped ? ` · уже были: ${r.skipped}` : ''}${r.notfound ? ` · не найдено на карте-источнике: ${r.notfound}${miss ? ' (' + miss + ')' : ''}` : ''}${r.layer ? ` · слой «${r.layer}»` : ''}`);
+      } catch(e) { fail(errText(e)); }
+      return;
+    }
     if (kind === 'm15') { const body = m15Read(); if (!body.cpId) return fail('Выберите подрядчика.'); if (!body.lines.length) return fail('Добавьте материалы.');
       const xrec = d.id ? (M15 || []).find(e => e.id === d.id) : null, noCost = !!d.ctx?.contractId || m15NoCost(xrec);
       body.noCost = noCost; if (noCost) body.lines = body.lines.map(l => ({ ...l, price: 0 }));
@@ -13214,7 +13258,7 @@ async function onSubmit(e){
     if (kind === 'dtAssign') {
       const r = f.querySelector('[name=dta-who]:checked'); if (!r) return fail('Выберите исполнителя.');
       const one = d.ctx?.nos, nos = one ? [...one] : [...dtSel], to = r.value || null, more = [...f.querySelectorAll('[name=dta-more]:checked')].map(x => x.value).filter(v => v !== to);
-      const res = await api('PATCH', '/api/dt/assign', { nos, assignee: to, more, jobId: ui.dtJob && ui.dtJob !== '_free' ? ui.dtJob : null });
+      const res = await api('PATCH', '/api/dt/assign', { nos, assignee: to, more, jobId: dtScopeJobId() || null });
       if (!one) { dtSel.clear(); ui.dtOnlySel = false; } closeDrawer(); await loadDt();
       await refresh();
       toast((to ? `Назначено ${res.count} точек: ${String(to).startsWith('cp:') ? '🏢 ' + cpName(String(to).slice(3)) : who(to)}` : `Назначение снято с ${res.count} точек`) + (res.inJobs ? ` (в работах обновлено мест: ${res.inJobs})` : ''));
@@ -13614,7 +13658,7 @@ async function act(el){
       if (!isAdmin()) return toast('Убрать точки из закрытых может только администратор');
       const bulk = !id, nos = bulk ? [...dtSel].filter(no => DT_DONE.has(no)) : [id];
       if (!nos.length) return toast(bulk ? 'Среди выделенных нет закрытых точек' : 'Точка не закрыта');
-      try { const r = await api('POST', '/api/dt/unclose', { nos }); dtMap?.closePopup(); if (bulk) { dtSel.clear(); ui.dtOnlySel = false; }
+      try { const sj = dtScopeJobId(), r = await api('POST', '/api/dt/unclose', { nos, ...(sj ? { jobId: sj } : {}) }); dtMap?.closePopup(); if (bulk) { dtSel.clear(); ui.dtOnlySel = false; }
         await refresh(); renderDt(); toast(r.points ? `Точек убрано из закрытых: ${r.points}${r.cleared > r.points ? ` · снято выполнений: ${r.cleared}` : ''}` : 'Среди выбранных нет закрытых точек'); }
       catch(e) { toast(errText(e)); }
       return;
@@ -13654,7 +13698,7 @@ async function act(el){
     case 'dtReanswer': { ui.dtOtherFor = null; const i = Number(id); const prev = ui.dtEdit; ui.dtEdit = i >= 0 ? i : null; const k = i >= 0 ? i : prev; const p = DT.points[k]; const m = p && dtMarks.get(p.no + '|' + k); if (m) m.setPopupContent(dtPopup(p, k)); return; }
     case 'dtCopy': { const JW = ui.dtJob && ui.dtJob !== '_free' && jobOf(ui.dtJob); if (!JW) return toast('Выберите на карте работу, точки которой нужно скопировать');
       const inJob = [...dtSel].filter(no => (JW.places || []).some(x => x.dtNo === no)); ui.dtcWhich = inJob.length ? 'selected' : 'all'; ui.dtcTo = ''; ui.dtcQ = ''; ui.dtcAsg = false; return openDrawer('dtCopy', JW.id); }
-    case 'dtSave': ui.dtWhich = dtSel.size ? 'selected' : 'visible'; ui.dtJobs = ui.dtJob && ui.dtJob !== '_free' ? [ui.dtJob] : []; ui.dtJq = ''; ui.dtNewOpen = false; return openDrawer('dtSave');
+    case 'dtSave': ui.dtWhich = dtSel.size ? 'selected' : 'visible'; ui.dtJobs = [dtScopeJobId()].filter(Boolean); ui.dtJq = ''; ui.dtNewOpen = false; return openDrawer('dtSave');
     case 'dtExport': return dtExport().catch(e => toast(errText(e)));
     case 'dtClassify': { el.disabled = true; el.closest('details')?.removeAttribute('open'); try { await dtClassifyAndSave(); } catch(e) { toast(errText(e)); } finally { el.disabled = false; } return; }
     case 'addFeat': {
@@ -13876,6 +13920,17 @@ async function act(el){
     case 'mailDel': return mlMove(Number(id), '');
     case 'preqDel': try { await api('DELETE', '/api/preqs/' + id); PRQ = (PRQ || []).filter(x => x.id !== id); prBadge(); render(); return toast('Заявка удалена'); } catch(e) { return toast(errText(e)); }
     case 'mailUnlink': try { await api('DELETE', '/api/mail/acc'); ML.acc = null; ML.folders = null; ML.list = null; ML.msg = null; ML.edit = false; ui.mlSet = null; mlBadge(0); render(); return toast('Почтовый ящик отключён'); } catch(e) { return toast(errText(e)); }
+    case 'offAddMap': {
+      try { const r = await api('GET', '/api/offmod/maps'); OFFMAPS = r.list || []; OFFJOBS = r.jobs || []; OFFGM = r.gmaps || []; } catch(e) {}
+      const rows = offVisible().map(x => ({ point: String(x.point || '').trim(), sn: x.sn || '', ip: x.ip || '', dt: x.dt || '', comment: x.comment || '', who: x.who || '' })).filter(x => x.point);
+      if (!rows.length) return toast('В текущей таблице нет точек для добавления');
+      const tgts = [...(OFFGM || []).map(x => 'gm:' + x.id), ...(OFFMAPS || []).map(x => 'off:' + x.id)];
+      if (!tgts.length) return toast('Сначала создайте карту: «🗺 Карты» здесь или «Карта» в разделе «Карта»');
+      const prev = ui.offAddMapD || {};
+      ui.offAddRows = rows;
+      ui.offAddMapD = { source: prev.source || 'dt', target: tgts.includes(prev.target) ? prev.target : tgts[0] };
+      return openDrawer('offAddMap');
+    }
     case 'offMaps': ui.offMaps = !ui.offMaps; return render();
     case 'offMapNew': ui.offMapNew = !ui.offMapNew; return render();
     case 'offMapFromTbl': { const D = ui.offMapD = ui.offMapD || {}; ['name', 'src'].forEach(k => { const e = $('om-' + k); if (e) D[k] = e.value; }); D.nos = OFFM.map(x => String(x.point || '').trim()).filter(Boolean).join(' '); return render(); }
@@ -13908,7 +13963,7 @@ async function act(el){
     case 'd2Del': { const d = { ...(ui.d2Draft || {}) }; delete d[id]; ui.d2Draft = d; ui.d2Extra = (ui.d2Extra || []).filter(x => x !== id); if (D2?.map?.[id]) { D2.map = { ...D2.map }; } return render(); }
     case 'd2Save': try { const map = Object.fromEntries(Object.entries(ui.d2Draft || {}).filter(([, v]) => v)); const r = await api('PUT', '/api/d2/map', { map }); D2.map = r.map; D2.log = r.log; ui.d2Draft = { ...r.map }; render(); return toast('Сопоставление сохранено'); } catch(e) { return toast(errText(e)); }
     case 'd2Clear': if (D2) D2.file = null; return render();
-    case 'd2Apply': { if (!D2?.file) return; try { const r = await api('POST', '/api/d2/apply', { file: D2.file.name, rows: D2.file.rows }); await refresh(); await d2Load(); toast(`Отмечено выполненными: ${r.done}${r.updated ? ` · обновлено ранее выполненных: ${r.updated}` : ''}${r.already ? ` · без изменений: ${r.already}` : ''} (работ: ${r.jobs})${r.nopoint ? ` · нет в работах: ${r.nopoint}` : ''}${r.nobrigade ? ` · без сопоставления: ${r.nobrigade}` : ''}`); } catch(e) { toast(errText(e)); } return; }
+    case 'd2Apply': { if (!D2?.file) return; try { const r = await api('POST', '/api/d2/apply', { file: D2.file.name, rows: D2.file.rows, jobId: D2.jobId || '' }); await refresh(); await d2Load(); toast(`Отмечено выполненными: ${r.done}${r.updated ? ` · обновлено ранее выполненных: ${r.updated}` : ''}${r.already ? ` · без изменений: ${r.already}` : ''}${r.jobTitle ? ` · работа «${r.jobTitle}»` : ''}${r.otherjob ? ` · убрано (другая работа): ${r.otherjob}` : ''} (работ: ${r.jobs})${r.nopoint ? ` · нет в работах: ${r.nopoint}` : ''}${r.nobrigade ? ` · без сопоставления: ${r.nobrigade}` : ''}`); } catch(e) { toast(errText(e)); } return; }
     case 'etjMap': { ui.dtAsg = id; ui.dtJob = null; location.hash = '#dt'; return; }
     case 'etjPt': return openDrawer('place', id);
     case 'dtPTypeSel': return dtPTypeDlg();
