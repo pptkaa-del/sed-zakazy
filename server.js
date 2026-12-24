@@ -890,7 +890,7 @@ const actDonePoints = (db, cid) => {
 };
 function actDefaults(db, c, kind, docKind, modernIp) {
   const dk = docKind === 'ds' ? 'ds' : 'dog';
-  const contracts = (Array.isArray(c.contracts) ? c.contracts : []).filter(k => k && typeof k === 'object').map(k => ({ id: String(k.id || ''), number: actTxt(k.number, 80), date: actDay(k.date), subject: actTxt(k.subject, 1000), jobId: k.jobId || null, ds: cleanContractDs(k.ds) })).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  const contracts = (Array.isArray(c.contracts) ? c.contracts : []).filter(k => k && typeof k === 'object').map(k => ({ id: String(k.id || ''), number: actTxt(k.number, 80), date: actDay(k.date), subject: actTxt(k.subject, 1000), jobId: k.jobId || null, jobTitle: k.jobId && db.jobs[k.jobId] ? String(db.jobs[k.jobId].title || '') : '', ds: cleanContractDs(k.ds) })).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
   const k = contracts[0] || null, prices = actSavedPrices(c), points = actDonePoints(db, c.id).map(p => ({ ...p, price: actPriceForDay(p.doneDay, prices.base, prices.rules) })), today = localDate(), doneDays = points.map(p => p.doneDay).filter(Boolean).sort();
   const up = actUploadedFor(c, dk, kind);
   const matched = up ? (contracts.find(x => x.number === up.contractNo && (!up.contractDate || x.date === up.contractDate)) || contracts.find(x => x.number === up.contractNo)) : k;
@@ -4315,10 +4315,13 @@ async function apiInner(req, res, url) {
     if (!cust.full || !cust.short) return fail(res, 400, 'Заполните наименование заказчика в реквизитах для акта');
     if (!cust.rep) return fail(res, 400, 'Укажите представителя заказчика (должность и ФИО) в реквизитах для акта');
     if (!con.fio) return fail(res, 400, 'Не указано ФИО подрядчика в карточке контрагента');
+    const chosenK = b.contractId ? (Array.isArray(c.contracts) ? c.contracts : []).find(k => k && String(k.id) === String(b.contractId)) : null;
+    const jobRestrict = chosenK && chosenK.jobId ? String(chosenK.jobId) : '';
     const done = new Map(actDonePoints(db, c.id).map(x => [x.key, x])), picked = [], seen = new Set();
     for (const raw of (Array.isArray(b.keys) ? b.keys : []).slice(0, 5000)) { const key = String(raw || ''), x = done.get(key); if (!x || seen.has(key)) continue; seen.add(key);
+      if (jobRestrict && String(x.jobId || '') !== jobRestrict) continue;
       if (!x.addr) return fail(res, 400, `У точки ${x.no || '—'} не указан адрес — укажите адрес в работе и повторите`); picked.push(x); }
-    if (!picked.length) return fail(res, 400, 'Отметьте хотя бы одну сделанную точку с адресом');
+    if (!picked.length) return fail(res, 400, jobRestrict ? 'По выбранной работе (договору) нет отмеченных точек с адресом' : 'Отметьте хотя бы одну сделанную точку с адресом');
     const savedPrices = actSavedPrices(found), basePrice = actPriceNum(b.basePrice !== undefined ? b.basePrice : b.price !== undefined ? b.price : savedPrices.base);
     if (!(basePrice > 0)) return fail(res, 400, 'Укажите цену за точку больше нуля');
     let rules = savedPrices.rules;
@@ -4345,6 +4348,8 @@ async function apiInner(req, res, url) {
     if (docKind === 'ds') { if (!dsNo) return fail(res, 400, 'Укажите номер дополнительного соглашения'); if (!dsDate) return fail(res, 400, 'Укажите дату дополнительного соглашения'); }
     if (!periodFrom || !periodTo) return fail(res, 400, 'Укажите период выполнения работ');
     if (periodFrom > periodTo) return fail(res, 400, 'Начало периода позже окончания');
+    const outPeriod = picked.find(x => { const dd = x.doneDay || ''; return (periodFrom && (!dd || dd < periodFrom)) || (periodTo && (!dd || dd > periodTo)); });
+    if (outPeriod) return fail(res, 400, `Точка ${outPeriod.no || '—'} выполнена вне периода акта — измените период или снимите отметку`);
     let buf;
     try { buf = CONTRACT_ACTS.generateAct({ kind, docKind, modernIp, date, city: actTxt(b.city, 100) || 'г.Москва', contractNo, contractDate, dsNo, dsDate, work,
       periodFrom, periodTo, price: basePrice, rows: picked.map(x => ({ address: x.addr, price: actPriceForDay(x.doneDay, basePrice, rules) })), customer: cust, contractor: con }); }
