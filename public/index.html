@@ -4052,7 +4052,7 @@ function actSyncPrices(){
   document.querySelectorAll('#drawer .act-pt-price').forEach(td => { const p = actPriceForDay(td.dataset.done || '', base, rules); td.textContent = p > 0 ? money(p) : '—'; });
   let sum = 0, n = 0;
   document.querySelectorAll('#drawer .act-pt:checked').forEach(cb => { const td = cb.closest('tr')?.querySelector('.act-pt-price'), p = actPriceForDay(td?.dataset.done || '', base, rules); if (p > 0) { sum += p; n++; } });
-  const el = $('act-total'); if (el) el.innerHTML = n ? `Выбрано точек: <b>${n}</b> · сумма по акту: <b class="mono">${money(sum)}</b>` : '<span class="bad-t">Точки для акта не выбраны</span>';
+  const el = $('act-total'); if (el) el.innerHTML = n ? `Количество выполненных точек: <b>${n}</b> · сумма по акту: <b class="mono">${money(sum)}</b>` : '<span class="bad-t">Точки для акта не выбраны</span>';
   const dl = $('act-download'); if (dl) dl.disabled = !n;
   const vis = [...document.querySelectorAll('#drawer .actpts tbody tr:not([hidden]) .act-pt:not(:disabled)')], all = $('act-all');
   if (all) all.checked = vis.length > 0 && vis.every(x => x.checked);
@@ -4074,9 +4074,7 @@ document.addEventListener('change', e => {
       if ($('act-cno')) $('act-cno').value = k.number || '';
       if ($('act-cdate')) $('act-cdate').value = k.date || '';
       if ($('act-work') && k.subject) $('act-work').value = k.subject;
-      if ($('act-from') && k.date) $('act-from').value = k.date;
-      if (k.date && $('act-to')?.value && $('act-to').value < k.date) $('act-to').value = k.date;
-      if (k.date && $('act-date')?.value && $('act-date').value < k.date) { $('act-date').value = k.date; if ($('act-to')) $('act-to').value = k.date; }
+      if (k.date && $('act-date')?.value && $('act-date').value < k.date) $('act-date').value = k.date;
       if ($('act-dsno') || $('act-dsdate')) {
         const ds = (Array.isArray(k.ds) ? k.ds : []).slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.at || '').localeCompare(String(a.at || '')))[0];
         if ($('act-dsno')) $('act-dsno').value = ds && ds.number ? ds.number : '';
@@ -4084,6 +4082,17 @@ document.addEventListener('change', e => {
       }
     }
     actApplyContractSettings(k);
+    if (k) {
+      // по умолчанию период охватывает все выполненные точки выбранной работы — дата выполнения не ограничивает акт
+      const kp = (A.points || []).filter(p => !k.jobId || p.jobId === k.jobId).map(p => p.doneDay).filter(Boolean).sort(), curDate = $('act-date')?.value || '';
+      if (kp.length) {
+        if ($('act-from')) $('act-from').value = [kp[0], k.date || ''].filter(Boolean).sort()[0];
+        if ($('act-to')) $('act-to').value = [kp[kp.length - 1], curDate || ''].filter(Boolean).sort().slice(-1)[0];
+      } else {
+        if ($('act-from') && k.date) $('act-from').value = k.date;
+        if (k.date && $('act-to')?.value && $('act-to').value < k.date) $('act-to').value = k.date;
+      }
+    }
     actApplyFilters(true);
     return;
   }
@@ -12675,7 +12684,7 @@ function renderDrawer(){
         <label class="wide">Виды работ (предмет акта)<input class="in" id="act-work" value="${esc(A.work || 'монтаж/замена 4G-коммуникаторов')}"></label>
         <label>Период выполнения: с<input class="in" type="date" id="act-from" value="${esc(A.periodFrom || '')}"></label>
         <label>по<input class="in" type="date" id="act-to" value="${esc(A.periodTo || '')}"></label>
-        <div class="wide"><small class="dim">${docKind === 'ds' ? 'В акт к ДС попадут только точки, выполненные в этом периоде (включительно). Для акта к договору откройте его и укажите там другой период.' : 'В акт попадут только точки, выполненные в этом периоде (включительно). Чтобы вынести другие даты в доп. соглашение, откройте «Акт к ДС» и укажите там нужный период.'}</small></div>
+        <div class="wide"><small class="dim">${docKind === 'ds' ? 'Период по умолчанию охватывает все выполненные точки — дата выполнения не ограничивает акт к ДС. Если изменить даты, в него попадут только точки внутри периода.' : 'Период по умолчанию охватывает все выполненные точки — дата выполнения не ограничивает акт. Если изменить даты, в акт попадут только точки внутри периода (так можно разделить акт и ДС по датам).'}</small></div>
         <label>Базовая цена за точку, ₽<input class="in mono" id="act-price" value="${esc(baseVal.toFixed(2).replace('.', ','))}" inputmode="decimal"></label>
         <div class="wide"><div class="row-g" style="justify-content:space-between"><b>Стоимость точки по периодам</b><button type="button" class="btn sm" data-act="actRuleAdd">+ Добавить период</button></div>
           <div id="act-rules" style="display:flex;flex-direction:column;gap:6px;margin-top:6px">${rules.map(actRuleHtml).join('')}</div>
@@ -12686,7 +12695,7 @@ function renderDrawer(){
         <div id="act-jobnote" class="hint" style="margin:0 0 6px">${esc(noteText)}</div>
         ${pts.length ? `<p id="act-nopts" class="dim" style="margin:0"${shownPts.length ? ' hidden' : ''}>По выбранным условиям (работа и период) нет сделанных точек.</p><div id="act-ptwrap" class="tscroll" style="max-height:300px;overflow:auto"${shownPts.length ? '' : ' hidden'}><table class="comp actpts"><thead><tr><th></th><th>№ точки</th><th>Адрес</th><th class="r">Цена</th><th>Работа и дата</th></tr></thead><tbody>${ptRows}</tbody></table></div><p id="act-noaddr" class="bad-t" style="margin:0"${ready || !shownPts.length ? ' hidden' : ''}>У выбранных точек не указаны адреса. Заполните адреса в работах — после этого они появятся здесь для акта.</p>`
           : '<p class="dim" style="margin:0">У этого подрядчика пока нет сделанных точек. Акты формируются по закрытым точкам, назначенным ему как подрядчику.</p>'}</div>
-      <div id="act-total" class="dim" style="margin:0">${ready ? `Выбрано точек: <b>${ready}</b> · сумма по акту: <b class="mono">${money(initSum)}</b>` : '<span class="bad-t">Точки для акта не выбраны</span>'}</div>
+      <div id="act-total" class="dim" style="margin:0">${ready ? `Количество выполненных точек: <b>${ready}</b> · сумма по акту: <b class="mono">${money(initSum)}</b>` : '<span class="bad-t">Точки для акта не выбраны</span>'}</div>
       <details class="wide reqbox"><summary>✎ Реквизиты сторон для акта</summary>
         <p class="dim" style="margin:6px 0;font-size:13px">Обычно заполнены автоматически: заказчик — из «Реквизиты организации», подрядчик — из его реквизитов. Здесь можно поправить текст только для этого акта.</p>
         <div class="form">

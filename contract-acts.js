@@ -89,7 +89,7 @@ function itemsTable(rows, total) {
   const grid = `<w:tblGrid>${W.map(w => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>`;
   const head = `<w:tr><w:trPr><w:tblHeader/></w:trPr>${['№', 'Адрес', 'Количество, шт', 'Цена, руб.', 'Стоимость, руб.'].map((t, i) => tc(W[i], [cp(t, { b: true, align: 'center' })])).join('')}</w:tr>`;
   const body = rows.map((r, i) => `<w:tr><w:trPr><w:cantSplit/></w:trPr>${tc(W[0], [cp(String(i + 1), { align: 'center' })])}${tc(W[1], [cp(r.address, { align: 'left' })])}${tc(W[2], [cp('1', { align: 'center' })])}${tc(W[3], [cp(fmtMoney(r.price), { align: 'right' })])}${tc(W[4], [cp(fmtMoney(r.price), { align: 'right' })])}</w:tr>`).join('');
-  const foot = `<w:tr><w:trPr><w:cantSplit/></w:trPr>${tc(W[0] + W[1] + W[2] + W[3], [cp('Итого:', { b: true, align: 'right' })], { span: 4 })}${tc(W[4], [cp(fmtMoney(total), { b: true, align: 'right' })])}</w:tr>`;
+  const foot = `<w:tr><w:trPr><w:cantSplit/></w:trPr>${tc(W[0] + W[1], [cp('Итого:', { b: true, align: 'right' })], { span: 2 })}${tc(W[2], [cp(String(rows.length), { b: true, align: 'center' })])}${tc(W[3], [cp('', { align: 'right' })])}${tc(W[4], [cp(fmtMoney(total), { b: true, align: 'right' })])}</w:tr>`;
   return `<w:tbl>${tblPr}${grid}${head}${body}${foot}</w:tbl>`;
 }
 function signatures(customer, contractor, kind) {
@@ -166,6 +166,7 @@ function generateAct(input) {
   req.push(itemsTable(rows, total));
   req.push(p('', { after: 0, sz: 8 }));
   req.push(p(`Период выполнения работ с ${dateLong(d.periodFrom)} по ${dateLong(d.periodTo)}`, BODY));
+  req.push(p(`Количество выполненных точек: ${rows.length}.`, BODY));
   req.push(p('Работы выполнены в полном объеме, качественно, в установленные Договором сроки. Выполненные работы соответствуют условиям Договора. Недостатки не выявлены.', BODY));
   req.push(p('Заказчик принял Работы без замечаний.', BODY));
   const vat = kind === 'ip' ? ' НДС не облагается на основании п. 1 ст. 145 НК РФ.' : '';

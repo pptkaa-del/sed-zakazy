@@ -920,7 +920,8 @@ function actDefaults(db, c, kind, docKind, modernIp) {
   const saved = actSavedPrices(c);
   const prices = { base: saved.base, rules: (wsRules.length ? wsRules : saved.rules) };
   const points = actDonePoints(db, c.id).map(p => ({ ...p, price: actPriceForDay(p.doneDay, prices.base, prices.rules) }));
-  const today = localDate(), doneDays = points.map(p => p.doneDay).filter(Boolean).sort();
+  const today = localDate();
+  const periodDays = (selK && selK.jobId ? points.filter(p => p.jobId === selK.jobId) : points).map(p => p.doneDay).filter(Boolean).sort();
   const dsContracts = contracts.filter(x => (x.ds || []).length);
   let dsOwner = matched || (!up ? k : null);
   if (!dsOwner && up) {
@@ -929,8 +930,11 @@ function actDefaults(db, c, kind, docKind, modernIp) {
   }
   const dsUp = dsOwner ? actDsForContract(dsOwner, up) : null;
   let date = wsDate || (up && up.date ? up.date : today), contractNo = up ? (up.contractNo || (k && k.number) || '') : (k ? k.number : ''), contractDate = up ? (up.contractDate || (matched && matched.date) || '') : (k ? actDay(k.date) : '');
-  let from = (up && up.periodFrom) || (up ? contractDate : (selK && actDay(selK.date))) || doneDays[0] || today, to = (up && up.periodTo) || date;
-  if (!up) { if (from > date) { if (wsDate) from = (doneDays[0] && doneDays[0] <= date) ? doneDays[0] : date; else date = from; } to = date; } else if (from > to) to = from;
+  let from = (up && up.periodFrom) || (up ? contractDate : (selK && actDay(selK.date))) || periodDays[0] || today, to = (up && up.periodTo) || date;
+  // по умолчанию период охватывает все выполненные точки выбранной работы: дата акта и дата выполнения не ограничивают акт.
+  // Сузить период вручную (например, чтобы разделить акт и ДС по датам) можно в форме акта.
+  if (periodDays.length) { if (periodDays[0] < from) from = periodDays[0]; const last = periodDays[periodDays.length - 1]; if (last > to) to = last; }
+  if (from > to) to = from;
   const price = up && up.price > 0 ? up.price : prices.base, customer = actCustomerDefaults(db), primarySigner = { rep: customer.rep, basis: customer.basis, position: customer.position, signer: customer.signer }, signers = actSavedSigners(db), defaultSignerId = actDefaultSignerId(db);
   const defaultSigner = defaultSignerId && signers.find(s => s.id === defaultSignerId);
   if (defaultSigner) Object.assign(customer, { rep: defaultSigner.rep, basis: defaultSigner.basis, position: defaultSigner.position, signer: defaultSigner.signer });
