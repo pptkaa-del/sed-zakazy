@@ -139,17 +139,8 @@ function cleanJob(d){
   // a work: «Производство», «Монтаж» or both; the customer; documents
   // «Эксплуатация» — a work of requests: each request has an executor and a vehicle
   if ('kind' in d) out.kind = ['prod', 'mount', 'both', 'ops'].includes(d.kind) ? d.kind : 'mount';
-  // настройки актов подрядчиков по работе: дата для актов и стоимость точки по промежуткам дат
-  if ('actSettings' in d) {
-    const src = d.actSettings && typeof d.actSettings === 'object' ? d.actSettings : {}, outA = {};
-    for (const [cid, v] of Object.entries(src).slice(0, 1000)) {
-      if (!db.counterparties || !db.counterparties[cid] || !v || typeof v !== 'object') continue;
-      const date = actDay(v.date);
-      const rules = (Array.isArray(v.rules) ? v.rules : []).slice(0, 100).map(r => { const from = actDay(r && r.from), to = actDay(r && r.to), price = actPriceNum(r && r.price); return from && to && from <= to && price > 0 ? { from, to, price } : null; }).filter(Boolean).sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
-      if (date || rules.length) outA[cid] = { ...(date ? { date } : {}), rules };
-    }
-    out.actSettings = outA;
-  }
+  // настройки актов работы — общие для всех её подрядчиков: дата для актов и стоимость точки по промежуткам дат
+  if ('actSettings' in d) out.actSettings = actSettingsNorm(d.actSettings);
   // a priority work goes to the top of the list
   if ('priority' in d) out.priority = !!d.priority;
   // «Производство»: how many products the work makes
@@ -475,6 +466,12 @@ function loadDb(file) {
   }
   if (d.d2done && Object.keys(d.d2done).length && !d.d2active) { d.d2active = true; d2Built = true; }
   if (d2Built) { try { writeJSON(file, d); } catch (e) {} }
+  // прежние настройки актов по отдельным подрядчикам → общие настройки работы
+  let actBuilt = false;
+  for (const j of Object.values(d.jobs || {})) if (j && j.actSettings !== undefined && !(j.actSettings && typeof j.actSettings === 'object' && !Array.isArray(j.actSettings) && ('rules' in j.actSettings || 'date' in j.actSettings))) {
+    j.actSettings = actSettingsNorm(j.actSettings); actBuilt = true;
+  }
+  if (actBuilt) { try { writeJSON(file, d); } catch (e) {} }
   return d;
 }
 /* the price of a unit of a warehouse position from the receipts that came to it: waybills («Приходы»), invoices («Счета» → оприходовано)
@@ -752,6 +749,16 @@ const actTxt = (v, n = 300) => String(v ?? '').replace(/\s+/g, ' ').trim().slice
 const actDig = (v, n) => String(v ?? '').replace(/\D/g, '').slice(0, n);
 const actDay = v => { const s = String(v || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return ''; const d = new Date(s + 'T00:00:00Z'); return !isNaN(d) && d.toISOString().slice(0, 10) === s ? s : ''; };
 const actPriceNum = v => { const s = String(v ?? '').replace(/\s/g, '').replace(',', '.'); if (s === '') return NaN; const n = Number(s); return isFinite(n) ? Math.round(n * 100) / 100 : NaN; };
+/* настройки актов работы — общие для всех её подрядчиков: дата акта и стоимость точки по промежуткам дат;
+   прежний формат { подрядчик: {date,rules} } при загрузке переносится в общие (берётся первый заполненный) */
+function actSettingsNorm(v) {
+  let s = v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  if (!('rules' in s) && !('date' in s)) s = Object.values(s).find(x => x && typeof x === 'object' && (actDay(x.date) || (Array.isArray(x.rules) && x.rules.length))) || {};
+  const date = actDay(s.date);
+  const rules = (Array.isArray(s.rules) ? s.rules : []).slice(0, 100).map(r => { const from = actDay(r && r.from), to = actDay(r && r.to), price = actPriceNum(r && r.price); return from && to && from <= to && price > 0 ? { from, to, price } : null; }).filter(Boolean).sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
+  return { ...(date ? { date } : {}), rules };
+}
+const actJobSettings = j => actSettingsNorm(j && j.actSettings);
 /* цены за точку: базовая — для точек вне периодов; правило { from, to?, price } действует в промежутке дат включительно
    (без to — начиная с from без ограничения; при пересечении более позднее начало важнее) */
 function actSavedPrices(c) {
@@ -907,11 +914,9 @@ function actDefaults(db, c, kind, docKind, modernIp) {
   const up = actUploadedFor(c, dk, kind);
   const matched = up ? (contracts.find(x => x.number === up.contractNo && (!up.contractDate || x.date === up.contractDate)) || contracts.find(x => x.number === up.contractNo)) : k;
   const selK = matched || k;
-  // настройки актов из вкладки «Подрядчики» работы: дата акта и стоимость точки по промежуткам дат
-  const wsJob = selK && selK.jobId ? (db.jobs || {})[selK.jobId] : null;
-  const wsRaw = wsJob && wsJob.actSettings && wsJob.actSettings[c.id];
-  const wsRules = wsRaw && Array.isArray(wsRaw.rules) ? wsRaw.rules.map(r => ({ from: actDay(r && r.from), to: actDay(r && r.to), price: actPriceNum(r && r.price) })).filter(r => r.from && r.price > 0 && (!r.to || r.to >= r.from)).sort((a, b) => a.from.localeCompare(b.from) || String(a.to || '').localeCompare(String(b.to || ''))) : [];
-  const wsDate = wsRaw ? actDay(wsRaw.date) : '';
+  // общие настройки актов из вкладки «Подрядчики» работы: дата акта и стоимость точки по промежуткам дат (для всех подрядчиков)
+  const ws = selK && selK.jobId ? actJobSettings((db.jobs || {})[selK.jobId]) : { rules: [] };
+  const wsRules = ws.rules, wsDate = ws.date || '';
   const saved = actSavedPrices(c);
   const prices = { base: saved.base, rules: (wsRules.length ? wsRules : saved.rules) };
   const points = actDonePoints(db, c.id).map(p => ({ ...p, price: actPriceForDay(p.doneDay, prices.base, prices.rules) }));
@@ -933,7 +938,7 @@ function actDefaults(db, c, kind, docKind, modernIp) {
   const dsNo = dsUp ? (dsUp.number || (up && up.dsNo) || '') : (up ? up.dsNo : ''), dsDate = dsUp ? (dsUp.date || (up && up.dsDate) || '') : (up ? up.dsDate : '');
   return { kind, docKind: dk, date, city: 'г.Москва', contractId: matched ? matched.id : '', contractNo, contractDate, dsNo, dsDate,
     work: (up && up.work) || (matched && matched.subject) || (k && k.subject) || CONTRACT_ACTS.WORK_DEFAULT,
-    periodFrom: from, periodTo: to, price, basePrice: price, priceRules: prices.rules, savedBasePrice: saved.base, savedPriceRules: saved.rules, workSettings: wsRaw ? { date: wsDate, rules: wsRules } : null, contracts, points, signers, customer, primarySigner, defaultSignerId, contractor,
+    periodFrom: from, periodTo: to, price, basePrice: price, priceRules: prices.rules, savedBasePrice: saved.base, savedPriceRules: saved.rules, workSettings: (wsDate || wsRules.length) ? { date: wsDate, rules: wsRules } : null, contracts, points, signers, customer, primarySigner, defaultSignerId, contractor,
     dsSource: dsUp ? { id: dsUp.id, name: dsUp.file.name, number: dsUp.number, date: dsUp.date } : null,
     uploaded: up ? { id: up.id, name: up.file.name, date: up.date, contractNo: up.contractNo, contractDate: up.contractDate, dsNo: up.dsNo, dsDate: up.dsDate, contractorKind: up.contractorKind } : null };
 }

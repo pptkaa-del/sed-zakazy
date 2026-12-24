@@ -3467,7 +3467,7 @@ function jgDlg(){
 const jobCpIds = j => [...new Set(S.tasks.filter(t => t.jobId === j.id).flatMap(t => t.cps || []))].filter(id => cpOf(id));
 const jobStaffIds = j => [...new Set([...S.tasks.filter(t => t.jobId === j.id).flatMap(t => t.staff || []), ...(j.reqs || []).map(x => x.assignee)].filter(id => id && STAFF.some(u => u.id === id)))];
 const jobActCps = j => {
-  const ids = new Set(j.actSettings && typeof j.actSettings === 'object' ? Object.keys(j.actSettings) : []);
+  const ids = new Set();
   S.counterparties.forEach(c => (c.contracts || []).forEach(k => { if (k && k.jobId === j.id) ids.add(c.id); }));
   jobCpIds(j).forEach(id => ids.add(id));
   (j.places || []).forEach(pl => { if (pl.cpAssignee) ids.add(pl.cpAssignee); if (pl.doneByCp) ids.add(pl.doneByCp); });
@@ -3491,16 +3491,21 @@ function actSetRuleHtml(r){
   const price = r && r.price != null && r.price !== '' && isFinite(Number(r.price)) ? Number(r.price).toFixed(2).replace('.', ',') : '';
   return `<div class="act-set-rule row-g" style="margin:0;gap:8px;align-items:flex-end"><label style="flex:1 1 140px">с<input class="in" type="date" data-act-set-rule="from" value="${esc(r && r.from || '')}"></label><label style="flex:1 1 140px">по<input class="in" type="date" data-act-set-rule="to" value="${esc(r && r.to || '')}"></label><label style="flex:1 1 150px">Цена за точку, ₽<input class="in mono" data-act-set-rule="price" value="${esc(price)}" placeholder="например 750,00" inputmode="decimal"></label><button type="button" class="btn sm ghost" data-act="actSetDel" title="Убрать промежуток" aria-label="Убрать промежуток">✕</button></div>`;
 }
-function jobActSettingsBox(j, cpId, ed){
-  const c = cpOf(cpId); if (!c) return '';
-  const st = j.actSettings && typeof j.actSettings === 'object' && j.actSettings[cpId] ? j.actSettings[cpId] : {}, rules = Array.isArray(st.rules) ? st.rules : [];
-  const contracts = (c.contracts || []).filter(k => k && k.jobId === j.id);
-  return `<div class="box" data-act-set-box data-job="${esc(j.id)}" data-cp="${esc(cpId)}">
-    <div class="ch"><h4>🤝 ${esc(c.name)}</h4><span class="dim">${contracts.length ? contracts.map(k => esc(kTxt(k))).join(' · ') : '<span class="warn-t">договор к этой работе не привязан</span>'}</span></div>
+function actJobSettingsOf(j){
+  const s = j && j.actSettings;
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return { rules: [] };
+  if (Array.isArray(s.rules) || typeof s.date === 'string') return s;
+  // старый формат по отдельным подрядчикам (до общих настроек работы): берём первый заполненный
+  return Object.values(s).find(v => v && typeof v === 'object' && (v.date || (Array.isArray(v.rules) && v.rules.length))) || { rules: [] };
+}
+function jobActSettingsBox(j, ed){
+  const st = actJobSettingsOf(j), rules = Array.isArray(st.rules) ? st.rules : [];
+  return `<div class="box" data-act-set-box data-job="${esc(j.id)}">
+    <div class="ch"><h4>📅 Даты и стоимость для актов</h4><span class="dim">общие для всех подрядчиков работы</span></div>
+    <p class="dim" style="margin:0 0 6px">Дата и стоимость точки ниже применяются ко всем подрядчикам этой работы — отдельно по каждому их задавать не нужно. Они подставляются в акты по договорам, привязанным к работе (к договору и к ДС).</p>
     <div class="form">
       <label>Дата для актов<input class="in" type="date" data-act-set="date" value="${esc(st.date || '')}" ${ed ? '' : 'disabled'}></label>
-      <div class="wide"><small class="dim">Эта дата будет подставляться в поле «Дата акта» при формировании акта (к договору и к ДС) для этого подрядчика и работы.</small></div>
-      ${contracts.length ? '' : '<div class="wide"><small class="warn-t">Настройки начнут применяться в актах после привязки договора подрядчика к этой работе (карточка контрагента → «Договоры» → работа).</small></div>'}
+      <div class="wide"><small class="dim">Эта дата будет отражена в поле «Дата акта» всех актов по этой работе.</small></div>
       <div class="wide"><div class="row-g" style="justify-content:space-between"><b>Стоимость точки по периодам</b>${ed ? '<button type="button" class="btn sm" data-act="actSetAdd">+ Добавить промежуток</button>' : ''}</div>
         <div data-act-set-rules style="display:flex;flex-direction:column;gap:6px;margin-top:6px">${rules.map(actSetRuleHtml).join('')}</div>
         <small class="dim" style="display:block;margin-top:4px">Точки, выполненные в промежутке «с … по …» включительно, считаются по его цене. Вне всех промежутков — базовая цена из карточки подрядчика. Промежутки не должны пересекаться.</small></div>
@@ -3508,10 +3513,12 @@ function jobActSettingsBox(j, cpId, ed){
     </div></div>`;
 }
 function jobActTab(j){
-  const ids = jobActCps(j), ed = canEdit();
-  return `<div class="box"><h4>🤝 Подрядчики и даты для актов${ids.length ? ' · ' + ids.length : ''}</h4>
-    <p class="dim" style="margin:0">Здесь задаются дата, которая будет отражена в акте, и стоимость точки по промежуткам дат. Настройки действуют для актов этого подрядчика по этой работе.</p></div>
-    ${ids.length ? ids.map(id => jobActSettingsBox(j, id, ed)).join('') : '<div class="empty" style="border:0">Подрядчиков по этой работе пока нет. Привяжите договор подрядчика к работе в его карточке или назначьте его на точки — он появится здесь.</div>'}`;
+  const ids = jobActCps(j), ed = canEdit(), noContract = ids.filter(id => !(cpOf(id).contracts || []).some(k => k && k.jobId === j.id));
+  return `${jobActSettingsBox(j, ed)}
+    <div class="box"><h4>🤝 Подрядчики работы${ids.length ? ' · ' + ids.length : ''}</h4>
+      ${ids.length ? `<ul class="files">${ids.map(id => { const c = cpOf(id), ks = (c.contracts || []).filter(k => k && k.jobId === j.id); return `<li><span style="flex:1"><b>${esc(c.name)}</b> <small class="dim">${ks.length ? ks.map(k => esc(kTxt(k))).join(' · ') : 'договор к этой работе не привязан'}</small></span><button class="btn sm ghost" data-act="gotoCp" data-id="${esc(id)}">Контрагент</button></li>`; }).join('')}</ul>` : '<p class="dim" style="margin:0">Подрядчиков по этой работе пока нет. Привяжите договор подрядчика к работе в его карточке или назначьте его на точки — он появится здесь.</p>'}
+      ${noContract.length ? `<small class="warn-t">Без договора к этой работе: ${noContract.map(id => esc(cpOf(id).name)).join(', ')}. Их акты получат общие дату и стоимость после привязки договора к работе.</small>` : ''}
+    </div>`;
 }
 function orderDetail(o, win){
   const comps = o.components || [];
@@ -4003,10 +4010,11 @@ function actRulesRead(){
 function actPriceForDay(day, base, rules){ let p = base; for (const r of rules || []) if (day && r.from <= day && (!r.to || day <= r.to) && r.price > 0) p = r.price; return p; }
 function actApplyContractSettings(k){
   const c = cpOf(ui.drawer?.id); if (!c) return;
-  const A = ui.actDefaults || {}, st = k && k.jobId ? ((jobOf(k.jobId)?.actSettings || {})[c.id] || null) : null;
+  const A = ui.actDefaults || {}, st = k && k.jobId ? actJobSettingsOf(jobOf(k.jobId)) : null;
   const base = Number(A.savedBasePrice ?? c.actBasePrice) > 0 ? Number(A.savedBasePrice ?? c.actBasePrice) : 692;
   const savedRules = Array.isArray(A.savedPriceRules) ? A.savedPriceRules : (Array.isArray(c.actPriceRules) ? c.actPriceRules : []);
-  const rules = st && Array.isArray(st.rules) && st.rules.length ? st.rules : savedRules;
+  const hasSt = st && (st.date || (Array.isArray(st.rules) && st.rules.length));
+  const rules = hasSt && Array.isArray(st.rules) && st.rules.length ? st.rules : savedRules;
   if (st && st.date) { const dt = $('act-date'); if (dt) dt.value = st.date; }
   const pr = $('act-price'); if (pr) pr.value = base.toFixed(2).replace('.', ',');
   const rb = $('act-rules'); if (rb) rb.innerHTML = rules.map(actRuleHtml).join('');
@@ -14092,7 +14100,7 @@ async function act(el){
     case 'actSetDel': { el.closest('.act-set-rule')?.remove(); return; }
     case 'actSetSave': {
       const box = el.closest('[data-act-set-box]'); if (!box) return;
-      const j = jobOf(box.dataset.job), c = cpOf(box.dataset.cp); if (!j || !c) return;
+      const j = jobOf(box.dataset.job); if (!j) return;
       const date = box.querySelector('[data-act-set="date"]')?.value || '', rules = []; let bad = '';
       for (const row of box.querySelectorAll('.act-set-rule')) {
         const from = row.querySelector('[data-act-set-rule="from"]')?.value || '', to = row.querySelector('[data-act-set-rule="to"]')?.value || '', priceRaw = row.querySelector('[data-act-set-rule="price"]')?.value || '', price = num(priceRaw);
@@ -14104,9 +14112,8 @@ async function act(el){
       }
       if (!bad) { rules.sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to)); for (let i = 1; i < rules.length; i++) if (rules[i].from <= rules[i - 1].to) { bad = 'Промежутки дат пересекаются — исправьте даты'; break; } }
       if (bad) return toast(bad);
-      const all = { ...(j.actSettings && typeof j.actSettings === 'object' ? j.actSettings : {}) };
-      if (!date && !rules.length) delete all[c.id]; else all[c.id] = { ...(date ? { date } : {}), rules };
-      try { await upd('jobs', j.id, { actSettings: all }); renderDrawer(); toast(date || rules.length ? 'Настройки актов сохранены' : 'Настройки актов очищены'); } catch(e) { toast('Не сохранено: ' + errText(e)); }
+      const settings = { ...(date ? { date } : {}), rules };
+      try { await upd('jobs', j.id, { actSettings: settings }); renderDrawer(); toast(date || rules.length ? 'Настройки актов сохранены для всех подрядчиков работы' : 'Настройки актов очищены'); } catch(e) { toast('Не сохранено: ' + errText(e)); }
       return;
     }
     case 'actSignerSave': {
