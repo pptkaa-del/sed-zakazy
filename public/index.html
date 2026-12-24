@@ -8784,6 +8784,7 @@ async function gmAssignExecutor(ids, assignee){
     const count = Number(r.count) || 0, who = assignee ? gmAsgLabel(assignee) : '';
     let msg = assignee ? `Назначено точек: ${count} → ${who}` : `Назначение снято с точек: ${count}`;
     if (r.added) msg += ` · добавлено в работу: ${r.added}`;
+    if (r.forDone) msg += ` · новая точка для уже выполненной (прежняя отметка остаётся)`;
     if (r.updated) msg += ` · обновлено в работе: ${r.updated}`;
     if (r.jobTitle) msg += ` · работа «${r.jobTitle}»`;
     toast(msg); refresh().catch(() => {});
@@ -9778,7 +9779,7 @@ function offAddMapHtml(){
       <label class="wide">С какой карты взять координаты — по совпадению названия (номера) точки<select class="in" id="oam-src">${srcs.map(s => `<option value="${esc(s.v)}" ${s.v === sv ? 'selected' : ''}>${esc(s.l)}</option>`).join('')}</select></label>
       <label class="wide">На какую карту вставить точки<select class="in" id="oam-tgt">${tgts.length ? tgts.map(t => `<option value="${esc(t.v)}" ${t.v === tv ? 'selected' : ''}>${esc(t.l)}</option>`).join('') : '<option value="">— карт пока нет —</option>'}</select></label>
     </div>
-    <p class="hint" style="margin:0">Название точки из таблицы ищется на карте-источнике (без учёта регистра и ведущих нулей); её координаты переносятся на выбранную карту. Для карты раздела «Карта» точки добавляются в слой «Модемы не на связи» и получают номер, SN, IP и тип ДТ. Уже имеющиеся на карте точки пропускаются.</p>
+    <p class="hint" style="margin:0">Название точки из таблицы ищется на карте-источнике (без учёта регистра и ведущих нулей); её координаты переносятся на выбранную карту. Для карты раздела «Карта» точки добавляются в слой «Модемы не на связи» и получают номер, SN, IP и тип ДТ. Уже имеющиеся на карте открытые точки пропускаются; если точка на карте уже выполнена другим сотрудником, создаётся новая открытая точка — старая отметка о выполнении остаётся, новую можно назначить другому сотруднику.</p>
     <p class="err" id="ferr"></p><div class="row-g"><button class="btn primary" type="submit" ${(rows.length && tgts.length) ? '' : 'disabled'}>Добавить на карту</button><button class="btn" type="button" data-act="close">Отмена</button></div></form>`;
 }
 /* the open map — like «Google Мои карты»: the map on the whole width, the panel over it on the left: the name, the description,
@@ -13244,7 +13245,7 @@ async function onSubmit(e){
       try { const r = await api('POST', '/api/offmod/maps/add', { source, target, rows });
         closeDrawer(); await offLoad();
         const miss = (r.missing || []).slice(0, 8).join(', ');
-        toast(`Добавлено на карту «${r.targetName || ''}»: ${r.added}${r.skipped ? ` · уже были: ${r.skipped}` : ''}${r.notfound ? ` · не найдено на карте-источнике: ${r.notfound}${miss ? ' (' + miss + ')' : ''}` : ''}${r.layer ? ` · слой «${r.layer}»` : ''}`);
+        toast(`Добавлено на карту «${r.targetName || ''}»: ${r.added}${r.afterDone ? ` · из них для уже выполненных: ${r.afterDone}` : ''}${r.skipped ? ` · уже были открыты: ${r.skipped}` : ''}${r.notfound ? ` · не найдено на карте-источнике: ${r.notfound}${miss ? ' (' + miss + ')' : ''}` : ''}${r.layer ? ` · слой «${r.layer}»` : ''}`);
       } catch(e) { fail(errText(e)); }
       return;
     }

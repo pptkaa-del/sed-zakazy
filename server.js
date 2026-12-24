@@ -2093,19 +2093,35 @@ async function apiInner(req, res, url) {
         const idx = new Map();
         for (const sp of srcList) { if (!Number.isFinite(sp.lat) || !Number.isFinite(sp.lng)) continue; for (const k of keysOf(sp.name, sp.extra)) if (!idx.has(k)) idx.set(k, sp); }
         if (!idx.size) return fail(res, 400, 'На карте-источнике нет точек с названиями и координатами');
-        const existing = new Set();
+        const targetJob = tgtType === 'gm' && tgt.jobId ? db.jobs[tgt.jobId] : null;
+        const targetDoneKeys = new Set(), targetOpenKeys = new Set();
+        if (targetJob) for (const pl of targetJob.places || []) { const dst = pl.doneAt ? targetDoneKeys : targetOpenKeys; for (const k of keysOf(pl.dtNo, [pl.label])) dst.add(k); }
+        const featDone = f => {
+          const a = f.a || {}, st = String(a['Статус'] ?? a['статус'] ?? '').trim().toLowerCase(), keys = keysOf(f.n, [a['№'], a['Номер'], a['Номер точки'], a['Название']]);
+          if (/закрыт|выполнен/.test(st) && !/не\s*закрыт|не\s*выполн/.test(st)) return true;
+          if (a['Дата закрытия']) return true;
+          const done = keys.some(k => targetDoneKeys.has(k)), open = keys.some(k => targetOpenKeys.has(k));
+          if (a['Новая точка']) {
+            // новая точка ещё не назначена — она открыта; после назначения закрыта, если в работе нет открытого места с этим номером
+            if (!f.asg && !a['Исполнитель']) return false;
+            return done && !open;
+          }
+          // старый импортированный признак «Не закрыта» мог устареть: если в работе точка уже выполнена и открытой нет — считаем выполненной
+          return done && !open;
+        };
+        const existingOpen = new Set(), existingDone = new Set();
         if (tgtType === 'gm') {
           tgt.layers = Array.isArray(tgt.layers) && tgt.layers.length ? tgt.layers : [{ id: newId(), name: 'Слой', on: true, labels: false, by: '', cols: [] }];
           tgt.feats = Array.isArray(tgt.feats) ? tgt.feats : [];
-          for (const f of tgt.feats) if (f && f.t === 'pt') { const a = f.a || {}; for (const k of keysOf(f.n, [a['№'], a['Номер'], a['Номер точки'], a['Название']])) existing.add(k); }
+          for (const f of tgt.feats) if (f && f.t === 'pt') { const a = f.a || {}, dst = featDone(f) ? existingDone : existingOpen; for (const k of keysOf(f.n, [a['№'], a['Номер'], a['Номер точки'], a['Название']])) dst.add(k); }
         } else {
           tgt.points = Array.isArray(tgt.points) ? tgt.points : [];
-          for (const p of tgt.points) for (const k of keysOf(p.no)) existing.add(k);
+          for (const p of tgt.points) for (const k of keysOf(p.no)) existingOpen.add(k);
         }
         const LAYER_NAME = 'Модемы не на связи';
         let layer = null;
         if (tgtType === 'gm') { layer = tgt.layers.find(l => String(l.name || '').trim() === LAYER_NAME); if (!layer) { layer = { id: newId(), name: LAYER_NAME, on: true, labels: false, by: '', cols: [] }; tgt.layers.push(layer); } }
-        const srcLbl = srcLabel(src), added = [], missing = [], skipped = [], seen = new Set();
+        const srcLbl = srcLabel(src), added = [], missing = [], skipped = [], seen = new Set(), afterDone = [];
         const rowNames = raw => { const s = String(raw ?? '').trim(); if (!s) return []; const t = s.split(/[\s,;]+/).filter(Boolean); return t.length > 1 ? [s, ...t] : [s]; };
         for (const r of rows) {
           if (!r || typeof r !== 'object') continue;
@@ -2117,20 +2133,21 @@ async function apiInner(req, res, url) {
             const keys = keysOf(name), sp = keys.map(k => idx.get(k)).find(Boolean);
             if (!sp) { missing.push(name); continue; }
             const idKey = nm(name); if (seen.has(idKey)) continue; seen.add(idKey);
-            if (keys.some(k => existing.has(k))) { skipped.push(name); continue; }
+            if (keys.some(k => existingOpen.has(k))) { skipped.push(name); continue; }
+            const replacesDone = keys.some(k => existingDone.has(k));
             const lat = Math.round(sp.lat * 1e7) / 1e7, lng = Math.round(sp.lng * 1e7) / 1e7;
             if (tgtType === 'gm') {
-              const a = { '№': name, 'Источник координат': srcLbl };
+              const a = { '№': name, 'Статус': 'Не закрыта', 'Новая точка': 'да', 'Источник координат': srcLbl };
               const sn = txt(r.sn, 100), ip = txt(r.ip, 100), dt = txt(r.dt, 20), cm = txt(r.comment, 500), wh = txt(r.who, 200);
               if (sn) a['SN модема'] = sn; if (ip) a['IP-адрес'] = ip; if (dt) a['Тип ДТ'] = dt; if (cm) a['Комментарий'] = cm; if (wh) a['Кто делал'] = wh;
               tgt.feats.push({ id: newId(), l: layer.id, t: 'pt', g: [lat, lng], n: name.slice(0, 200), d: '', c: '', a });
             } else tgt.points.push({ no: name, lat, lng });
-            for (const k of keys) existing.add(k);
-            added.push(name);
+            for (const k of keys) existingOpen.add(k);
+            added.push(name); if (replacesDone) afterDone.push(name);
           }
         }
         if (added.length) { tgt.upd = now; if (tgtType === 'gm') { tgt.updBy = user.id; tgt.ver = (tgt.ver || 1) + 1; } saveDb(); }
-        return send(res, 200, { ok: true, added: added.length, skipped: skipped.length, notfound: missing.length, names: added, missing: missing.slice(0, 200), skippedNames: skipped.slice(0, 200), source: src, sourceLabel: srcLbl, target, targetType: tgtType, targetName: tgt.name || '', layer: layer ? layer.name : '', item: tgt, rev: db.rev });
+        return send(res, 200, { ok: true, added: added.length, skipped: skipped.length, notfound: missing.length, afterDone: afterDone.length, names: added, afterDoneNames: afterDone, missing: missing.slice(0, 200), skippedNames: skipped.slice(0, 200), source: src, sourceLabel: srcLbl, target, targetType: tgtType, targetName: tgt.name || '', layer: layer ? layer.name : '', item: tgt, rev: db.rev });
       }
       if (m === 'POST' && !p[3]) { const b = await readJsonBody(req) || {}, name = txt(b.name, 120), src = String(b.src || 'dt'), S = srcPts(src);
         if (!name) return fail(res, 400, 'Укажите название карты'); if (!S) return fail(res, 400, 'Карта-источник не найдена');
@@ -2454,25 +2471,36 @@ async function apiInner(req, res, url) {
       const dtP = db.dt && Array.isArray(db.dt.points) ? db.dt.points : [];
       // карта дополнительной задачи меняет исполнителя только в своей работе, но не в общей «Карте объектов» (и не в основной задаче)
       const dtGlobal = !job.parentId;
-      // каждому выбранному месту на карте — своё место работы: уже занятое другим выбранным пунктом не переиспользуем
+      const cpUser = cp ? (orgUsers().find(u => u.cpId === cpId && !u.blocked) || null) : null;
+      const sameDoneExecutor = pl => { if (!pl || !pl.doneAt) return false;
+        if (cp) return pl.doneByCp === cpId || (cpUser && pl.doneBy === cpUser.id) || (!pl.doneByCp && !pl.doneBy && pl.cpAssignee === cpId);
+        return pl.doneBy === whoUser.id || (!pl.doneBy && !pl.doneByCp && pl.assignee === whoUser.id); };
+      // каждому выбранному месту на карте — своё место работы: уже занятое другим выбранным пунктом не переиспользуем;
+      // выполненную другим сотрудником точку не переиспользуем — для нового сотрудника создаётся новая точка, старая отметка остаётся
       const existingPlaces = places.slice(), usedPlaces = new Set();
-      let added = 0, updated = 0, cleared = 0, count = 0;
+      let added = 0, updated = 0, cleared = 0, count = 0, forDone = 0;
       for (const f of targets) {
         const fa = f.a && typeof f.a === 'object' ? f.a : {}, lat = Number(f.g[0]), lng = Number(f.g[1]);
         const attrNo = txt(fa['№'] ?? fa['Номер'] ?? '', 60);
         const dq = (attrNo ? dtP.find(p => String(p.no ?? '') === attrNo) : null) || dtP.find(p => Math.abs(Number(p.lat) - lat) < 1e-6 && Math.abs(Number(p.lng) - lng) < 1e-6);
         const dtNo = attrNo || (dq ? txt(dq.no, 60) : '');
-        const findPlace = () => {
-          const free = pl => pl && !usedPlaces.has(pl.id);
-          let pl = dtNo ? existingPlaces.find(pl => free(pl) && pl.dtNo && String(pl.dtNo) === dtNo) : null;
+        const matches = pred => {
+          let pl = dtNo ? existingPlaces.find(pl => !usedPlaces.has(pl.id) && pred(pl) && pl.dtNo && String(pl.dtNo) === dtNo) : null;
           if (!pl) {
-            const near = existingPlaces.filter(pl => free(pl) && Math.abs(Number(pl.lat) - lat) < 1e-6 && Math.abs(Number(pl.lng) - lng) < 1e-6);
+            const near = existingPlaces.filter(pl => !usedPlaces.has(pl.id) && pred(pl) && Math.abs(Number(pl.lat) - lat) < 1e-6 && Math.abs(Number(pl.lng) - lng) < 1e-6);
             pl = near.find(pl => txt(pl.label, 200) === txt(f.n, 200)) || near[0] || null;
           }
           return pl || null;
         };
+        const findOpen = () => matches(pl => !pl.doneAt);
+        const findSameDone = () => matches(pl => !!pl.doneAt && sameDoneExecutor(pl));
+        const fst = String(fa['Статус'] ?? fa['статус'] ?? '').trim().toLowerCase();
+        const featClosed = (/закрыт|выполнен/.test(fst) && !/не\s*закрыт|не\s*выполн/.test(fst)) || !!fa['Дата закрытия'];
+        const featFresh = !!fa['Новая точка'] || /не\s*закрыт/.test(fst);
         if (asg) {
-          const pl = findPlace();
+          const pl = findOpen() || findSameDone();
+          const oldDone = !pl && !!matches(pl => !!pl.doneAt && !sameDoneExecutor(pl));
+          const keepMark = featClosed || (oldDone && !featFresh);
           if (pl) {
             usedPlaces.add(pl.id);
             if (cp) { pl.cpAssignee = cpId; delete pl.assignee; } else { pl.assignee = whoUser.id; delete pl.cpAssignee; }
@@ -2484,21 +2512,28 @@ async function apiInner(req, res, url) {
             const pt = txt(fa['Тип точки'] ?? fa['Тип'] ?? '', 100); if (pt) np.ptype = pt;
             if (cp) np.cpAssignee = cpId; else np.assignee = whoUser.id;
             places.push(np); usedPlaces.add(np.id); added++;
+            if (oldDone) forDone++;
           }
-          f.asg = asg; f.a = f.a || {}; f.a['Исполнитель'] = plainName;
+          if (!keepMark) { f.asg = asg; f.a = f.a || {}; f.a['Исполнитель'] = plainName; }
           if (dq && dtGlobal) { if (cp) { dq.cpAssignee = cpId; delete dq.assignee; } else { dq.assignee = whoUser.id; delete dq.cpAssignee; } delete dq.coAssignees; dq.assignedAt = at; dq.assignedBy = user.id; }
           count++;
         } else {
-          const pl = findPlace();
-          if (pl) { usedPlaces.add(pl.id); if (pl.assignee || pl.cpAssignee || (pl.coAssignees || []).length) cleared++; delete pl.assignee; delete pl.cpAssignee; delete pl.coAssignees; }
-          if (dq && dtGlobal) { delete dq.assignee; delete dq.cpAssignee; delete dq.coAssignees; delete dq.assignedAt; delete dq.assignedBy; }
-          delete f.asg; if (f.a) { delete f.a['Исполнитель']; if (!Object.keys(f.a).length) delete f.a; }
+          const oldDone = !!matches(pl => !!pl.doneAt && !sameDoneExecutor(pl));
+          const preserve = featClosed || (oldDone && !featFresh);
+          if (!preserve) {
+            const pl = findOpen();
+            if (pl) {
+              usedPlaces.add(pl.id); if (pl.assignee || pl.cpAssignee || (pl.coAssignees || []).length) cleared++; delete pl.assignee; delete pl.cpAssignee; delete pl.coAssignees;
+              if (dq && dtGlobal) { delete dq.assignee; delete dq.cpAssignee; delete dq.coAssignees; delete dq.assignedAt; delete dq.assignedBy; }
+              delete f.asg; if (f.a) { delete f.a['Исполнитель']; if (!Object.keys(f.a).length) delete f.a; }
+            }
+          }
           count++;
         }
       }
       if (asg) { const fieldUser = cp ? orgUsers().find(u => u.cpId === cpId && !u.blocked) : whoUser; if (fieldUser && FIELD(fieldUser) && !(job.workers || []).includes(fieldUser.id)) job.workers = [...(job.workers || []), fieldUser.id]; }
       x.upd = now; x.updBy = user.id; x.ver = (x.ver || 1) + 1; saveDb();
-      return send(res, 200, { ok: true, item: x, count, added, updated, cleared, jobId: job.id, jobTitle: txt(job.title, 200) });
+      return send(res, 200, { ok: true, item: x, count, added, updated, cleared, forDone, jobId: job.id, jobTitle: txt(job.title, 200) });
     }
     if (m === 'PATCH' && !p[3]) { const b = await readJsonBody(req) || {};
       if (b.ver != null && Number(b.ver) !== x.ver) return send(res, 409, { error: 'Карту только что изменил ' + (users.find(u => u.id === x.updBy)?.name || 'другой пользователь') + ' — загружена последняя версия', item: x });
