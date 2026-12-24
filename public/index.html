@@ -4958,8 +4958,8 @@ function m15Html(x, autoPrint = true){
   ${autoPrint ? '<script>window.onload=()=>print()<\/script>' : ''}</body></html>`;
 }
 function m15Print(x){ const w = open('', '_blank'); if (!w) return toast('Браузер не дал открыть окно печати'); w.document.write(m15Html(x, true)); w.document.close(); }
-const M15_XLSX_WIDTHS = [8, 11, 32, 16, 7, 10, 9, 9, 13, 24, 20, 24, 17, 15, 26];
-const M15_XLSX_STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="0.###"/><numFmt numFmtId="165" formatCode="#,##0.00"/></numFmts><fonts count="4"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="14"/><name val="Calibri"/><family val="2"/></font><font><sz val="9"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDDEBF7"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FF000000"/></left><right style="thin"><color rgb="FF000000"/></right><top style="thin"><color rgb="FF000000"/></top><bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="15"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="165" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="0"/><tableStyles count="0" defaultTableStyle="TableStyleMedium9" defaultPivotStyle="PivotStyleMedium4"/></styleSheet>`;
+const M15_XLSX_WIDTHS = [13, 17, 40, 15, 9, 13, 16, 10, 12, 22, 17, 22, 14, 12, 26];
+const M15_XLSX_STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="0.###"/><numFmt numFmtId="165" formatCode="#,##0.00"/></numFmts><fonts count="5"><font><sz val="9"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="9"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="14"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><sz val="8"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FF000000"/></left><right style="thin"><color rgb="FF000000"/></right><top style="thin"><color rgb="FF000000"/></top><bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="17"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="left" vertical="center" shrinkToFit="1"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="left" vertical="center" shrinkToFit="1"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" shrinkToFit="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="165" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" shrinkToFit="1"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center" shrinkToFit="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="2" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" shrinkToFit="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" shrinkToFit="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="0"/><tableStyles count="0" defaultTableStyle="TableStyleMedium9" defaultPivotStyle="PivotStyleMedium4"/></styleSheet>`;
 /* SheetJS CE не пишет стили и параметры печати — добавляем их в готовый .xlsx: тонкие границы всех ячеек формы и альбомная A4 */
 function m15ZipEntries(buf){
   buf = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
@@ -5019,7 +5019,7 @@ function m15SheetXml(rows, merges, heights, styles){
   }
   const mc = merges.map(m => `<mergeCell ref="${col(m.s.c)}${m.s.r + 1}:${col(m.e.c)}${m.e.r + 1}"/>`).join('');
   const cols = M15_XLSX_WIDTHS.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('');
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${col(14)}${rows.length}"/><sheetViews><sheetView tabSelected="1" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${cols}</cols><sheetData>${sd}</sheetData><mergeCells count="${merges.length}">${mc}</mergeCells><printOptions horizontalCentered="1"/><pageMargins left="0.3" right="0.3" top="0.4" bottom="0.4" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:${col(14)}${rows.length}"/><sheetViews><sheetView tabSelected="1" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${cols}</cols><sheetData>${sd}</sheetData><mergeCells count="${merges.length}">${mc}</mergeCells><pageMargins left="0.25" right="0.25" top="0.4" bottom="0.4" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" scale="60"/></worksheet>`;
 }
 /* М-15 в Excel (.xlsx): та же шапка, таблица материалов, итоги и подписи; при noCost стоимость остаётся пустой */
 async function m15Xlsx(x){
@@ -5035,55 +5035,57 @@ async function m15Xlsx(x){
   r = R.title = add(); rows[r][0] = 'НАКЛАДНАЯ № ' + m15No(x.no); mg(r, 0, r, 14);
   r = R.sub = add(); rows[r][0] = 'на отпуск материалов на сторону'; mg(r, 0, r, 14);
   add();
-  r = R.org = add(null, 32); rows[r][0] = 'Организация'; rows[r][1] = reqLine(or, ['full', 'inn', 'kpp', 'addr']); mg(r, 1, r, 7); rows[r][8] = 'по ОКПО'; rows[r][9] = or.okpo || M15_OKPO; mg(r, 9, r, 11);
+  r = R.org = add(null, 22); rows[r][0] = 'Организация'; rows[r][1] = reqLine(or, ['full', 'inn', 'kpp', 'addr']); mg(r, 1, r, 13); rows[r][14] = 'по ОКПО ' + (or.okpo || M15_OKPO);
   add();
-  let cr1 = R.ch1 = add(null, 32); rows[cr1][0] = 'Дата составления'; rows[cr1][1] = 'Код вида операции'; rows[cr1][2] = 'Отправитель'; mg(cr1, 2, cr1, 3); rows[cr1][4] = 'Получатель'; mg(cr1, 4, cr1, 5); rows[cr1][6] = 'Ответственный за поставку (Ф.И.О.)'; mg(cr1, 6, cr1, 14);
-  let cr2 = R.ch2 = add(null, 32); rows[cr2][2] = 'структурное подразделение'; rows[cr2][3] = 'вид деятельности'; rows[cr2][4] = 'структурное подразделение'; rows[cr2][5] = 'вид деятельности';
-  let cr3 = R.codes = add(); rows[cr3][0] = d; rows[cr3][1] = x.opCode || ''; rows[cr3][2] = x.sender || ''; rows[cr3][4] = x.receiver || ''; rows[cr3][6] = x.via || ''; mg(cr3, 6, cr3, 14);
+  let cr1 = R.ch1 = add(null, 24); rows[cr1][0] = 'Дата составления'; rows[cr1][1] = 'Код вида операции'; rows[cr1][2] = 'Отправитель'; mg(cr1, 2, cr1, 3); rows[cr1][4] = 'Получатель'; mg(cr1, 4, cr1, 5); rows[cr1][6] = 'Ответственный за поставку (Ф.И.О.)'; mg(cr1, 6, cr1, 14);
+  let cr2 = R.ch2 = add(null, 24); rows[cr2][2] = 'структурное подразделение'; rows[cr2][3] = 'вид деятельности'; rows[cr2][4] = 'подразделение'; rows[cr2][5] = 'вид деятельности';
+  let cr3 = R.codes = add(null, 20); rows[cr3][0] = d; rows[cr3][1] = x.opCode || ''; rows[cr3][2] = x.sender || ''; rows[cr3][4] = x.receiver || ''; rows[cr3][6] = x.via || ''; mg(cr3, 6, cr3, 14);
   add();
-  r = R.basis = add(); rows[r][0] = 'Основание'; rows[r][1] = x.basis || ''; mg(r, 1, r, 14);
-  r = R.komy = add(null, 26); rows[r][0] = 'Кому'; rows[r][1] = reqLine(cr, ['full', 'inn', 'kpp', 'addr', 'phone']); mg(r, 1, r, 14);
-  r = R.via = add(); rows[r][0] = 'Через кого'; rows[r][1] = x.via || ''; mg(r, 1, r, 14);
+  r = R.basis = add(null, 20); rows[r][0] = 'Основание'; rows[r][1] = x.basis || ''; mg(r, 1, r, 14);
+  r = R.komy = add(null, 22); rows[r][0] = 'Кому'; rows[r][1] = reqLine(cr, ['full', 'inn', 'kpp', 'addr', 'phone']); mg(r, 1, r, 14);
+  r = R.via = add(null, 20); rows[r][0] = 'Через кого'; rows[r][1] = x.via || ''; mg(r, 1, r, 14);
   add();
-  const h1 = R.h1 = add(null, 45);
+  const h1 = R.h1 = add(null, 34);
   rows[h1][0] = 'Корреспондирующий счёт'; mg(h1, 0, h1, 1);
   rows[h1][2] = 'Материальные ценности'; mg(h1, 2, h1, 3);
   rows[h1][4] = 'Единица измерения'; mg(h1, 4, h1, 5);
   rows[h1][6] = 'Количество'; mg(h1, 6, h1, 7);
   ['Цена, руб. коп.', 'Сумма без учёта НДС, руб. коп.', 'Сумма НДС, руб. коп.', 'Всего с учётом НДС, руб. коп.', 'Номер инвентарный', 'Номер паспорта', 'Порядковый номер записи по складской картотеке'].forEach((t, i) => { rows[h1][8 + i] = t; mg(h1, 8 + i, h1 + 1, 8 + i); });
-  const h2 = R.h2 = add(null, 32); ['счёт, субсчёт', 'код аналитического учёта', 'наименование', 'номенклатурный номер', 'код', 'наименование', 'надлежит отпустить', 'отпущено'].forEach((t, i) => { rows[h2][i] = t; });
+  const h2 = R.h2 = add(null, 26); ['счёт, субсчёт', 'код аналитического учёта', 'наименование', 'номенклатурный номер', 'код', 'наименование', 'надлежит отпустить', 'отпущено'].forEach((t, i) => { rows[h2][i] = t; });
   const h3 = R.h3 = add(); for (let c = 0; c < 15; c++) rows[h3][c] = c + 1;
   const first = R.first = rows.length, q = v => Math.round((Number(v) || 0) * 1000) / 1000;
   for (const l of L) {
-    r = add(null, 28);
+    r = add(null, 22);
     rows[r][0] = M15_CORR; rows[r][2] = l.name || ''; rows[r][3] = l.code || ''; rows[r][4] = m15UCode(l); rows[r][5] = l.unit || '';
     rows[r][6] = q(l.qty); rows[r][7] = q(l.qty);
     if (!noCost) { rows[r][8] = x.vat === 'in20' ? Math.round(l.price / 1.2 * 100) / 100 : l.price; rows[r][9] = l.sum; rows[r][10] = x.vat === 'none' ? 'без НДС' : l.vatSum; rows[r][11] = l.total; }
   }
-  const tr = R.tr = add(null, 24); rows[tr][0] = 'Итого'; mg(tr, 0, tr, 8);
+  const tr = R.tr = add(null, 20); rows[tr][0] = 'Итого'; mg(tr, 0, tr, 8);
   if (!noCost) { rows[tr][9] = L.reduce((a, l) => a + l.sum, 0); rows[tr][10] = x.vat === 'none' ? 'без НДС' : tv; rows[tr][11] = tot; }
   mg(tr, 12, tr, 14);
-  r = R.sum = add(null, 24); rows[r][0] = `Всего отпущено ${L.length} наименований${noCost ? '' : ` на сумму ${ruSum(tot)}${x.vat === 'none' ? ' (без НДС)' : `, в том числе сумма НДС ${ruSum(tv)}`}`}`; mg(r, 0, r, 14);
+  r = R.sum = add(null, 20); rows[r][0] = `Всего отпущено ${L.length} наименований${noCost ? '' : ` на сумму ${ruSum(tot)}${x.vat === 'none' ? ' (без НДС)' : `, в том числе сумма НДС ${ruSum(tv)}`}`}`; mg(r, 0, r, 14);
   add();
-  r = R.sig1 = add(null, 26); rows[r][0] = 'Отпуск разрешил:'; rows[r][1] = x.allowed || ''; mg(r, 1, r, 4); rows[r][6] = 'Главный (старший) бухгалтер:'; rows[r][7] = x.chief || ''; mg(r, 7, r, 11);
-  r = R.sig2 = add(null, 26); rows[r][0] = 'Отпустил:'; rows[r][1] = x.issued || ''; mg(r, 1, r, 4); rows[r][6] = 'Получил:'; rows[r][7] = x.received || ''; mg(r, 7, r, 11);
-  r = R.sigNote = add(null, 20); rows[r][1] = 'должность · подпись · расшифровка подписи'; mg(r, 1, r, 4); rows[r][7] = 'должность · подпись · расшифровка подписи'; mg(r, 7, r, 11);
+  r = R.sig1 = add(null, 22); rows[r][0] = 'Отпуск разрешил:'; rows[r][1] = x.allowed || ''; mg(r, 1, r, 4); rows[r][6] = 'Главный (старший) бухгалтер:'; rows[r][7] = x.chief || ''; mg(r, 7, r, 11);
+  r = R.sig2 = add(null, 22); rows[r][0] = 'Отпустил:'; rows[r][1] = x.issued || ''; mg(r, 1, r, 4); rows[r][6] = 'Получил:'; rows[r][7] = x.received || ''; mg(r, 7, r, 11);
+  r = R.sigNote = add(null, 16); rows[r][1] = 'должность · подпись · расшифровка подписи'; mg(r, 1, r, 4); rows[r][7] = 'должность · подпись · расшифровка подписи'; mg(r, 7, r, 11);
   R.last = rows.length - 1;
-  // стили: 0 — без рамки, 1 — обычная ячейка с рамкой, 2 — жирная с рамкой, 3 — шапка, 4 — по правому краю, 5 — жирная справа,
-  // 6/7 — деньги, 8 — количество, 9/10 — заголовок, 11 — реквизиты формы, 12 — по центру, 13 — «Итого» справа, 14 — жирная слева
+  // стили: 0 — обычный, 1 — текст слева без рамки, 2 — жирный слева, 3 — шапка таблицы в рамке, 6/7 — деньги в рамке,
+  // 8 — количество в рамке, 9/10 — заголовок, 11 — мелкие реквизиты, 12 — по центру в рамке, 13 — «Итого», 14 — «без НДС», 15 — линия снизу, 16 — текст в рамке
   const stl = Array.from({ length: rows.length }, () => new Array(15).fill(0));
   const sty = (rr, c, v) => { if (rr != null) stl[rr][c] = v; }, styRow = (rr, v) => { for (let c = 0; c < 15; c++) sty(rr, c, v); }, styGroup = (rr, c1, c2, v) => { for (let c = c1; c <= c2; c++) sty(rr, c, v); };
   styGroup(R.top1, 6, 14, 11); styGroup(R.top2, 6, 14, 11); styGroup(R.title, 0, 14, 9); styGroup(R.sub, 0, 14, 10);
-  for (let rr = R.org; rr <= R.last; rr++) if (rows[rr].some(v => v !== '' && v != null)) styRow(rr, 1);
-  sty(R.org, 0, 2); sty(R.org, 8, 2); styGroup(R.org, 9, 11, 12);
+  sty(R.org, 0, 2); styGroup(R.org, 1, 13, 1); sty(R.org, 14, 11);
   styRow(R.ch1, 3); styRow(R.ch2, 3); styRow(R.codes, 12);
-  sty(R.basis, 0, 2); sty(R.komy, 0, 2); sty(R.via, 0, 2);
+  sty(R.basis, 0, 2); styGroup(R.basis, 1, 14, 15);
+  sty(R.komy, 0, 2); styGroup(R.komy, 1, 14, 15);
+  sty(R.via, 0, 2); styGroup(R.via, 1, 14, 15);
   styRow(R.h1, 3); styRow(R.h2, 3); styRow(R.h3, 3);
-  for (let i = 0; i < L.length; i++) { const rr = R.first + i; sty(rr, 0, 12); sty(rr, 3, 12); sty(rr, 4, 12); sty(rr, 5, 12); sty(rr, 6, 8); sty(rr, 7, 8); sty(rr, 8, 6); sty(rr, 9, 6); sty(rr, 10, noCost ? 6 : (x.vat === 'none' ? 4 : 6)); sty(rr, 11, 6); }
-  styGroup(R.tr, 0, 8, 13); sty(R.tr, 9, 7); sty(R.tr, 10, noCost ? 7 : (x.vat === 'none' ? 5 : 7)); sty(R.tr, 11, 7); styGroup(R.tr, 12, 14, 1);
-  styRow(R.sum, 2);
-  sty(R.sig1, 0, 2); sty(R.sig1, 6, 2); sty(R.sig2, 0, 2); sty(R.sig2, 6, 2);
-  styRow(R.sigNote, 1);
+  for (let i = 0; i < L.length; i++) { const rr = R.first + i; styRow(rr, 12); sty(rr, 2, 16); sty(rr, 6, 8); sty(rr, 7, 8); sty(rr, 8, 6); sty(rr, 9, 6); sty(rr, 10, noCost ? 6 : (x.vat === 'none' ? 14 : 6)); sty(rr, 11, 6); }
+  styGroup(R.tr, 0, 8, 13); sty(R.tr, 9, 7); sty(R.tr, 10, 7); sty(R.tr, 11, 7); styGroup(R.tr, 12, 14, 12);
+  styGroup(R.sum, 0, 14, 2);
+  sty(R.sig1, 0, 2); sty(R.sig1, 6, 2); styGroup(R.sig1, 1, 4, 15); styGroup(R.sig1, 7, 11, 15);
+  sty(R.sig2, 0, 2); sty(R.sig2, 6, 2); styGroup(R.sig2, 1, 4, 15); styGroup(R.sig2, 7, 11, 15);
+  styGroup(R.sigNote, 1, 4, 1); styGroup(R.sigNote, 7, 11, 1);
   const sheetXml = m15SheetXml(rows, merges, heights, stl);
   const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['']]), 'М-15');
   wb.Props = { Title: `Накладная М-15 № ${m15No(x.no)}`, Subject: 'Накладная М-15', Author: 'sed-zakazy' };
