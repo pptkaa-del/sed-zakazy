@@ -730,7 +730,7 @@ table.wo tr.short td{background:var(--bad-soft);color:var(--bad)}table.wo tr.acc
 :root[data-theme="upr"] .card{border-top:3px solid #0D4C92}
 :root[data-theme="upr"] h3,:root[data-theme="upr"] h4,:root[data-theme="upr"] .d-head h2{color:#0B2A57}
 :root[data-theme="upr"] .chip{border-radius:3px}
-:root[data-theme="upr"] .seg{border-radius:4px}.upr-dummy{}
+:root[data-theme="upr"] .seg{border-radius:4px}.upr-dummy{}.wlcpdone{display:block;margin-top:3px;font-size:11px;line-height:1.25;color:var(--ink-2);overflow-wrap:anywhere}
 :root[data-theme="upr"] .seg button.on,:root[data-theme="upr"] .seg a.on{background:#0D4C92;color:#fff}
 :root[data-theme="upr"] table.jt th,:root[data-theme="upr"] .comp th,:root[data-theme="upr"] .urow.head{background:#0B2A57;color:#fff}
 :root[data-theme="upr"] .drawer{border-radius:0;border-left:4px solid #0D4C92}
@@ -3513,10 +3513,10 @@ function jobActSettingsBox(j, ed){
     </div></div>`;
 }
 function jobActTab(j){
-  const ids = jobActCps(j), ed = canEdit(), noContract = ids.filter(id => !(cpOf(id).contracts || []).some(k => k && k.jobId === j.id));
+  const ids = jobActCps(j), ed = canEdit(), ex = jobExecStats(j), noContract = ids.filter(id => !(cpOf(id).contracts || []).some(k => k && k.jobId === j.id));
   return `${jobActSettingsBox(j, ed)}
     <div class="box"><h4>🤝 Подрядчики работы${ids.length ? ' · ' + ids.length : ''}</h4>
-      ${ids.length ? `<ul class="files">${ids.map(id => { const c = cpOf(id), ks = (c.contracts || []).filter(k => k && k.jobId === j.id); return `<li><span style="flex:1"><b>${esc(c.name)}</b> <small class="dim">${ks.length ? ks.map(k => esc(kTxt(k))).join(' · ') : 'договор к этой работе не привязан'}</small></span><button class="btn sm ghost" data-act="gotoCp" data-id="${esc(id)}">Контрагент</button></li>`; }).join('')}</ul>` : '<p class="dim" style="margin:0">Подрядчиков по этой работе пока нет. Привяжите договор подрядчика к работе в его карточке или назначьте его на точки — он появится здесь.</p>'}
+      ${ids.length ? `<ul class="files">${ids.map(id => { const c = cpOf(id), ks = (c.contracts || []).filter(k => k && k.jobId === j.id), st = ex.find(r => r.cp && r.id === id) || { c: 0, t: 0 }; return `<li><span style="flex:1"><b>${esc(c.name)}</b> <span class="chip ${st.c ? 'c-ok' : 'c-mute'}">сделано ${st.c}${st.t > st.c ? ` из ${st.t}` : ''}</span> <small class="dim">${ks.length ? ks.map(k => esc(kTxt(k))).join(' · ') : 'договор к этой работе не привязан'}</small></span><button class="btn sm ghost" data-act="gotoCp" data-id="${esc(id)}">Контрагент</button></li>`; }).join('')}</ul>` : '<p class="dim" style="margin:0">Подрядчиков по этой работе пока нет. Привяжите договор подрядчика к работе в его карточке или назначьте его на точки — он появится здесь.</p>'}
       ${noContract.length ? `<small class="warn-t">Без договора к этой работе: ${noContract.map(id => esc(cpOf(id).name)).join(', ')}. Их акты получат общие дату и стоимость после привязки договора к работе.</small>` : ''}
     </div>`;
 }
@@ -5433,8 +5433,24 @@ function psDetail(j, o){
         ${C.length ? `<table class="comp"><thead><tr><th>№</th><th>Компонент</th><th class="r">На 1 ${esc(p.unit || 'шт')}</th><th>Ед.</th><th class="r">Всего на ${fmtQty(k)}</th></tr></thead><tbody>${C.map((c, i) => `<tr><td class="n">${i + 1}</td><td>${esc(c.name)}</td><td class="r mono">${fmtQty(c.qty)}</td><td>${esc(c.unit || 'шт')}</td><td class="r mono">${fmtQty((Number(c.qty) || 0) * k)}</td></tr>`).join('')}</tbody></table>` : '<p class="dim" style="margin:0">Состав не указан.</p>'}
         <div class="psf"><b>Файлы изделия${F.length ? ' · ' + F.length : ''}</b> ${F.length ? `<ul class="files">${F.map(f => `<li><a href="${esc(fileUrl(f))}" target="_blank" rel="noopener">${esc(f.name)}</a><small>${fmtSize(f.size)}</small></li>`).join('')}</ul>` : '<span class="dim">нет</span>'}</div></div>`; }).join('') : '<p class="dim">Изделий в заказе нет.</p>'}</div>`;
 }
+/* точки работы по фактическим исполнителям: выполненная точка — кто её закрыл (сотрудник или подрядчик),
+   открытая — кому назначена; подрядчики показываются по названию из «Контрагентов» */
+function jobExecStats(j){
+  const m = new Map();
+  for (const pl of j.places || []) {
+    const done = !!pl.doneAt;
+    let key = '';
+    if (done) key = pl.doneByCp ? 'cp:' + pl.doneByCp : (pl.doneBy || pl.assignee || (pl.cpAssignee ? 'cp:' + pl.cpAssignee : ''));
+    else key = pl.cpAssignee ? 'cp:' + pl.cpAssignee : (pl.assignee || '');
+    let r = m.get(key);
+    if (!r) { r = { key, cp: key.startsWith('cp:'), id: key.startsWith('cp:') ? key.slice(3) : key, c: 0, t: 0 }; m.set(key, r); }
+    r.t++; if (done) r.c++;
+  }
+  return [...m.values()].map(r => ({ ...r, name: r.cp ? cpName(r.id) : (r.id ? who(r.id) : '') })).sort((a, b) => (a.key ? 0 : 1) - (b.key ? 0 : 1) || b.c - a.c || a.name.localeCompare(b.name, 'ru'));
+}
 function wlRow(j, t){
   const P = j.places || [], c = P.filter(x => x.doneAt).length, cp = cpOf(j.customerId), od = overdue(j), par = j.parentId && jobOf(j.parentId);
+  const exRows = jobExecStats(j), cpsDone = exRows.filter(r => r.cp && r.c > 0), cpTotal = cpsDone.reduce((a, r) => a + r.c, 0), cpLabel = cpsDone.length === 1 ? `${cpsDone[0].name} — ${cpTotal}` : `${cpTotal} ${plural(cpTotal, 'точка', 'точки', 'точек')} (${cpsDone.length} подр.)`;
   const left = j.due && j.status !== 'done' ? Math.round((Date.parse(j.due) - Date.parse(today())) / 864e5) : null;
   // a click opens the card of the work as a window over the list — everything is seen and changed there
   const tree = t?.kids ? `data-act="wlTree" data-id="${j.id}" role="button" tabindex="0" aria-expanded="${!!t.open}" title="${t.open ? 'Свернуть' : 'Раскрыть'} дополнительные задачи"` : '';
@@ -5443,15 +5459,15 @@ function wlRow(j, t){
     <div class="wl-happen wl-ed" data-l="Что происходит" data-act="wlCell" ${canEdit() ? edAttr('jobs', j.id, 'happening', true) : ''}>${j.happening ? esc(j.happening) : '<span class="dim">—</span>'}</div>
     <div class="wl-list wl-ed" data-l="Сделать" data-act="wlCell" ${mayEditJob(j) || onJob(j) ? `data-wlist="${j.id}|todo" title="Дважды щёлкните, чтобы изменить или добавить пункт"` : ''}>${wlBrief(j.todo, 'сделано')}</div>
     <div class="wl-list wl-ed" data-l="Купить" data-act="wlCell" ${mayEditJob(j) || onJob(j) ? `data-wlist="${j.id}|buy" title="Дважды щёлкните, чтобы изменить или добавить пункт"` : ''}>${wlBrief(j.buy, 'куплено')}</div>
-    <div class="wl-dates ${od ? 'bad-t' : ''}" data-l="Сроки">${j.start ? `<small>начало ${fmtD(j.start)}</small>` : ''}${j.due ? `<b>до ${fmtD(j.due)}</b><small>${od ? 'просрочено на ' + (-left) + ' дн.' : left !== null ? (left === 0 ? 'сегодня' : 'осталось ' + left + ' дн.') : ''}</small>` : '<span class="dim">срок не указан</span>'}</div>
-    <div data-l="Выполнено" ${canEdit() && !(j.places || []).length ? `class="wl-pct" data-act="wlCell" ${edAttr('jobs', j.id, 'progress', 'sel')}` : ''}>${(() => { const p = jobPct(j); return !p ? '<span class="dim">—</span>' : `<b>${p.pct}%</b><span class="wbar"><i style="width:${p.pct}%"></i></span><small class="dim">${p.auto ? `точек ${p.c} из ${p.n}` : '<span class="chip c-mute">вручную</span>'}</small>`; })()}</div>
+        <div class="wl-dates ${od ? 'bad-t' : ''}" data-l="Сроки">${j.start ? `<small>начало ${fmtD(j.start)}</small>` : ''}${j.due ? `<b>до ${fmtD(j.due)}</b><small>${od ? 'просрочено на ' + (-left) + ' дн.' : left !== null ? (left === 0 ? 'сегодня' : 'осталось ' + left + ' дн.') : ''}</small>` : '<span class="dim">срок не указан</span>'}</div>
+    <div data-l="Выполнено" ${canEdit() && !(j.places || []).length ? `class="wl-pct" data-act="wlCell" ${edAttr('jobs', j.id, 'progress', 'sel')}` : ''}>${(() => { const p = jobPct(j); return !p ? '<span class="dim">—</span>' : `<b>${p.pct}%</b><span class="wbar"><i style="width:${p.pct}%"></i></span><small class="dim">${p.auto ? `точек ${p.c} из ${p.n}` : '<span class="chip c-mute">вручную</span>'}</small>${cpsDone.length ? `<small class="dim wlcpdone" title="${esc(cpsDone.map(r => r.name + ': ' + r.c + ' ' + plural(r.c, 'точка', 'точки', 'точек')).join(' · '))}">🤝 ${esc(cpLabel)}</small>` : ''}`; })()}</div>
     <div class="wrk-st">${onWarranty(j) ? `<span class="chip ${wDays(j) <= 30 ? 'c-warn' : 'c-ok'}">На гарантии</span><small class="dim">до ${fmtD(j.warrantyUntil)}${wDays(j) <= 30 ? ` · осталось ${wDays(j)} дн.` : ''}</small>`
       : inArchive(j) ? `<span class="chip c-mute">Архив</span>${j.warrantyUntil ? `<small class="dim">гарантия до ${fmtD(j.warrantyUntil)}</small>` : warrantyPending(j) ? '<small class="warn-t">гарантия не установлена</small>' : ''}` : `<span class="chip ${JOB_CHIP[j.status]}">${JOB_ST[j.status]}</span>`}<span class="wl-arr" aria-hidden="true">${ui.wlOpen === j.id ? '▴' : '▾'}</span></div></div>`;
 }
 /* the drop-down under a row: everything important in short, «Показать всё» opens the whole card on the full screen */
 function wlPanel(j){
   const P = j.places || [], cp = cpOf(j.customerId), T = S.tasks.filter(t => t.jobId === j.id && !t.done).sort((a, b) => String(a.start).localeCompare(String(b.start)));
-  const byP = {}; P.forEach(x => { const k = x.assignee || ''; (byP[k] = byP[k] || { t: 0, c: 0 }).t++; if (x.doneAt) byP[k].c++; });
+  const exRows = jobExecStats(j), cpsDone = exRows.filter(r => r.cp && r.c > 0);
   const items = (L, k) => { const open = (L || []).filter(x => !x.done); return open.length ? `<ul class="wl-ul">${open.map(x => `<li>${esc(x.text || '')}${(x.links || []).map(l => ` <a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" class="jl-link">🔗 ${esc(jlHost(l.url))}</a>`).join('')}${(x.files || []).length ? `<span class="thumbs wl-th">${x.files.map(thumbF).join('')}</span>` : ''}</li>`).join('')}</ul>` : `<p class="dim" style="margin:0">${(L || []).length ? (k === 'buy' ? 'Всё куплено.' : 'Всё сделано.') : 'Пусто.'}</p>`; };
   return `<div class="wpanel">
     <div class="wp-grid">
@@ -5463,7 +5479,7 @@ function wlPanel(j){
         ${j.respId ? `<div><h5>Ответственный</h5><span class="wchip">${esc(who(j.respId))}</span></div>` : ''}
         <div><h5>Участники</h5>${jobPeople(j).length || jobCpIds(j).length ? jobPeople(j).map(id => `<span class="wchip">${esc(who(id))}${id === j.leaderId ? ' (рук.)' : id === j.respId ? ' (отв.)' : ''}</span>`).join(' ') + ' ' + jobCpIds(j).map(id => `<span class="wchip">🤝 ${esc(cpOf(id).name)} (подр.)</span>`).join(' ') : '<span class="dim">никто не назначен</span>'}</div>
         ${T.length ? `<div><h5>План-график</h5><ul class="wl-ul">${T.slice(0, 4).map(t => `<li>${esc(t.title)} <small class="dim">${fmtD(t.start)} – ${fmtD(t.end)}</small></li>`).join('')}${T.length > 4 ? `<li class="dim">ещё ${T.length - 4}</li>` : ''}</ul></div>` : ''}
-        ${isMount(j) && P.length ? `<div><h5>Точки по исполнителям</h5><ul class="wl-ul">${Object.entries(byP).map(([k, v]) => `<li>${k ? esc(who(k)) : '<span class="dim">не назначены</span>'} — ${v.c} из ${v.t}</li>`).join('')}</ul></div>` : ''}
+        ${isMount(j) && P.length ? `<div><h5>Точки по исполнителям</h5><ul class="wl-ul">${exRows.map(r => `<li>${r.cp ? '🤝 ' + esc(r.name) : r.id ? esc(who(r.id)) : '<span class="dim">без исполнителя</span>'} — ${r.c} из ${r.t}</li>`).join('')}</ul>${cpsDone.length ? `<small class="dim">Сделано подрядчиками: ${cpsDone.map(r => esc(r.name) + ' — ' + r.c).join(' · ')}</small>` : ''}</div>` : ''}
         <div><h5>Документы</h5>${(j.docs || []).length ? `${j.docs.length} · ${j.docs.slice(0, 3).map(f => `<a href="${esc(fileUrl(f))}" target="_blank" rel="noopener">${esc(f.name)}</a>`).join(', ')}${j.docs.length > 3 ? ' …' : ''}` : '<span class="dim">нет</span>'}</div>
       </div>
       <div class="wp-col"><div><h5>Что нужно сделать</h5>${items(j.todo, 'todo')}</div><div><h5>Что нужно купить</h5>${items(j.buy, 'buy')}</div></div>
@@ -13085,7 +13101,7 @@ function renderDrawer(){
     const j = jobOf(d.id); if (!j) return closeDrawer();
     const ed = mayEditJob(j), cp = cpOf(j.customerId), P = j.places || [], mount = isMount(j);
     const closed = P.filter(x => x.doneAt).length, nw = P.filter(x => x.notWorking).length;
-    const byPerson = {}; P.forEach(x => { const k = x.assignee || ''; (byPerson[k] = byPerson[k] || { t:0, c:0 }).t++; if (x.doneAt) byPerson[k].c++; });
+    const exRows = jobExecStats(j), cpsDone = exRows.filter(r => r.cp && r.c > 0);
     if (ui.jtabFor !== j.id) { ui.jtabFor = j.id; ui.jtab = 'main'; }
     const tab = ui.jtab === 'staff' ? 'staff' : ui.jtab === 'cp' ? 'cp' : 'main';
     D.innerHTML = dh(`${esc(WORK_KIND[j.kind || 'mount'])} · ${esc(j.title)}`) + `<div class="d-body">
@@ -13129,7 +13145,8 @@ function renderDrawer(){
       ${mount ? `<div class="box"><h4>Точки · ${P.length}</h4>
         ${P.length ? `<p style="margin:0">Закрыто <b>${closed}</b> из <b>${P.length}</b>${nw ? ` · не работает: <b class="bad-t">${nw}</b>` : ''}</p>
           <span class="wbar"><i style="width:${Math.round(closed / P.length * 100)}%"></i></span>
-          <table class="pers"><tbody>${Object.entries(byPerson).sort((x, y) => (x[0] ? 0 : 1) - (y[0] ? 0 : 1) || who(x[0]).localeCompare(who(y[0]), 'ru')).map(([id, r]) => `<tr><td>${id ? esc(who(id)) : '<span class="warn-t">без исполнителя</span>'}</td><td class="mono">${r.c} / ${r.t}</td></tr>`).join('')}</tbody></table>`
+          ${cpsDone.length ? `<p style="margin:6px 0 0">🤝 Сделано подрядчиками: ${cpsDone.map(r => `<b>${esc(r.name)}</b> — ${r.c} ${plural(r.c, 'точка', 'точки', 'точек')}`).join(' · ')}</p>` : ''}
+          <table class="pers"><tbody>${exRows.map(r => `<tr><td>${r.cp ? '🤝 ' + esc(r.name) : r.id ? esc(who(r.id)) : '<span class="warn-t">без исполнителя</span>'}</td><td class="mono">${r.c} / ${r.t}</td></tr>`).join('')}</tbody></table>`
           : '<p class="dim" style="margin:0">Точек пока нет. Добавьте их на вкладке «Карта объектов»: выделите точки → «Добавить точки к работе».</p>'}
         <div class="row-g"><button class="btn sm primary" data-act="jobReport" data-id="${j.id}">Отчёт</button>${HEADish() && closed ? `<button class="btn sm" data-act="jobDone" data-id="${j.id}">Выполненные точки · ${closed}</button>` : ''}${canEdit() ? `<button class="btn sm" data-act="gotoDtJob" data-id="${j.id}">Открыть в карте объектов</button>` : ''}${isAdmin() && P.length ? `<button class="btn sm" data-act="addrImport" data-id="${j.id}">📥 Адреса точек из таблицы</button>` : ''}</div>${P.some(x => x.addr) ? `<small class="dim">С адресом: ${P.filter(x => x.addr).length} из ${P.length}</small>` : ''}</div>
       ${jobMatBox(j)}` : ''}
