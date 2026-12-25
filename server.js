@@ -961,6 +961,55 @@ function rememberCpDone(j, pl, source) {
   });
   pl.cpDoneHist = list.slice(-100);
 }
+/* перевод выполненной точки на другого исполнителя: дата/время, фото, комментарий и отметки сохраняются;
+   прежний подрядчик-исполнитель (если он реально выполнял точку) остаётся в истории, данные Д2 и карта обновляются */
+function rememberOldExecutorCp(j, jid, pl, cpId) {
+  if (!cpId || !db.counterparties || !db.counterparties[cpId] || !pl.doneAt) return;
+  const list = Array.isArray(pl.cpDoneHist) ? pl.cpDoneHist.slice() : [];
+  if (list.some(h => h && h.cpId === cpId && h.at === pl.doneAt)) return;
+  const no = pl.dtNo || String(pl.label || '').split(' · ')[0] || pl.label || '';
+  list.push({ id: newId(), cpId, at: String(pl.doneAt), by: pl.doneBy || null, doneByCp: cpId, source: 'executor', no: String(no).slice(0, 80), addr: String(pl.addr || '').slice(0, 300), ptype: String(pl.ptype || '').slice(0, 100), notWorking: !!pl.notWorking, jobId: String(jid || j.id || ''), jobTitle: String(j.title || '').slice(0, 300) });
+  pl.cpDoneHist = list.slice(-100);
+}
+function transferPlaceExecutor(j, jid, pl, cp, u, user, now) {
+  if (!j || !pl || !pl.doneAt || (!cp && !u)) return false;
+  const cpId = cp ? String(cp) : '', uid = u ? String(u.id) : '';
+  const oldCp = pl.doneByCp || '', oldU = pl.doneBy || '';
+  const same = cpId ? oldCp === cpId && !oldU : (!oldCp && oldU === uid);
+  if (!same) {
+    if (oldCp) rememberOldExecutorCp(j, jid, pl, oldCp);
+    pl.executorEdits = (Array.isArray(pl.executorEdits) ? pl.executorEdits : []).slice(-19);
+    pl.executorEdits.push({ at: now, by: user.id, from: oldCp ? 'cp:' + oldCp : oldU, to: cpId ? 'cp:' + cpId : uid });
+  }
+  let cpUser = null;
+  if (cpId) {
+    cpUser = orgUsers().find(x => x.cpId === cpId && !x.blocked) || null;
+    pl.doneByCp = cpId; pl.doneBy = null; pl.cpAssignee = cpId; delete pl.coAssignees;
+    if (cpUser) pl.assignee = cpUser.id; else delete pl.assignee;
+  } else {
+    pl.doneBy = uid; delete pl.doneByCp; pl.assignee = uid; delete pl.cpAssignee; delete pl.coAssignees;
+  }
+  const wU = cpId ? cpUser : u;
+  if (wU && FIELD(wU)) { j.workers = Array.isArray(j.workers) ? j.workers : []; if (!j.workers.includes(wU.id)) j.workers.push(wU.id); }
+  // данные Д2 для подрядчиков: запись «работа|номер точки» указывает на нового исполнителя
+  const no = String(pl.dtNo || String(pl.label || '').split(' · ')[0] || pl.label || '').trim();
+  if (db.d2active && no) {
+    db.d2done = db.d2done && typeof db.d2done === 'object' ? db.d2done : {};
+    const key = jid + '|' + no, old = db.d2done[key];
+    const base = { ...(old || {}), jobId: jid, no, at: String((old && old.at) || pl.doneAt || now), jobTitle: String(j.title || ''), placeId: String(pl.id || ''), label: String(pl.label || ''), addr: String(pl.addr || ''), ptype: String(pl.ptype || ''), lat: Number(pl.lat) || 0, lng: Number(pl.lng) || 0, notWorking: !!pl.notWorking, file: String((old && old.file) || ''), link: String((old && old.link) || (pl.d2 && pl.d2.link) || ''), brigade: String((old && old.brigade) || (pl.d2 && pl.d2.brigade) || '') };
+    if (cpId) db.d2done[key] = { ...base, cpId, uid: '', loadedAt: now, by: user.id, manual: true };
+    else if (old) db.d2done[key] = { ...base, cpId: '', uid, loadedAt: now, by: user.id, manual: true };
+  }
+  // назначение на карте объектов для этой точки — тоже на нового исполнителя
+  if (db.dt && Array.isArray(db.dt.points)) for (const pt of db.dt.points) {
+    if (!pt || !pt.no || pt.no !== no) continue;
+    if (cpId) { pt.cpAssignee = cpId; if (cpUser) pt.assignee = cpUser.id; else delete pt.assignee; }
+    else { delete pt.cpAssignee; pt.assignee = uid; }
+    delete pt.coAssignees; pt.assignedAt = now; pt.assignedBy = user.id;
+  }
+  j.updatedAt = now; j.updatedBy = user.id;
+  return true;
+}
 /* the administrator removes the completion from a work point: photos, comment and the mark go, the point is open again,
    a finished work becomes «В работе» again (used by «Удалить выполнение» and «Убрать из закрытых» on the object map) */
 function clearPlaceDone(j, pl, user) {
@@ -3158,14 +3207,19 @@ async function apiInner(req, res, url) {
       const owner = new Map();
       if (who || cp) for (const [id, j] of JS) { if (jid ? id !== jid : j.status === 'done') continue;
         for (const pl of j.places || []) if (pl.dtNo && nos.has(pl.dtNo) && !pl.doneAt) { const o = owner.get(pl.dtNo); if (!o || (db.jobs[o].createdAt || '') <= (j.createdAt || '')) owner.set(pl.dtNo, id); } }
-      let inJobs = 0;
+      let inJobs = 0, doneMoved = 0;
       for (const [id, j] of JS) for (const pl of j.places || []) if (pl.dtNo && nos.has(pl.dtNo)) {
-        if (who || cp) { if (pl.doneAt) continue; if (owner.get(pl.dtNo) !== id) { if (!jid && j.status !== 'done' && (pl.cpAssignee || pl.assignee || (pl.coAssignees || []).length)) { delete pl.cpAssignee; delete pl.assignee; delete pl.coAssignees; } continue; } }
+        if (pl.doneAt) {
+          // смена исполнителя на карте для уже выполненных точек: выполнение переводится на выбранного (только администратор)
+          if ((who || cp) && HEAD(user) && (!jid || jid === id)) { if (transferPlaceExecutor(j, id, pl, cpId, who, user, at)) doneMoved++; }
+          continue;
+        }
+        if (who || cp) { if (owner.get(pl.dtNo) !== id) { if (!jid && j.status !== 'done' && (pl.cpAssignee || pl.assignee || (pl.coAssignees || []).length)) { delete pl.cpAssignee; delete pl.assignee; delete pl.coAssignees; } continue; } }
         put(pl); for (const u of [who, ...more.map(id => orgUsers().find(x => x.id === id))].filter(Boolean)) if (!(j.workers || []).includes(u.id) && FIELD(u)) j.workers = [...(j.workers || []), u.id];
         inJobs++;
       }
       saveDb();
-      return send(res, 200, { ok: true, count: n, inJobs, rev: db.rev, linked: who ? who.id : null });
+      return send(res, 200, { ok: true, count: n, inJobs, done: doneMoved, rev: db.rev, linked: who ? who.id : null });
     }
     /* «Убрать из закрытых» (только администратор): с выбранных точек карты снимается выполнение во всех работах,
        где они закрыты (или только в выбранной работе b.jobId); фото, комментарий и отметка закрытия удаляются, точки снова в работе */
@@ -4224,6 +4278,26 @@ async function apiInner(req, res, url) {
     for (const r of rows) { const key = nk(r && r.no), addr = String(r && r.addr || '').trim().slice(0, 300); if (!key || !addr) continue; const pl = idx.get(key); if (!pl) { notFound.push(String(r.no).slice(0, 60)); continue; } if (pl.addr !== addr) { pl.addr = addr; set++; } }
     if (set) { j.updatedAt = at; j.updatedBy = user.id; saveDb(); }
     return send(res, 200, { ok: true, set, notFound: notFound.slice(0, 200), notFoundN: notFound.length, rev: db.rev });
+  }
+  /* перевести выполнение уже закрытых точек на другого исполнителя (сотрудника или подрядчика): только администратор;
+     дата/время, фото и комментарий сохраняются, прежний подрядчик-исполнитель остаётся в истории */
+  if (p[1] === 'jobs' && p[3] === 'executors' && p.length === 4 && m === 'POST') {
+    if (!HEAD(user)) return fail(res, 403, 'Переводить выполнение точек может руководитель, офис или администратор');
+    const j = db.jobs[p[2]]; if (!j) return fail(res, 404, 'Работа не найдена');
+    const b = await readJsonBody(req) || {}, w = String(b.who || '');
+    const cp = w.startsWith('cp:') && db.counterparties[w.slice(3)] ? w.slice(3) : null;
+    const u = !cp && orgUsers().find(x => x.id === w && !x.sys && !x.blocked);
+    if (!cp && !u) return fail(res, 400, 'Выберите исполнителя');
+    const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map(String))].slice(0, 5000);
+    if (!ids.length) return fail(res, 400, 'Не выбрано ни одной точки');
+    const now = new Date().toISOString(); let n = 0;
+    for (const pid of ids) {
+      const pl = (j.places || []).find(x => x.id === pid);
+      if (!pl || !pl.doneAt) continue;
+      if (transferPlaceExecutor(j, p[2], pl, cp, u, user, now)) n++;
+    }
+    if (!n) return fail(res, 400, 'Среди выбранных нет выполненных точек');
+    saveDb(); return send(res, 200, { ok: true, count: n, rev: db.rev });
   }
   if (p[1] === 'jobs' && p[3] === 'places' && p[4]) {
     const j = db.jobs[p[2]]; if (!j) return fail(res, 404, 'Работа не найдена');
