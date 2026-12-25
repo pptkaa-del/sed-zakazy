@@ -6001,6 +6001,18 @@ function plAdminDoneBox(j, pl){
       <label class="chk" style="flex-direction:row;display:flex;gap:6px;margin-top:6px"><input type="checkbox" id="pad-nw"> Не работает</label></span>
     <div class="row-g" style="margin-top:8px"><button class="btn sm primary" data-act="placeAdminDone" data-id="${j.id}|${pl.id}">✓ Отметить выполненной</button></div></div>`;
 }
+function plExecutorOptions(def = ''){
+  const W = STAFF.filter(u => !u.sys && !u.blocked).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  return `<option value="">— выберите —</option><optgroup label="Сотрудники">${W.map(u => `<option value="${u.id}" ${def === u.id ? 'selected' : ''}>${esc(u.name)} — ${esc(ROLE_NAMES[u.role] || '')}</option>`).join('')}</optgroup>${cpContractors().length ? `<optgroup label="Подрядчики">${cpContractors().map(c => `<option value="cp:${c.id}" ${def === 'cp:' + c.id ? 'selected' : ''}>🏢 ${esc(c.name)}</option>`).join('')}</optgroup>` : ''}`;
+}
+/* смена исполнителя уже выполненной точки (администратор): дата, фото и комментарий сохраняются */
+function plChangeExecBox(j, pl){
+  const cur = pl.doneByCp ? 'cp:' + pl.doneByCp : (pl.doneBy || '');
+  return `<div class="box"><h4>🔁 Изменить исполнителя выполненной точки</h4>
+    <p class="dim" style="margin:0 0 6px;font-size:13px">Точка останется выполненной: дата, время, фото и комментарий сохранятся. Выполнение перейдёт выбранному сотруднику или подрядчику; в актах и отчётах зачёт получит новый исполнитель. Сейчас: <b>${esc(plDoneWho(pl))}</b>.</p>
+    <span data-keep style="display:contents"><label>Кто выполнил<select class="in" id="pex-who">${plExecutorOptions(cur)}</select></label></span>
+    <div class="row-g" style="margin-top:8px"><button class="btn sm primary" data-act="placeExecutor" data-id="${j.id}|${pl.id}">Сохранить исполнителя</button></div></div>`;
+}
 let DT_ADDR = new Map();
 const dtAddrBuild = () => { DT_ADDR = new Map(); S.jobs.forEach(j => (j.places || []).forEach(pl => { if (pl.dtNo && pl.addr && !DT_ADDR.has(pl.dtNo)) DT_ADDR.set(pl.dtNo, pl.addr); })); };
 const dtAddr = p => p.addr || DT_ADDR.get(p.no) || '';
@@ -12803,10 +12815,12 @@ function renderDrawer(){
   if (d.kind === 'm15') { const x = d.id && (M15 || []).find(e => e.id === d.id); D.innerHTML = dh(x ? `Накладная М-15 № ${m15No(x.no)}` : 'Новая накладная М-15') + m15Form(d); return; }
   if (d.kind === 'dtAssign') {
     const one = d.ctx?.nos, SN = new Set(one || dtSel), sel = DT.points.filter(p => SN.has(p.no)), had = sel.filter(p => p.assignee || p.cpAssignee);
+    const selDone = sel.filter(p => dtDone(p));
     const W = STAFF.filter(u => u.role === 'worker' || u.role === 'contractor'), O = STAFF.filter(u => u.role === 'admin' || u.role === 'head' || u.role === 'office');
     const opt = u => `<label class="chk" style="flex-direction:row;display:flex;gap:8px"><input type="radio" name="dta-who" value="${u.id}"> <span>${esc(u.name)} <small class="dim">— ${esc(ROLE_NAMES[u.role])}, точек: ${DT.points.filter(p => p.assignee === u.id).length}</small></span></label>`;
     D.innerHTML = dh('Назначить исполнителя') + `<form class="d-body" data-form="dtAssign">
       <p style="margin:0">${one ? `Точка <b>${esc(one[0])}</b>` : `Выделено точек: <b>${sel.length}</b>`}${had.length ? ` · ${one ? 'сейчас' : 'уже назначено: ' + had.length} (${[...new Set(had.map(p => p.assignee ? who(p.assignee) : '🏢 ' + cpName(p.cpAssignee)))].map(esc).join(', ')}) — назначение заменится` : ''}.</p>
+      ${selDone.length ? `<p class="hint" style="margin:0">Среди выбранных есть выполненные точки (${selDone.length}). ${isHead() ? 'При выборе исполнителя выполнение будет переведено на него — дата, время, фото и комментарий сохранятся.' : 'Перевести их выполнение может руководитель, офис или администратор — выполненные точки не изменятся.'}</p>` : ''}
       <div class="box"><h4>Работники</h4>${W.length ? W.map(opt).join('') : '<p class="dim" style="margin:0">Нет пользователей с ролью «Работник».</p>'}</div>
       ${O.length ? `<details class="box"><summary style="cursor:pointer">Другие сотрудники</summary><div style="display:flex;flex-direction:column;gap:6px;margin-top:8px">${O.map(opt).join('')}</div></details>` : ''}
       ${cpContractors().length ? `<div class="box"><h4>Подрядчики (из «Контрагентов»)</h4>${cpContractors().map(c => `<label class="chk" style="flex-direction:row;display:flex;gap:8px"><input type="radio" name="dta-who" value="cp:${c.id}"> <span>🏢 ${esc(c.name)} <small class="dim">— точек: ${DT.points.filter(p => p.cpAssignee === c.id).length}</small></span></label>`).join('')}</div>` : ''}
@@ -12816,7 +12830,7 @@ function renderDrawer(){
         <small class="dim">Дополнительные исполнители тоже видят точку у себя и могут её выполнить. Основной исполнитель — выбранный выше.</small></details>
       <p class="hint" style="margin:0">Исполнитель виден в окне точки и в списке, по нему работает фильтр. Чтобы точки появились у работника в «Моих задачах», запишите их в работу кнопкой «Сохранить точки в БД» → «Выделенные».</p>
       <div class="err" id="ferr"></div>
-      <div class="row-g"><button class="btn primary" type="submit">Назначить</button><button class="btn" type="button" data-act="close">Отмена</button></div></form>`;
+      <div class="row-g"><button class="btn primary" type="submit">${selDone.length && isHead() ? 'Назначить / перевести' : 'Назначить'}</button><button class="btn" type="button" data-act="close">Отмена</button></div></form>`;
   }
   if (d.kind === 'dtAdd') {
     const ep = d.id != null && d.id !== '' ? DT.points[Number(d.id)] : null, c = ep ? { lat: ep.lat, lng: ep.lng } : d.ctx;
@@ -12956,7 +12970,7 @@ function renderDrawer(){
         ${pl.reportAt ? `<dt>Отчёт</dt><dd>${esc(who(pl.reportBy))}, ${esc(fmtDT(pl.reportAt))}</dd>` : ''}
         ${pl.d2 ? `<dt>Отчёт Д2</dt><dd>бригада <span class="mono">${esc(pl.d2.brigade || '')}</span>${pl.d2.link ? ` · <a href="${esc(pl.d2.link)}" target="_blank" rel="noopener">открыть в Д2</a>` : ''} <small class="dim">загружен ${esc(fmtDT(pl.d2.at))}</small></dd>` : ''}
         <dt>Статус</dt><dd>${pl.doneAt ? `<span class="chip c-ok">Закрыта</span> ${esc(fmtDT(pl.doneAt))} · ${esc(plDoneWho(pl))}${pl.adminMark ? ` <small class="dim">· отметил администратор ${esc(who(pl.adminMark.by))} ${esc(fmtDT(pl.adminMark.at))}, без фото</small>` : ''}${pl.notWorking ? ' · <span class="chip c-bad">Не работает</span>' : ''}${isAdmin() ? ` ${armBtn('clear:' + pid, 'Удалить выполнение', 'placeClear', jid + '|' + pid, 'btn sm')}` : ''}` : '<span class="chip c-info">Не закрыта</span>'}</dd></dl>
-      ${isAdmin() && !pl.doneAt ? plAdminDoneBox(j, pl) : ''}
+      ${pl.doneAt ? (isHead() ? plChangeExecBox(j, pl) : '') : (isAdmin() ? plAdminDoneBox(j, pl) : '')}
       ${(j.photoSpec || []).length ? `<div class="box"><h4>Нужные фото · ${r.got} из ${r.need}</h4>
         <ul class="slots">${j.photoSpec.map(n => `<li class="${ph[n] ? 'ok' : ''}"><div><b>${ph[n] ? '✓ ' : ''}${esc(n)}</b>${ph[n] ? `<small class="dim">${esc(who(ph[n].by))}, ${esc(fmtDT(ph[n].at))}</small>` : '<small class="dim">ещё нет фото</small>'}</div>
           ${ph[n] ? thumb(ph[n]) : ''}<div class="row-g">${upl(n, ph[n] ? 'Переснять' : 'Сфотографировать')}${ph[n] && can ? `<button class="btn sm ghost" data-act="placePhotoDel" data-id="${jid}|${pid}|${esc(n)}" aria-label="Удалить фото">✕</button>` : ''}</div></li>`).join('')}</ul></div>` : ''}
@@ -12966,7 +12980,7 @@ function renderDrawer(){
       <div class="box"><h4>Комментарий (по желанию)</h4>
         ${can ? `<span data-keep style="display:contents"><textarea class="in" id="pl-comment" rows="3">${esc(pl.comment || '')}</textarea></span><div class="row-g"><button class="btn sm primary" data-act="placeComment" data-id="${jid}|${pid}">Сохранить комментарий</button></div>` : `<p class="jdesc" style="margin:0">${esc(pl.comment || '—')}</p>`}</div>
       ${pl.doneAt && can ? `<div class="box"><h4>Отметка при закрытии</h4><label class="nwchk ${pl.notWorking ? 'on' : ''}"><input type="checkbox" id="pl-nw" ${pl.notWorking ? 'checked' : ''}> <b>Не работает</b></label><div class="row-g" style="margin-top:8px"><button class="btn sm primary" data-act="placeNw" data-id="${jid}|${pid}">Сохранить отметку</button></div></div>` : ''}
-      ${pl.doneAt && !can && HEADish() ? '<p class="box dim" style="margin:0">Выполненную точку изменяет или удаляет администратор.</p>' : ''}
+      ${pl.doneAt && !can && HEADish() ? '<p class="box dim" style="margin:0">Фото, комментарий и удаление выполнения изменяет администратор; исполнителя выполненной точки может изменить руководитель, офис или администратор.</p>' : ''}
       <div class="err" id="ferr"></div>
       ${r.full ? '<p class="ok-t" style="margin:0">✓ По этой точке всё сделано.</p>' : ''}
     </div>`;
@@ -13034,7 +13048,7 @@ function renderDrawer(){
     const thumb = f => `<a href="/files/${f.id}" target="_blank" rel="noopener" class="thumb"><img src="/files/${f.id}" alt="${esc(f.name)}" loading="lazy"></a>`;
     const photosOf = pl => { const ph = pl.photos || {}; return [...(j.photoSpec || []).filter(n => ph[n]).map(n => ({ ...ph[n], cap: n })), ...(ph._extra || []).map(f => ({ ...f, cap: 'доп.' }))]; };
     const card = pl => { const P = photosOf(pl); return `<li class="jd">
-        <div class="jd-h"><div><b>${esc(pl.label || 'Точка')}</b><small class="dim">${esc(plDoneWho(pl))} · ${esc(fmtDT(pl.doneAt))}${pl.adminMark ? " · без фото, отметил администратор" : ""}${pl.editedAt ? ' · изменено ' + esc(fmtDT(pl.editedAt)) : ''}</small></div>${pl.notWorking ? '<span class="chip c-bad">Не работает</span>' : '<span class="chip c-ok">Выполнена</span>'}</div>
+        <div class="jd-h"><div>${isHead() ? `<input type="checkbox" class="jd-tick" value="${esc(pl.id)}" aria-label="Выбрать точку ${esc(pl.label || '')}" style="margin-right:6px">` : ''}<b>${esc(pl.label || 'Точка')}</b><small class="dim">${esc(plDoneWho(pl))} · ${esc(fmtDT(pl.doneAt))}${pl.adminMark ? " · без фото, отметил администратор" : ""}${pl.editedAt ? ' · изменено ' + esc(fmtDT(pl.editedAt)) : ''}</small></div>${pl.notWorking ? '<span class="chip c-bad">Не работает</span>' : '<span class="chip c-ok">Выполнена</span>'}</div>
         ${pl.comment ? `<p class="jdesc" style="margin:0">${esc(pl.comment)}</p>` : ''}
         ${P.length ? `<div class="thumbs">${P.map(f => `<span class="tw" title="${esc(f.cap)}">${thumb(f)}<small class="dim">${esc(f.cap)}</small></span>`).join('')}</div>` : '<small class="dim">Фото нет</small>'}
         <div class="row-g"><button class="btn sm" data-act="openPlace" data-id="${j.id}|${pl.id}">${isAdmin() ? 'Изменить' : 'Подробнее'}</button>${isAdmin() ? armBtn('jdclear:' + pl.id, 'Удалить выполнение', 'placeClear', j.id + '|' + pl.id, 'btn sm') : ''}</div></li>`; };
@@ -13042,7 +13056,8 @@ function renderDrawer(){
       <p style="margin:0"><b>${esc(j.title)}</b> · закрыто ${done.length} из ${(j.places || []).length}</p>
       <div class="row-g"><select class="in" id="jd-who" style="width:auto"><option value="">Все исполнители</option>${ppl.map(id => `<option value="${esc(id)}" ${ui.jdWho === id ? 'selected' : ''}>${esc(id ? who(id) : 'Без исполнителя')} · ${done.filter(x => (x.doneBy || x.assignee || '') === id).length}</option>`).join('')}</select>
         <input class="in" type="date" id="jd-day" value="${esc(ui.jdDay || '')}" max="${today()}" style="width:auto" aria-label="День">${ui.jdDay ? '<button class="btn sm ghost" data-act="jdDayClear">Все дни</button>' : ''}</div>
-      ${isAdmin() ? '<p class="dim" style="margin:0;font-size:13px">«Удалить выполнение» убирает фото, комментарий и отметку — точка возвращается в список назначенного сотрудника.</p>' : '<p class="dim" style="margin:0;font-size:13px">Изменять и удалять выполненные точки может администратор.</p>'}
+      ${isHead() ? `<div class="box"><h4>🔁 Перевести выполнение на другого исполнителя</h4><p class="dim" style="margin:0 0 6px;font-size:13px">Отметьте нужные выполненные точки в списке ниже, выберите нового исполнителя и нажмите «Перевести». Дата, время, фото и комментарий сохранятся; в актах и отчётах зачёт получит новый исполнитель.</p><div class="row-g"><label>Новый исполнитель<select class="in" id="jd-exec" style="width:auto">${plExecutorOptions('')}</select></label><button class="btn sm primary" data-act="jdTransfer">Перевести отмеченные</button></div></div>` : ''}
+      ${isHead() ? '<p class="dim" style="margin:0;font-size:13px">«Удалить выполнение» и изменение фото/комментария доступны администратору; переводить выполнение на другого исполнителя могут руководитель, офис и администратор.</p>' : '<p class="dim" style="margin:0;font-size:13px">Изменять и удалять выполненные точки может администратор.</p>'}
       ${list.length ? `<ul class="jdlist">${list.slice(0, 300).map(card).join('')}</ul>${list.length > 300 ? `<p class="dim">Показаны 300 из ${list.length}.</p>` : ''}` : '<div class="empty" style="padding:18px">Нет выполненных точек по выбранному фильтру.</div>'}
       <div class="row-g"><button class="btn sm" data-act="openJob" data-id="${j.id}">← К работе</button><button class="btn sm" data-act="close">Закрыть</button></div>
     </div>`;
@@ -13520,7 +13535,7 @@ async function onSubmit(e){
       const res = await api('PATCH', '/api/dt/assign', { nos, assignee: to, more, jobId: dtScopeJobId() || null });
       if (!one) { dtSel.clear(); ui.dtOnlySel = false; } closeDrawer(); await loadDt();
       await refresh();
-      toast((to ? `Назначено ${res.count} точек: ${String(to).startsWith('cp:') ? '🏢 ' + cpName(String(to).slice(3)) : who(to)}` : `Назначение снято с ${res.count} точек`) + (res.inJobs ? ` (в работах обновлено мест: ${res.inJobs})` : ''));
+      toast((to ? `Назначено ${res.count} точек: ${String(to).startsWith('cp:') ? '🏢 ' + cpName(String(to).slice(3)) : who(to)}` : `Назначение снято с ${res.count} точек`) + (res.inJobs ? ` (в работах обновлено мест: ${res.inJobs})` : '') + (res.done ? ` · выполнение переведено: ${res.done}` : ''));
     }
     if (kind === 'dtAdd') {
       const no = val('dta-no'), m = /(-?\d+(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d+(?:[.,]\d+)?)/.exec(val('dta-xy'));
@@ -14433,10 +14448,27 @@ async function act(el){
     case 'placeAdminDone': { const [jid, pid] = id.split('|'), w = $('pad-who')?.value; if (!w) { $('ferr').textContent = 'Выберите, кто выполнил точку.'; return; }
       try { const at = $('pad-at')?.value, r = await api('POST', `/api/jobs/${jid}/places/${pid}/admindone`, { who: w, at: at ? new Date(at).toISOString() : '', note: $('pad-note')?.value || '', notWorking: !!$('pad-nw')?.checked });
         placeUpdate(jid, r.place); await refresh(); renderDrawer(); toast('Точка отмечена выполненной'); } catch(e) { $('ferr').textContent = errText(e); } return; }
+    case 'placeExecutor': {
+      const [jid, pid] = id.split('|'), w = $('pex-who')?.value || '';
+      if (!w) { const f = $('ferr'); if (f) f.textContent = 'Выберите, кто выполнил точку.'; return; }
+      try { const r = await api('POST', `/api/jobs/${jid}/executors`, { ids: [pid], who: w }); await refresh(); renderDrawer(); toast(`Исполнитель выполненной точки изменён${r.count ? '' : ' (без изменений)'}`); }
+      catch(e) { const f = $('ferr'); if (f) f.textContent = errText(e); else toast(errText(e)); }
+      return;
+    }
     case 'placeClear': { const [jid, pid] = id.split('|'); try { const r = await api('DELETE', `/api/jobs/${jid}/places/${pid}/done`); placeUpdate(jid, r.place); await refresh(); renderDrawer(); toast('Выполнение удалено — точка снова у сотрудника' + (r.place.assignee ? ' «' + who(r.place.assignee) + '»' : '')); } catch(e) { toast(errText(e)); } return; }
     case 'placeNw': { const [jid, pid] = id.split('|'), pl = (jobOf(jid)?.places || []).find(x => x.id === pid); if (!pl) return;
       try { const r = await api('POST', `/api/jobs/${jid}/places/${pid}/done`, { notWorking: $('pl-nw').checked, comment: $('pl-comment') ? $('pl-comment').value : pl.comment || '' }); placeUpdate(jid, r.place); toast('Сохранено'); } catch(e) { const f = $('ferr'); if (f) f.textContent = errText(e); else toast(errText(e)); } return; }
     case 'jobDone': { const [jid, who_] = String(id).split('|'); ui.jdWho = who_ ?? ''; ui.jdDay = ''; return openDrawer('jobDone', jid); }
+    case 'jdTransfer': {
+      if (!isHead() || ui.drawer?.kind !== 'jobDone') return;
+      const jid = ui.drawer.id, j = jobOf(jid); if (!j) return;
+      const w = $('jd-exec')?.value || ''; if (!w) return toast('Выберите нового исполнителя');
+      const ids = [...document.querySelectorAll('#drawer .jd-tick:checked')].map(x => x.value);
+      if (!ids.length) return toast('Отметьте выполненные точки для перевода');
+      try { const r = await api('POST', `/api/jobs/${jid}/executors`, { ids, who: w }); ui.jdWho = ''; await refresh(); renderDrawer(); toast(`Выполнение переведено: ${r.count} ${plural(r.count, 'точка', 'точки', 'точек')}`); }
+      catch(e) { toast(errText(e)); }
+      return;
+    }
     case 'placeReopen': { const [jid, pid] = id.split('|'); try { const r = await api('DELETE', `/api/jobs/${jid}/places/${pid}/done`); placeUpdate(jid, r.place); toast('Точка снова открыта'); } catch(e) { toast(errText(e)); } return; }
     case 'placeAddr': { const [jid, pid] = id.split('|');
       try { const r = await api('PATCH', `/api/jobs/${jid}/places/${pid}/addr`, { addr: $('pl-addr').value }); placeUpdate(jid, r.place); toast(r.place.addr ? 'Адрес сохранён' : 'Адрес убран'); } catch(e) { $('ferr').textContent = errText(e); } return; }
