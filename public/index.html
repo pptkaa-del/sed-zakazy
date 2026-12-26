@@ -8337,7 +8337,7 @@ function snfParse(text){
   const g = (sec, k) => (S[sec] || []).find(([x]) => x.toUpperCase() === k)?.[1] || '';
   return { mode, cmds, delay, info: [['Режим', mode], ['Сервер A', g('Socket', 'SOCKAEN') === 'ON' ? g('Socket', 'SOCKA') : 'выкл.'], ['Сервер B', g('Socket', 'SOCKBEN') === 'ON' ? g('Socket', 'SOCKB') : 'выкл.'], ['APN', g('Base', 'APN')], ['Порт модема после прошивки', g('Base', 'UART')], ['Пакет регистрации', g('Reg', 'REGEN') === 'ON' ? g('Reg', 'REGTP') : 'выкл.'], ['Пульс', g('Heart', 'HEARTEN') === 'ON' ? g('Heart', 'HEARTTM') + ' с' : 'выкл.']] };
 }
-let SNCFG = null, snf = { sel: '', busy: false, st: '', c: '', n: 0, of: 0, errs: [] };
+let SNCFG = null, snf = { sel: '', busy: false, st: '', c: '', n: 0, of: 0, errs: [], ip: '', ipNote: '', ipInLabel: false, flashOk: false };
 async function snfLoad(){ try { SNCFG = (await api('GET', '/api/snmap/cfg')).list || []; } catch(e) { SNCFG = []; toast(errText(e)); } if (!snf.sel || !SNCFG.find(x => x.id === snf.sel)) snf.sel = SNCFG[0]?.id || ''; snfDraw(); }
 function snfHtml(){
   const C = SNCFG, x = C && C.find(e => e.id === snf.sel), P = x && snfParse(x.text), sup = snSerialOk(), port = SN_PORTS[SNM.port];
@@ -8349,23 +8349,26 @@ function snfHtml(){
     <p class="dim" style="margin:8px 0 0">COM-порт: ${port ? esc(snPortName(port, SNM.port)) + ', скорость авто (сначала 115200, затем 9600), 8N1' : '<b>не выбран</b> — выберите в блоке «Модем USR-G771»'}</p>
     <div class="snfbar" ${snf.of ? '' : 'hidden'}><div style="width:${snf.of ? Math.round(snf.n / snf.of * 100) : 0}%"></div></div>
     <p class="snmst ${snf.c}" id="snf-st">${esc(snf.st)}</p>
+    ${snf.ip ? `<div class="box" style="margin:8px 0 0;padding:8px 12px"><b>IP-адрес модема:</b> <span class="mono" id="snf-ip">${esc(snf.ip)}</span> <button type="button" class="btn sm" data-f="copy-ip">📋 Скопировать</button>${snf.ipNote ? `<div class="${snf.ipInLabel ? 'ok-t' : 'dim'}" style="margin-top:4px;font-size:13px">${esc(snf.ipNote)}</div>` : ''}</div>` : ''}
     ${snf.errs.length ? `<details open><summary style="cursor:pointer">Модем не принял команд: ${snf.errs.length}</summary><pre class="snlog">${esc(snf.errs.join('\n'))}</pre></details>` : ''}
     <div class="row-g" style="justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:12px">
       <span>${isHead() && !snf.busy ? `<label class="btn sm" title="Файл .ini из утилиты производителя; файл с таким же названием заменяется">⬆ Загрузить конфигурацию (.ini)<input type="file" accept=".ini,.txt,text/plain" data-f="up" hidden multiple></label>` : ''}</span>
-      <span class="row-g" style="gap:8px"><button class="btn" data-f="close" ${snf.busy ? 'disabled' : ''}>Закрыть</button><button class="btn primary" data-f="go" ${P && sup && port && !snf.busy && !snmBusy ? '' : 'disabled'}>${snf.busy ? 'Прошивается…' : '⚙ Прошить'}</button></span></div>`;
+      <span class="row-g" style="gap:8px">${snf.flashOk && !snf.ip && !snf.busy ? `<button type="button" class="btn sm" data-f="getip" ${sup && port && !snmBusy ? '' : 'disabled'}>📡 Получить IP</button>` : ''}<button class="btn" data-f="close" ${snf.busy ? 'disabled' : ''}>Закрыть</button><button class="btn primary" data-f="go" ${P && sup && port && !snf.busy && !snmBusy ? '' : 'disabled'}>${snf.busy ? 'Прошивается…' : '⚙ Прошить'}</button></span></div>`;
 }
 const snfDraw = () => { const d = document.getElementById('snfDlg'); if (d) d.innerHTML = snfHtml(); };
 function snfOpen(){
-  document.getElementById('snfDlg')?.remove(); snf = { ...snf, busy: false, st: '', c: '', n: 0, of: 0, errs: [] };
+  document.getElementById('snfDlg')?.remove(); snf = { ...snf, busy: false, st: '', c: '', n: 0, of: 0, errs: [], ip: '', ipNote: '', ipInLabel: false, flashOk: false };
   const dl = document.createElement('dialog'); dl.id = 'snfDlg'; dl.className = 'snlbl snfdlg'; document.body.appendChild(dl); dl.innerHTML = snfHtml();
   dl.addEventListener('cancel', e => { if (snf.busy) e.preventDefault(); });
-  dl.addEventListener('close', () => dl.remove());
+  dl.addEventListener('close', () => { const fill = snf.ipInLabel; dl.remove(); if (fill) setTimeout(() => { const d = $('sn-ip4'); if (d) { d.focus(); d.select(); } }, 60); });
   dl.addEventListener('change', async e => { const t = e.target;
     if (t.name === 'snf') { snf.sel = t.value; snf.st = ''; snf.errs = []; snf.of = 0; snfDraw(); }
     if (t.dataset.f === 'up') { for (const f of [...t.files]) { try { const text = await f.text(); SNCFG = (await api('POST', '/api/snmap/cfg', { name: f.name.replace(/\.(ini|txt)$/i, '').replace(/^Cfg_/i, ''), text })).list; toast('Конфигурация загружена: ' + f.name); } catch(err) { toast(errText(err)); } }
       if (!snf.sel && SNCFG?.length) snf.sel = SNCFG[0].id; snfDraw(); } });
   dl.addEventListener('click', async e => { const b = e.target.closest('[data-f]'); if (!b || b.tagName === 'INPUT') return;
     if (b.dataset.f === 'close') dl.close();
+    else if (b.dataset.f === 'copy-ip') { const ok = await snCopyTxt(snf.ip || ''); toast(ok ? 'IP-адрес скопирован' : 'Не удалось скопировать IP-адрес'); }
+    else if (b.dataset.f === 'getip') snfRetryIp();
     else if (b.dataset.f === 'del') { e.preventDefault(); if (!(await askDel('Удалить конфигурацию?'))) return; try { SNCFG = (await api('DELETE', '/api/snmap/cfg/' + b.dataset.id)).list; if (snf.sel === b.dataset.id) snf.sel = SNCFG[0]?.id || ''; snfDraw(); } catch(err) { toast(errText(err)); } }
     else if (b.dataset.f === 'go') snfFlash(); });
   dl.showModal(); snfPlace(); snfLoad();
@@ -8379,11 +8382,42 @@ function snfPlace(){
   const w = Math.min(W - 16, Math.max(r.width, 460)), left = Math.max(8, Math.min(r.left, W - w - 8)), top = Math.max(8, Math.min(r.top, innerHeight - 120));
   d.style.cssText = `position:fixed;margin:0;inset:auto;left:${left}px;top:${top}px;width:${w}px;max-width:${w}px;max-height:${innerHeight - top - 8}px;overflow:auto`;
 }
+function snfApplyIp(ip){
+  snf.ip = ip; snf.ipInLabel = false; let note = '';
+  const o = ip.split('.'), netOk = +o[0] === SN_IP1 && +o[1] === SN_IP2, dup = snDup('ip', ip);
+  if (netOk && !dup && ui.snPend?.iccid) {
+    ui.snIp3 = o[2]; ui.snIp4 = o[3]; ui.snIp4On = true;
+    const c = $('sn-ip3'), d = $('sn-ip4'); if (c) { c.value = o[2]; c.disabled = false; } if (d) { d.value = o[3]; d.disabled = false; }
+    snf.ipInLabel = true; note = 'IP подставлен в форму этикетки — закройте окно и нажмите Enter в поле IP';
+  } else if (!netOk) note = `IP не из сети ${SN_IP1}.${SN_IP2}.x.x — введите октеты вручную`;
+  else if (dup) note = `IP-адрес уже записан (строка № ${SNMAP.indexOf(dup) + 1})`;
+  else note = 'Отсканируйте QR модема и сим-карту, чтобы подставить IP в форму этикетки';
+  snf.ipNote = note; return note;
+}
+async function snfWaitIp(port, st, delay = 8000){
+  if (delay) { st('Модем перезагружается после прошивки — ждём IP-адрес…'); await new Promise(r => setTimeout(r, delay)); }
+  const end = Date.now() + 180000; let ip = '', last = '', portErrs = 0;
+  while (Date.now() < end && !ip) {
+    st('Ждём, пока модем зарегистрируется в сети и получит IP-адрес…');
+    try { ip = await snModemIp(port, SNM.baud); }
+    catch(e) { last = e && e.message || String(e); if (/Failed to open|занят/i.test(last) && ++portErrs >= 4) throw e; await new Promise(r => setTimeout(r, 3000)); }
+  }
+  if (!ip) throw new Error('Модем не получил IP-адрес за 3 минуты' + (last ? ': ' + last : ''));
+  return ip;
+}
+async function snfRetryIp(){
+  if (snf.busy || snmBusy) return; const port = SN_PORTS[SNM.port]; if (!port) return toast('Выберите COM-порт модема');
+  snf.busy = true; snmBusy = true; snf.ip = ''; snf.ipNote = ''; snf.ipInLabel = false; snfDraw();
+  const st = (t, c = '') => { snf.st = t; snf.c = c; snfDraw(); };
+  try { const ip = await snfWaitIp(port, st, 0); snfApplyIp(ip); st(`IP-адрес модема: ${ip}`, 'ok'); snmStatus(snf.ipInLabel ? `Модем прошит. IP-адрес ${ip} подставлен в форму этикетки — закройте окно и нажмите Enter.` : `Модем прошит. IP-адрес модема: ${ip}`, 'ok'); }
+  catch(e) { const msg = (e && e.message || String(e)).replace(/^Failed to open serial port.*/, 'COM-порт занят другой программой или отключён'); st(msg, 'err'); snmStatus('IP-адрес не получен: ' + msg, 'err'); snmLogAdd('✕ ' + (e && e.message || e)); }
+  finally { snf.busy = false; snmBusy = false; snfDraw(); snmRedraw(); }
+}
 async function snfFlash(){
   const x = SNCFG && SNCFG.find(e => e.id === snf.sel), port = SN_PORTS[SNM.port]; if (!x || !port || snf.busy || snmBusy) return;
   const P = snfParse(x.text); if (!P.cmds.length) return toast('В конфигурации нет параметров');
   const save = snmLines(SNM.save || 'AT+S');
-  snf.busy = true; snmBusy = true; snf.errs = []; snf.n = 0; snf.of = P.cmds.length + save.length; snf.st = `Подключаемся к модему (${snPortName(port, SNM.port)}), подбираем скорость…`; snf.c = ''; snfDraw(); snmLogAdd(`— Прошивка «${x.name}»: ${P.cmds.length} команд`);
+  snf.busy = true; snmBusy = true; snf.errs = []; snf.n = 0; snf.of = P.cmds.length + save.length; snf.st = `Подключаемся к модему (${snPortName(port, SNM.port)}), подбираем скорость…`; snf.c = ''; snf.ip = ''; snf.ipNote = ''; snf.ipInLabel = false; snf.flashOk = false; snfDraw(); snmLogAdd(`— Прошивка «${x.name}»: ${P.cmds.length} команд`);
   const st = (t, c = '') => { snf.st = t; snf.c = c; snfDraw(); };
   try {
     await snModemSession(port, SNM.baud, async ({ at, sleep }) => {
@@ -8393,11 +8427,24 @@ async function snfFlash(){
         await sleep(P.delay); }
       for (const c of save) { snf.n++; st(`Сохранение и перезагрузка: ${c}`); await at(c, 3000); }
     });
+    snf.flashOk = true;
     // the toast would be hidden under the window — the note about the new speed goes into the status line
     // after the restart the modem works at the speed of the configuration — it is tried first next time
     const u = +(P.info.find(([k]) => k.startsWith('Порт модема'))?.[1] || '').split(',')[0], sp = SN_BAUDS.includes(u) && u !== +SNM.baud ? ` После перезагрузки модем работает на скорости ${u}.` : '';
     if (SN_BAUDS.includes(u)) { SNM.baud = u; snmSave(); }
-    st((snf.errs.length ? `Прошивка «${x.name}» записана, модем перезагружается. Не приняты команды: ${snf.errs.length} — список ниже.` : `Готово: конфигурация «${x.name}» записана, модем перезагружается.`) + sp, snf.errs.length ? 'err' : 'ok');
+    // после записи конфигурации ждём IP-адрес модема и выводим его в окне прошивки
+    const base = snf.errs.length ? `Прошивка «${x.name}» записана (не приняты команды: ${snf.errs.length} — список ниже), модем перезагружается.` : `Готово: конфигурация «${x.name}» записана, модем перезагружается.`;
+    try {
+      const ip = await snfWaitIp(port, st);
+      snfApplyIp(ip);
+      snmStatus(snf.ipInLabel ? `Модем прошит. IP-адрес ${ip} подставлен в форму этикетки — закройте окно и нажмите Enter.` : `Модем прошит. IP-адрес модема: ${ip}`, 'ok');
+      st(`${base} IP-адрес модема: ${ip}.${sp}`, snf.errs.length ? 'err' : 'ok');
+    } catch(e) {
+      const msg = (e && e.message || String(e)).replace(/^Failed to open serial port.*/, 'COM-порт занят другой программой или отключён');
+      st(`${base} IP-адрес не получен: ${msg}${sp}`, 'err');
+      snmStatus('Модем прошит, но IP-адрес не получен — нажмите «📡 Получить IP» в окне прошивки', 'err');
+      snmLogAdd('✕ IP: ' + (e && e.message || e));
+    }
   } catch(e) { st((e && e.message || String(e)).replace(/^Failed to open serial port.*/, 'COM-порт занят другой программой или отключён'), 'err'); snmLogAdd('✕ ' + (e && e.message || e)); }
   finally { snf.busy = false; snmBusy = false; snfDraw(); snmRedraw(); }
 }
