@@ -3853,11 +3853,58 @@ const cpDonePts = c => {
   return out.sort((a, b) => String(a.at).localeCompare(String(b.at)));
 };
 const cpPtNo = pl => pl.dtNo || String(pl.label || '').split(' · ')[0] || pl.label || '';
+/* выполненные точки, которые закрыли сотрудники (не подрядчики): их можно добавить подрядчику, переведя выполнение */
+function cpEmpDoneCandidates(c){
+  const out = [];
+  for (const j of S.jobs) for (const pl of j.places || []) {
+    if (!pl.doneAt || pl.doneByCp) continue;
+    const uid = pl.doneBy || pl.assignee || ''; if (!uid) continue;
+    const u = STAFF.find(x => x.id === uid);
+    if (u && (u.cpId || u.role === 'contractor')) continue;
+    out.push({ j, pl, uid });
+  }
+  return out.sort((a, b) => String(b.pl.doneAt).localeCompare(String(a.pl.doneAt)) || String(a.j.title || '').localeCompare(String(b.j.title || ''), 'ru'));
+}
+function cpadCount(){
+  const vis = [...document.querySelectorAll('#drawer .cpad-row:not([hidden]) .cpad-chk')], n = vis.filter(x => x.checked).length;
+  const all = $('cpad-all'), B = $('cpad-go'), st = $('cpad-sel');
+  if (all) all.checked = vis.length > 0 && vis.every(x => x.checked);
+  if (B) { B.disabled = !n; B.textContent = n ? `Добавить выбранные (${n})` : 'Добавить выбранные'; }
+  if (st) st.textContent = vis.length ? `Показано точек: ${vis.length}${n ? ` · выбрано: ${n}` : ''}` : 'По фильтру ничего не найдено';
+}
+function cpadFilter(){
+  if (ui.drawer?.kind !== 'cpAddDone') return;
+  const q = ($('cpad-q')?.value || '').trim().toLowerCase(), job = $('cpad-job')?.value || '';
+  document.querySelectorAll('#drawer .cpad-row').forEach(tr => {
+    const ok = (!job || tr.dataset.cpadJob === job) && (!q || (tr.dataset.cpadQ || '').includes(q));
+    tr.hidden = !ok; if (!ok) { const c = tr.querySelector('.cpad-chk'); if (c) c.checked = false; }
+  });
+  cpadCount();
+}
+function cpadHtml(c){
+  const L = cpEmpDoneCandidates(c), jobs = [...new Map(L.map(x => [x.j.id, x.j])).values()].sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'ru'));
+  if (!L.length) return '<p class="dim" style="margin:0">Нет выполненных точек сотрудников, которые можно добавить подрядчику: все выполненные точки уже за подрядчиками или нет закрытых сотрудниками.</p>';
+  const rows = L.map(({ j, pl, uid }) => {
+    const q = [pl.label || '', pl.dtNo || '', pl.addr || '', j.title || '', who(uid)].join(' ').toLowerCase();
+    return `<tr class="cpad-row" data-cpad-job="${esc(j.id)}" data-cpad-pid="${esc(pl.id)}" data-cpad-q="${esc(q)}"><td style="width:34px"><input type="checkbox" class="cpad-chk" value="${esc(j.id + '|' + pl.id)}" aria-label="Точка ${esc(pl.label || '')}" style="width:18px;height:18px"></td><td class="mono nowrap">${esc(pl.label || '—')}</td><td>${esc(pl.addr || '—')}</td><td>${esc(j.title || '')}</td><td>${esc(who(uid))}</td><td class="nowrap"><small>${esc(pl.doneAt ? fmtDT(pl.doneAt) : '')}</small></td></tr>`;
+  }).join('');
+  return `<div class="row-g" style="margin-bottom:8px"><input class="in" id="cpad-q" type="search" placeholder="Поиск по точке, адресу, работе или сотруднику" aria-label="Поиск" style="flex:1 1 240px"><select class="in" id="cpad-job" style="width:auto;max-width:320px"><option value="">Все работы</option>${jobs.map(j => `<option value="${esc(j.id)}">${esc(j.title || '')}</option>`).join('')}</select></div>
+    <div class="tscroll" style="max-height:420px;overflow:auto"><table class="comp cpadlist"><thead><tr><th style="width:34px"><input type="checkbox" id="cpad-all" title="Выбрать все видимые" aria-label="Выбрать все видимые"></th><th>Точка</th><th>Адрес</th><th>Работа</th><th>Выполнил</th><th>Выполнена</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="row-g" style="justify-content:space-between;margin-top:8px"><span class="dim" id="cpad-sel">Показано точек: ${L.length}</span><button class="btn primary" id="cpad-go" data-act="cpAddDoneSave" data-id="${esc(c.id)}" disabled>Добавить выбранные</button></div>`;
+}
+document.addEventListener('input', e => { if (e.target?.id === 'cpad-q') cpadFilter(); });
+document.addEventListener('change', e => {
+  const t = e.target; if (!t) return;
+  if (t.id === 'cpad-job') cpadFilter();
+  else if (t.id === 'cpad-all') { document.querySelectorAll('#drawer .cpad-row:not([hidden]) .cpad-chk').forEach(x => { x.checked = t.checked; }); cpadCount(); }
+  else if (t.classList?.contains('cpad-chk')) cpadCount();
+});
 function cpDoneBox(c){
   if (!HEADish()) return ''; const D = cpDonePts(c), all = S.jobs.reduce((a, j) => a + (j.places || []).filter(pl => pl.cpAssignee === c.id).length, 0);
   if (!D.length && !all && !(c.roles || []).includes('contractor')) return '';
   const J = [...new Set(D.map(x => x.j.id))];
-  return `<section class="card"><div class="ch"><h3>✅ Сделанные точки <span class="dim">${D.length || ''}</span></h3>${D.length ? `<button class="btn sm primary" data-act="cpDoneXlsx" data-id="${esc(c.id)}">⬇ Скачать Excel</button>` : ''}</div>
+  const cand = isHead() ? cpEmpDoneCandidates(c).length : 0;
+  return `<section class="card"><div class="ch"><h3>✅ Сделанные точки <span class="dim">${D.length || ''}</span></h3><div class="row-g">${cand ? `<button class="btn sm" data-act="cpAddDone" data-id="${esc(c.id)}">＋ Добавить точки сотрудников · ${cand}</button>` : ''}${D.length ? `<button class="btn sm primary" data-act="cpDoneXlsx" data-id="${esc(c.id)}">⬇ Скачать Excel</button>` : ''}</div></div>
     ${all || D.length ? `<p style="margin:0">Назначено точек: <b>${all}</b> · сделано: <b>${D.length}</b>${S.d2active ? ' <small class="dim">по загруженным отчётам Д2</small>' : ''}${D.filter(x => x.pl.addr).length !== D.length && D.length ? ` · <span class="dim">с адресом: ${D.filter(x => x.pl.addr).length}</span>` : ''}</p>
       ${J.length ? `<small class="dim">${J.map(id => { const x = D.find(z => z.j.id === id); return `${esc((jobOf(id) || x?.j || {}).title || 'Работа')} — ${D.filter(x => x.j.id === id).length}`; }).join(' · ')}</small>` : ''}` : '<p class="dim" style="margin:0">Подрядчику пока не назначали точки.</p>'}</section>`;
 }
@@ -11934,7 +11981,7 @@ function vPlan(){
 /* ---------- drawer ---------- */
 function openDrawer(kind, id, ctx){ const full = kind === 'wdo' || (isWorker() && phoneLayout()); const WIN = k => k === 'job' || k === 'prodWin'; if (WIN(kind)) ui.drawerBack = null; else if (ui.drawer && WIN(ui.drawer.kind) && ui.drawer.ctx !== 'full') ui.drawerBack = { ...ui.drawer };   // a form opened from the window returns to it
   /* every window opens in the middle, as the window of a work (not the ones on the whole screen and not on the phone of a worker) */
-  const bigWin = (kind === 'job' && ctx !== 'full') || ['gmImport', 'gmTable', 'preq', 'mailNew', 'empCard', 'prodWin', 'jobForm', 'm15', 'jobToCp', 'writeoff', 'jobPlan', 'dev', 'devForm', 'acctImport', 'income', 'receipt', 'invoiceForm', 'jobReport', 'jobDone', 'catEdit', 'catalog', 'ipContract', 'ipInvoice', 'contractAct'].includes(kind) || (['orderProduct', 'product'].includes(kind) && !!ui.drawerBack && WIN(ui.drawerBack.kind));
+const bigWin = (kind === 'job' && ctx !== 'full') || ['gmImport', 'gmTable', 'preq', 'mailNew', 'empCard', 'prodWin', 'jobForm', 'm15', 'jobToCp', 'writeoff', 'jobPlan', 'dev', 'devForm', 'acctImport', 'income', 'receipt', 'invoiceForm', 'jobReport', 'jobDone', 'catEdit', 'catalog', 'ipContract', 'ipInvoice', 'contractAct', 'cpAddDone'].includes(kind) || (['orderProduct', 'product'].includes(kind) && !!ui.drawerBack && WIN(ui.drawerBack.kind));
   $('drawer').classList.toggle('jobwin', !full && !((kind === 'job' && ctx === 'full') || kind === 'refView' || kind === 'eqCard' || kind === 'helpDoc')); $('drawer').classList.toggle('jwsm', !bigWin);   /* a new work — the same window as an opened one */ const whole = (kind === 'job' && ctx === 'full') || kind === 'refView' || kind === 'eqCard' || kind === 'helpDoc';
   if (kind === 'ipContract' || kind === 'ipInvoice') $('drawer').classList.add('wide'); $('drawer').classList.toggle('whole', whole); $('scrim').classList.toggle('whole', whole); $('drawer').classList.toggle('full', full); $('scrim').classList.toggle('full', full); $('drawer').classList.toggle('wide', kind === 'dev' || kind === 'devForm' || kind === 'writeoff' || kind === 'acctImport' || kind === 'income' || kind === 'receipt' || kind === 'invoiceForm' || kind === 'jobReport' || kind === 'jobDone' || kind === 'catEdit' || kind === 'catalog' || kind === 'contractAct');
   if (kind === 'jobForm') { const j = id && jobOf(id); ui.jPlaces = j ? (j.places || []).map(x => ({ ...x })) : []; }
@@ -12728,6 +12775,15 @@ function renderDrawer(){
       <label class="wide">Картинка чека<input class="in" type="file" id="kc-file" accept="image/*,.pdf" multiple></label></div>
       <p class="hint" style="margin:0">Укажите ссылку, приложите картинку или и то и другое.</p>
       <div class="err" id="ferr"></div><div class="row-g"><button class="btn primary" type="submit">💾 Сохранить</button><button class="btn" type="button" data-act="close">Отмена</button></div></form>`;
+    return;
+  }
+  if (d.kind === 'cpAddDone') {
+    const c = cpOf(d.id); if (!c) return closeDrawer();
+    D.innerHTML = dh('Добавить точки сотрудников · ' + esc(c.name)) + `<div class="d-body">
+      <p class="hint" style="margin:0">Отметьте выполненные точки, которые сделали сотрудники, и добавьте их подрядчику. Выполнение будет переведено на подрядчика: точки появятся в «Сделанных точках», Excel и актах; сотрудник перестанет получать за них зачёт. Дата, время, фото и комментарий сохранятся.</p>
+      <div id="cpad-body">${cpadHtml(c)}</div>
+      <div class="err" id="ferr"></div>
+      <div class="row-g"><button class="btn" data-act="close">Закрыть</button></div></div>`;
     return;
   }
   if (d.kind === 'contractAct') {
@@ -14166,6 +14222,19 @@ async function act(el){
     }
     case 'm15Open': { const x = (M15 || []).find(e => e.id === id); ui.m15Lines = x ? x.lines.map(l => ({ ...l })) : null; ui.m15Vat = undefined; return openDrawer('m15', id); }
     case 'cpDoneXlsx': { const c = S.counterparties.find(e => e.id === id); if (c) await cpDoneXlsx(c); return; }
+    case 'cpAddDone': return openDrawer('cpAddDone', id);
+    case 'cpAddDoneSave': {
+      const cid = id, c = cpOf(cid); if (!c) return;
+      const trs = [...document.querySelectorAll('#drawer .cpad-row')].filter(tr => !tr.hidden && tr.querySelector('.cpad-chk')?.checked);
+      if (!trs.length) return toast('Отметьте выполненные точки сотрудников');
+      const by = new Map(); trs.forEach(tr => { const jid = tr.dataset.cpadJob, pid = tr.dataset.cpadPid; if (!by.has(jid)) by.set(jid, []); by.get(jid).push(pid); });
+      let n = 0, err = '';
+      for (const [jid, ids] of by) { try { const r = await api('POST', `/api/jobs/${jid}/executors`, { ids, who: 'cp:' + cid }); n += Number(r.count) || 0; } catch(e) { err = errText(e); } }
+      await refresh(); closeDrawer(); render();
+      if (err && !n) return toast('Не добавлено: ' + err);
+      toast(`Добавлено подрядчику точек: ${n}${err ? ' · часть не добавлена: ' + err : ''}`);
+      return;
+    }
     case 'cpAct': {
       const [cid, kind] = String(id || '').split('|'); if (!cid || !['ip', 'sz', 'dog', 'ds', 'ipdog', 'ipds'].includes(kind)) return;
       try { const r = await api('GET', `/api/counterparties/${encodeURIComponent(cid)}/act/${kind}`); if (!r.defaults) throw new Error('Не удалось подготовить данные акта'); ui.actDefaults = r.defaults; openDrawer('contractAct', cid, kind); }
