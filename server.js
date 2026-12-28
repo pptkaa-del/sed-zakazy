@@ -962,22 +962,13 @@ function rememberCpDone(j, pl, source) {
   pl.cpDoneHist = list.slice(-100);
 }
 /* перевод выполненной точки на другого исполнителя: дата/время, фото, комментарий и отметки сохраняются;
-   прежний подрядчик-исполнитель (если он реально выполнял точку) остаётся в истории, данные Д2 и карта обновляются */
-function rememberOldExecutorCp(j, jid, pl, cpId) {
-  if (!cpId || !db.counterparties || !db.counterparties[cpId] || !pl.doneAt) return;
-  const list = Array.isArray(pl.cpDoneHist) ? pl.cpDoneHist.slice() : [];
-  if (list.some(h => h && h.cpId === cpId && h.at === pl.doneAt)) return;
-  const no = pl.dtNo || String(pl.label || '').split(' · ')[0] || pl.label || '';
-  list.push({ id: newId(), cpId, at: String(pl.doneAt), by: pl.doneBy || null, doneByCp: cpId, source: 'executor', no: String(no).slice(0, 80), addr: String(pl.addr || '').slice(0, 300), ptype: String(pl.ptype || '').slice(0, 100), notWorking: !!pl.notWorking, jobId: String(jid || j.id || ''), jobTitle: String(j.title || '').slice(0, 300) });
-  pl.cpDoneHist = list.slice(-100);
-}
+   прежний исполнитель теряет зачёт (это именно перенос, а не история снятия), данные Д2 и карта обновляются */
 function transferPlaceExecutor(j, jid, pl, cp, u, user, now) {
   if (!j || !pl || !pl.doneAt || (!cp && !u)) return false;
   const cpId = cp ? String(cp) : '', uid = u ? String(u.id) : '';
   const oldCp = pl.doneByCp || '', oldU = pl.doneBy || '';
   const same = cpId ? oldCp === cpId && !oldU : (!oldCp && oldU === uid);
   if (!same) {
-    if (oldCp) rememberOldExecutorCp(j, jid, pl, oldCp);
     pl.executorEdits = (Array.isArray(pl.executorEdits) ? pl.executorEdits : []).slice(-19);
     pl.executorEdits.push({ at: now, by: user.id, from: oldCp ? 'cp:' + oldCp : oldU, to: cpId ? 'cp:' + cpId : uid });
   }
@@ -4279,8 +4270,8 @@ async function apiInner(req, res, url) {
     if (set) { j.updatedAt = at; j.updatedBy = user.id; saveDb(); }
     return send(res, 200, { ok: true, set, notFound: notFound.slice(0, 200), notFoundN: notFound.length, rev: db.rev });
   }
-  /* перевести выполнение уже закрытых точек на другого исполнителя (сотрудника или подрядчика): только администратор;
-     дата/время, фото и комментарий сохраняются, прежний подрядчик-исполнитель остаётся в истории */
+  /* перевести выполнение уже закрытых точек на другого исполнителя (сотрудника или подрядчика): руководитель/офис/администратор;
+     дата/время, фото и комментарий сохраняются, прежний исполнитель теряет зачёт */
   if (p[1] === 'jobs' && p[3] === 'executors' && p.length === 4 && m === 'POST') {
     if (!HEAD(user)) return fail(res, 403, 'Переводить выполнение точек может руководитель, офис или администратор');
     const j = db.jobs[p[2]]; if (!j) return fail(res, 404, 'Работа не найдена');
