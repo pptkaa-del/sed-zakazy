@@ -2296,6 +2296,45 @@ async function apiInner(req, res, url) {
       const nk = v => String(v || '').trim().toUpperCase(), F = [['point', 'номер точки'], ['sn', 'SN'], ['ip', 'IP-адрес']];
       for (let i = 0; i < L.length; i++) { const hit = F.find(([k]) => c[k] && nk(c[k]) === nk(L[i][k])); if (hit) return fail(res, 409, `Совпадение со строкой № ${i + 1}: ${hit[1]} ${L[i][hit[0]]} уже есть в таблице`); }
       const x = { id: newId(), ...c, at: now, by: user.id }; if (offDone(x)) { x.archivedAt = now; x.archivedBy = user.id; x.archivedAuto = 1; } L.push(x); saveDb(); return send(res, 200, { item: x, rev: db.rev }); }
+    // fill empty SN fields from a D2 export: { map: { pointNumber: serialNumber } }
+    // only empty SN are filled; existing different SN, duplicate SN and unknown points are reported, not overwritten
+    if (p[2] === 'fill-sn' && m === 'POST') {
+      const b = await readJsonBody(req) || {};
+      const raw = b.map && typeof b.map === 'object' && !Array.isArray(b.map) ? b.map : {};
+      const np = v => String(v ?? '').replace(/\s+/g, '').toUpperCase().replace(/^0+(?=\d)/, '');
+      const nsn = v => String(v ?? '').replace(/\s+/g, '').toUpperCase();
+      const MP = new Map();
+      for (const [k, v] of Object.entries(raw)) { const kk = np(k), vv = txt(v, 80).replace(/\s+/g, ''); if (kk && vv && !MP.has(kk)) MP.set(kk, vv); }
+      if (!MP.size) return fail(res, 400, 'В таблице не найдено ни одного SN');
+      let filled = 0, already = 0; const conflicts = [], duplicates = [], notFound = [];
+      const used = new Set();
+      for (const x of L) for (const part of String(x.sn || '').split('/')) { const k = nsn(part); if (k) used.add(k); }
+      for (let i = 0; i < L.length; i++) {
+        const x = L[i], keys = np(x.point).split(/[/,;]+/).filter(Boolean);
+        if (!keys.length) continue;
+        let sn = MP.get(np(x.point));
+        // a row may contain several point numbers: collect their SN in the same order (SN1/SN2)
+        if (!sn && keys.length > 1) { const ss = keys.map(k => MP.get(k)).filter(Boolean); if (ss.length) sn = [...new Set(ss)].join('/'); }
+        const have = String(x.sn || '').replace(/\s+/g, '');
+        if (have) {
+          if (sn && nsn(sn) === nsn(have)) already++;
+          else if (sn) conflicts.push({ row: i + 1, point: x.point, old: have, new: sn });
+          continue;
+        }
+        if (!sn) { notFound.push(x.point || ''); continue; }
+        const parts = sn.split('/').map(nsn).filter(Boolean);
+        if (parts.some(k => used.has(k))) { duplicates.push({ row: i + 1, point: x.point, sn }); continue; }
+        const c = clean({ sn }, x);
+        // a filled SN is a new SN for this row: take its IP from «Этикетки для модемов», as the inline edit does
+        const z = (Array.isArray(db.snmap) ? db.snmap : []).find(e => String(e.sn || '').toUpperCase() === c.sn.toUpperCase());
+        if (z && z.ip) c.ip = z.ip;
+        fromLabels(c);
+        Object.assign(x, c, { upd: now, updBy: user.id });
+        parts.forEach(k => used.add(k)); filled++;
+      }
+      if (filled) saveDb();
+      return send(res, 200, { ok: true, filled, already, conflicts, duplicates, notFound: notFound.slice(0, 50), notFoundCount: notFound.length, total: L.length, rev: db.rev });
+    }
     const x = p[2] && L.find(e => e.id === p[2]); if (!x) return fail(res, 404, 'Строка не найдена');
     if (m === 'PATCH') { const b = await readJsonBody(req) || {}, c = clean(b, x), wasDone = offDone(x);
       // a new SN: the IP of this modem from «Этикетки для модемов» replaces the old one (when it is known there); an empty IP / type is filled
