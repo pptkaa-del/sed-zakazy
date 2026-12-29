@@ -2335,6 +2335,61 @@ async function apiInner(req, res, url) {
       if (filled) saveDb();
       return send(res, 200, { ok: true, filled, already, conflicts, duplicates, notFound: notFound.slice(0, 50), notFoundCount: notFound.length, total: L.length, rev: db.rev });
     }
+    // fill «Кто делал» from a D2 report, using the saved brigade → user/contractor map
+    // the rules repeat the offline fill: one report per object; if there are several, the latest approved one;
+    // a report without a brigade falls back to «Ответственный исполнитель» (e.g. 14807/14822)
+    if (p[2] === 'fill-who' && m === 'POST') {
+      const b = await readJsonBody(req) || {}, rows = (Array.isArray(b.rows) ? b.rows : []).slice(0, 20000), file = String(b.file || '').slice(0, 200);
+      if (!rows.length) return fail(res, 400, 'В отчёте нет строк');
+      const M = db.d2map && typeof db.d2map === 'object' ? db.d2map : {};
+      const add = (map, k, r) => { if (!map.has(k)) map.set(k, []); map.get(k).push(r); };
+      const byNo = new Map(), byPart = new Map();
+      for (const r of rows) {
+        const no = String(r.no || '').trim(); if (!no) continue;
+        add(byNo, no, r);
+        if (/[/,;]/.test(no)) for (const part of no.split(/[/,;]+/)) { const p = part.trim(); if (p) add(byPart, p, r); }
+      }
+      const performerOf = r => {
+        const brigade = String(r.brigade || '').trim(), uid = M[brigade];
+        if (uid) {
+          if (String(uid).startsWith('cp:')) { const cp = (db.counterparties || {})[String(uid).slice(3)]; if (cp && cp.name) return String(cp.name).trim(); }
+          else { const u = orgUsers().find(x => x.id === uid); if (u) return String(u.name || '').trim() + (ROLES[u.role] ? ' — ' + ROLES[u.role] : ''); }
+        }
+        if (!brigade) { const ex = String(r.exec || '').trim(); if (ex) return ex; }
+        return '';
+      };
+      const choose = cand => {
+        if (cand.length === 1) return cand[0];
+        const appr = cand.filter(r => String(r.reportStatus || String(r.status || '').split(' / ')[0] || '').trim() === 'Утвержден');
+        if (!appr.length) return null;
+        return appr.reduce((best, r) => (Date.parse(r.mod || r.at || '') || 0) > (Date.parse(best.mod || best.at || '') || 0) ? r : best);
+      };
+      let filled = 0, already = 0; const conflicts = [], unmapped = [], noReport = [], noApproved = [];
+      for (let i = 0; i < L.length; i++) {
+        const x = L[i], pt = String(x.point || '').trim(); if (!pt) continue;
+        let cand = byNo.get(pt) || [];
+        if (!cand.length) { const parts = pt.split(/[/,;]+/).map(s => s.trim()).filter(Boolean); if (parts.length === 1) cand = byPart.get(parts[0]) || []; }
+        const chosen = cand.length ? choose(cand) : null;
+        const performer = chosen ? performerOf(chosen) : '';
+        const have = String(x.who || '').trim();
+        if (have) {
+          if (performer) { if (have === performer) already++; else conflicts.push({ row: i + 1, point: pt, old: have, new: performer }); }
+          continue;
+        }
+        if (!cand.length) { noReport.push(pt); continue; }
+        if (!chosen) { noApproved.push(pt); continue; }
+        if (!performer) { unmapped.push({ point: pt, brigade: String(chosen.brigade || '').trim() }); continue; }
+        x.who = performer; x.upd = now; x.updBy = user.id; filled++;
+      }
+      if (filled) saveDb();
+      return send(res, 200, {
+        ok: true, filled, already, conflicts: conflicts.slice(0, 100), conflictsCount: conflicts.length,
+        unmapped: unmapped.slice(0, 50), unmappedCount: unmapped.length,
+        noReport: noReport.slice(0, 50), noReportCount: noReport.length,
+        noApproved: noApproved.slice(0, 50), noApprovedCount: noApproved.length,
+        total: L.length, reportRows: rows.length, file, rev: db.rev,
+      });
+    }
     const x = p[2] && L.find(e => e.id === p[2]); if (!x) return fail(res, 404, 'Строка не найдена');
     if (m === 'PATCH') { const b = await readJsonBody(req) || {}, c = clean(b, x), wasDone = offDone(x);
       // a new SN: the IP of this modem from «Этикетки для модемов» replaces the old one (when it is known there); an empty IP / type is filled

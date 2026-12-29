@@ -10134,8 +10134,9 @@ function vOffmod(){
       ${arch ? '' : `<div class="seg">${[['all', `Все ${ACT.length}`], ['noping', `Нет ping ${n('noping')}`], ['nodata', `Нет данных ${n('nodata')}`], ['noconn', `Нет подключения ${n('noconn')}`], ['ok', `Всё ✓ ${n('ok')}`]].map(([k, l]) => `<button data-act="offF" data-id="${k}" class="${F === k ? 'on' : ''}">${l}</button>`).join('')}</div>`}
       ${!arch && doneN ? `<button class="btn sm" data-act="offArchiveDone" title="Перенести в архив все строки, где отмечены все 4 проверки">📦 В архив (4 ✓) · ${doneN}</button>` : ''}
       <label class="btn sm" title="Загрузить таблицу Д2 (Номер объекта → Серийный номер (SN) модема) и заполнить пустые SN в строках по номеру точки">⬆ SN из таблицы<input type="file" data-offsnfile accept=".xlsx,.xls,.ods,.csv" hidden></label>
+      <label class="btn sm" title="Загрузить отчёт Д2 и заполнить «Кто делал» по бригаде из настроек «Отчёты из Д2»">👤 Кто делал из Д2<input type="file" data-offwhofile accept=".xlsx,.xls,.csv" hidden></label>
       <button class="btn sm" data-act="offXlsx" ${src.length ? '' : 'disabled'}>⬇ Excel</button><button class="btn sm primary" data-act="offAddMap" ${L.length ? '' : 'disabled'} title="Добавить точки текущей таблицы на карту: координаты берутся с карты-источника по совпадению названий точек">📍 Добавить на карту</button><button class="btn sm" data-act="offMaps" title="Карты точек: координаты берутся из «Карты объектов» или другой карты">🗺 Карты${OFFMAPS.length ? ' ' + OFFMAPS.length : ''}</button></div>
-    ${offSnRepHtml()}
+    ${offSnRepHtml()}${offWhoRepHtml()}
     <p class="dim" style="margin:4px 0 0">Строка автоматически переносится в «Архив», когда во всех 4 проверках (Ping, Данные в систему, Подключение, Проверено СДП) отмечено «да» или «нет».</p>
     <div class="tblwrap card" style="padding:0"><table class="comp offt"><thead><tr><th class="offno">№</th><th>Номер точки</th><th>SN модема</th><th>IP-адрес</th><th class="offck">Тип ДТ</th><th class="offck">Ping</th><th class="offck">Данные в систему</th><th class="offck">Подключение</th><th class="offck">Проверено СДП</th><th>Кто делал</th><th>Комментарий</th>${arch ? '<th>В архиве</th>' : ''}<th></th></tr></thead><tbody>
       ${arch ? '' : `<tr class="offnew" data-keep><td class="offno dim">${OFFM.length + 1}</td><td><input class="in mono" id="off-point" value="${esc(D.point)}" placeholder="Точка (можно несколько через пробел)" title="Несколько номеров через пробел — по строке на каждую точку" autocomplete="off"></td><td><input class="in mono" id="off-sn" value="${esc(D.sn)}" placeholder="SN" autocomplete="off"></td><td><input class="in mono" id="off-ip" value="${esc(D.ip)}" placeholder="IP (из этикеток по SN)" autocomplete="off" inputmode="decimal"><small class="dim" id="off-hint" style="display:block"></small></td><td class="offck">${offDtSel('id="off-dt" aria-label="Тип ДТ"', D.dt || '')}</td>
@@ -10296,6 +10297,39 @@ function offSnRepHtml(){
   ];
   return `<div class="box" style="margin:10px 0"><div><b>SN из таблицы «${esc(R.file || '')}»</b>${R.mapSize ? ` · объектов в файле: ${R.mapSize}` : ''} · ${parts.join(' · ')} <button class="btn sm ghost" data-act="offSnRepClose">Скрыть</button></div>${det.length ? `<div class="dim" style="margin-top:6px;font-size:12px">${det.join(' · ')}${(R.notFoundCount || 0) > 10 ? ' · …' : ''}</div>` : ''}</div>`;
 }
+function offWhoRepHtml(){
+  const R = ui.offWhoRep; if (!R) return '';
+  const parts = [`заполнено «Кто делал»: <b>${R.filled || 0}</b>`];
+  if (R.already) parts.push(`уже было верно: ${R.already}`);
+  if (R.conflictsCount) parts.push(`конфликтов: ${R.conflictsCount}`);
+  if (R.noReportCount) parts.push(`нет отчёта Д2: ${R.noReportCount}`);
+  if (R.noApprovedCount) parts.push(`несколько отчётов без утверждённого: ${R.noApprovedCount}`);
+  if (R.unmappedCount) parts.push(`бригада не сопоставлена: ${R.unmappedCount}`);
+  const det = [
+    ...(R.conflicts || []).slice(0, 5).map(x => `конфликт: точка ${esc(x.point)} — в таблице «${esc(x.old)}», по Д2 «${esc(x.new)}»`),
+    ...(R.unmapped || []).slice(0, 8).map(x => `не сопоставлена: точка ${esc(x.point)}${x.brigade ? ` — бригада ${esc(x.brigade)}` : ' — нет бригады'}`),
+    ...(R.noApproved || []).slice(0, 8).map(p => `нет утверждённого отчёта: ${esc(p)}`),
+    ...(R.noReport || []).slice(0, 10).map(p => `нет отчёта: ${esc(p)}`)
+  ];
+  return `<div class="box" style="margin:10px 0"><div><b>«Кто делал» из отчёта Д2 «${esc(R.file || '')}»</b> · ${parts.join(' · ')} <button class="btn sm ghost" data-act="offWhoRepClose">Скрыть</button></div>${det.length ? `<div class="dim" style="margin-top:6px;font-size:12px">${det.join(' · ')}</div>` : ''}${R.unmappedCount ? '<div class="dim" style="margin-top:4px;font-size:12px">Проверьте сопоставление бригад в «Отчёты из Д2» и сохраните его.</div>' : ''}</div>`;
+}
+async function offFillWhoFile(file){
+  let F; try { F = await d2Read(file); } catch(e) { return toast(e.message || errText(e)); }
+  if (!F.rows.length) return toast('В отчёте нет строк');
+  toast('Сопоставляем «Кто делал» с «Модемами не на связи»…');
+  try {
+    const r = await api('POST', '/api/offmod/fill-who', { file: F.name, rows: F.rows });
+    ui.offWhoRep = { ...r, file: F.name };
+    await offLoad();
+    const parts = [`Заполнено «Кто делал»: ${r.filled}`];
+    if (r.already) parts.push(`уже было верно: ${r.already}`);
+    if (r.conflictsCount) parts.push(`конфликтов: ${r.conflictsCount}`);
+    if (r.noReportCount) parts.push(`нет отчёта: ${r.noReportCount}`);
+    if (r.noApprovedCount) parts.push(`без утверждённого отчёта: ${r.noApprovedCount}`);
+    if (r.unmappedCount) parts.push(`бригада не сопоставлена: ${r.unmappedCount}`);
+    toast(parts.join(' · '));
+  } catch(e) { toast(errText(e)); }
+}
 async function offFillSnFile(file){
   let rows; try { rows = await readTable(file); } catch(e) { return toast(e.message || errText(e)); }
   if (!Array.isArray(rows) || rows.length < 2) return toast('В файле нет строк для загрузки');
@@ -10340,9 +10374,9 @@ async function offFillSnFile(file){
   } catch(e) { toast(errText(e)); }
 }
 document.addEventListener('change', async e => {
-  const t = e.target; if (!t || !t.dataset || !('offsnfile' in t.dataset)) return;
-  const f = t.files && t.files[0]; t.value = '';
-  if (f) await offFillSnFile(f);
+  const t = e.target; if (!t || !t.dataset) return;
+  if ('offwhofile' in t.dataset) { const f = t.files && t.files[0]; t.value = ''; if (f) await offFillWhoFile(f); }
+  else if ('offsnfile' in t.dataset) { const f = t.files && t.files[0]; t.value = ''; if (f) await offFillSnFile(f); }
 });
 // a double click: the cell becomes a field
 document.addEventListener('dblclick', e => { const td = e.target.closest?.('[data-offed]'); if (!td || td.querySelector('input') || e.target.closest('button')) return; const [id, k] = td.dataset.offed.split('|'), x = (OFFM || []).find(r => r.id === id); if (!x) return;
@@ -10369,7 +10403,7 @@ const modsBar = cur => `<nav class="seg stabs modsbar" aria-label="Дополн�
 let D2 = null;
 async function d2Load(){ let gms = []; try { const g = await api('GET', '/api/gmaps'); gms = g.list || []; } catch(e) {}
   try { D2 = { ...(await api('GET', '/api/d2/map')), file: D2?.file || null, jobId: D2?.jobId || '', gms }; } catch(e) { D2 = { map: {}, log: [], err: errText(e), jobId: D2?.jobId || '', gms }; } if (ui.view === 'd2') render(); }
-const D2_COLS = { no: /номер объекта/, brigade: /^бригада$/, rep: /статус отч[её]та/, req: /статус заявки/, at: /дата\/?время создания отч[её]та|дата.*создания|дата.*выполн/, link: /ссылка на отч[её]т/, type: /тип заявки/ };
+const D2_COLS = { no: /номер объекта/, brigade: /^бригада$/, rep: /статус отч[её]та/, req: /статус заявки/, at: /дата\/?время создания отч[её]та|дата.*создания|дата.*выполн/, mod: /дата\/?время изменения отч[её]та|дата.*изменен/, link: /ссылка на отч[её]т/, type: /тип заявки/, exec: /ответственн.*исполнител/ };
 function d2Date(v, X){
   if (v == null || v === '') return null;
   if (v instanceof Date) return v;
@@ -10383,8 +10417,8 @@ async function d2Read(file){
   if (h < 0) throw new Error('В файле не найдена колонка «Номер объекта»');
   const H = aoa[h].map(low), col = re => H.findIndex(v => re.test(v)), C = Object.fromEntries(Object.entries(D2_COLS).map(([k, re]) => [k, col(re)]));
   if (C.brigade < 0) throw new Error('В файле не найдена колонка «Бригада»');
-  const rows = aoa.slice(h + 1).map(r => { const at = d2Date(C.at >= 0 ? r[C.at] : null, X);
-    return { no: String(r[C.no] ?? '').trim(), brigade: String(r[C.brigade] ?? '').trim(), status: [C.rep >= 0 ? r[C.rep] : '', C.req >= 0 ? r[C.req] : ''].map(x => String(x || '').trim()).filter(Boolean).join(' / '), at: at ? at.toISOString() : '', link: C.link >= 0 ? String(r[C.link] ?? '').trim() : '', type: C.type >= 0 ? String(r[C.type] ?? '').trim() : '' }; }).filter(r => r.no);
+  const rows = aoa.slice(h + 1).map(r => { const at = d2Date(C.at >= 0 ? r[C.at] : null, X), mod = d2Date(C.mod >= 0 ? r[C.mod] : null, X);
+    return { no: String(r[C.no] ?? '').trim(), brigade: String(r[C.brigade] ?? '').trim(), status: [C.rep >= 0 ? r[C.rep] : '', C.req >= 0 ? r[C.req] : ''].map(x => String(x || '').trim()).filter(Boolean).join(' / '), reportStatus: C.rep >= 0 ? String(r[C.rep] ?? '').trim() : '', at: at ? at.toISOString() : '', mod: mod ? mod.toISOString() : '', link: C.link >= 0 ? String(r[C.link] ?? '').trim() : '', type: C.type >= 0 ? String(r[C.type] ?? '').trim() : '', exec: C.exec >= 0 ? String(r[C.exec] ?? '').trim().slice(0, 200) : '' }; }).filter(r => r.no);
   return { name: file.name, rows, noAt: C.at < 0 };
 }
 // what will happen to a row — the same rules as the server
@@ -14531,6 +14565,7 @@ async function act(el){
     case 'offRestore': { try { const r = await api('PATCH', '/api/offmod/' + id, { archive: false }); OFFM = OFFM.map(x => x.id === id ? r.item : x); render(); return toast('Строка возвращена в текущие'); } catch(e) { return toast(errText(e)); } }
     case 'offXlsx': return offXlsx();
     case 'offSnRepClose': ui.offSnRep = null; return render();
+    case 'offWhoRepClose': ui.offWhoRep = null; return render();
     case 'offCopy': return toast(await snCopyTxt(id) ? 'IP-адрес скопирован: ' + id : 'Не удалось скопировать');
     case 'vacDel': try { await api('DELETE', '/api/vac/' + id); VAC = VAC.filter(x => x.id !== id); closeDrawer(); render(); return toast('Отпуск удалён'); } catch(e) { return toast(errText(e)); }
     case 'offDel': try { await api('DELETE', '/api/offmod/' + id); OFFM = OFFM.filter(x => x.id !== id); render(); return toast('Строка удалена'); } catch(e) { return toast(errText(e)); }
